@@ -998,15 +998,13 @@ def _cash_balance_card(company, date):
       * "cash"    — hisobdagi pullar (ishlatsa bo'ladigan: naqd, bank, karta);
       * "transit" — jarayondagi pullar (terminal/provayder hisoblari — bankka tushgan,
                     lekin hali asosiy hisobga o'tkazilmagan, ishlatib bo'lmaydi).
-    Har guruhga to'liq hisob ro'yxati ham qo'shiladi (batafsil panel filtri uchun)."""
+    Har guruh FAQAT o'z hisoblarini ko'radi va hisoblaydi — ikkinchisiniki umuman kirmaydi."""
     accs = _cash_accounts(company)
     bals = _balance_upto(list(accs.keys()), date, company)
     by = {"cash": defaultdict(lambda: {"total": 0.0, "items": []}),
           "transit": defaultdict(lambda: {"total": 0.0, "items": []})}
-    names = {"cash": [], "transit": []}
     for account in accs:
         grp = "transit" if _is_transit_account(account) else "cash"
-        names[grp].append(account)
         bal = flt(bals.get(account, 0.0))
         cur = _acc_currency(account)
         b = by[grp][cur]
@@ -1022,8 +1020,7 @@ def _cash_balance_card(company, date):
         out.sort(key=lambda x: (x["currency"] != "UZS", x["currency"]))
         return out
 
-    return {"cash": pack(by["cash"]), "transit": pack(by["transit"]),
-            "cash_accounts": names["cash"], "transit_accounts": names["transit"]}
+    return {"cash": pack(by["cash"]), "transit": pack(by["transit"])}
 
 
 def _balance_card(company, date, ccy):
@@ -1117,8 +1114,6 @@ def _overview_cards(company, to_date, ccy):
         "students_by_group": _students_by_group(),
         "cash": cash["cash"],
         "cash_transit": cash["transit"],
-        "cash_accounts": cash["cash_accounts"],
-        "transit_accounts": cash["transit_accounts"],
         "balance": _balance_card(company, to_date, ccy),
     }
 
@@ -2102,7 +2097,7 @@ def _as_list(value):
 
 @frappe.whitelist()
 def get_cash_detail(to_date=None, account=None, accounts=None, op_types=None, limit=300,
-                    from_date=None):
+                    from_date=None, group=None):
     """Xisobdagi pullar — batafsil: har hisob qoldig'i (sana holatiga) + oxirgi harakatlar
     (eng yangisidan boshlab, kim bilan / hujjat / izoh).
 
@@ -2110,12 +2105,18 @@ def get_cash_detail(to_date=None, account=None, accounts=None, op_types=None, li
     op_types — Kassa operatsiya turi bo'yicha filtr (Приход/Расход/Перемещения/Конвертация).
     from_date — berilsa faqat shu davrdagi harakatlar (kassa/pul oqimi tabida hisob
     ustiga bosilganda o'sha davr aylanmasini tashkil qilgan yozuvlar ko'rsatiladi).
+    group — 'cash' (hisobdagi) yoki 'transit' (jarayondagi): panel faqat o'z guruhining
+    hisoblarini ko'radi va hisoblaydi — boshqa guruh hisoblari chip/filtr/jadvalda
+    umuman chiqmaydi. Bo'sh bo'lsa (kassa/pul oqimi tabi) hammasi.
     Yurish qoldig'i faqat AYNAN bitta hisob tanlanganda va operatsiya filtri yo'qligida
     hisoblanadi — filtrda qatorlar tushib qolsa qoldiq zanjiri noto'g'ri bo'lardi."""
     _guard()
     t0 = getdate(to_date) if to_date else getdate(today())
     company = _default_company()
     accs = _cash_accounts(company)
+    if group in ("cash", "transit"):
+        accs = {a: m for a, m in accs.items()
+                if _is_transit_account(a) == (group == "transit")}
     bals = _balance_upto(list(accs.keys()), t0, company)
     accounts_out = [{"account": a, "mode": mode, "currency": _acc_currency(a),
                      "balance": flt(bals.get(a, 0.0)),

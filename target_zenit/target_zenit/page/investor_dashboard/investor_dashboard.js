@@ -39,7 +39,8 @@ class TZInvestorDashboard {
 		this.tuitionDetail = null;
 		this.tuitionCcy = null;      // to'lovlar ro'yxatida valyuta filtri (UZS/USD chipi)
 		this.ovCash = null;         // kassa batafsil (kesh)
-		this.ovCashAccs = [];       // kassa batafsilda tanlangan hisoblar (bo'sh = hammasi)
+		this.ovCashGroup = null;    // batafsil panel guruhi: 'cash' | 'transit' (server shunga ko'ra cheklaydi)
+		this.ovCashAccs = [];       // kassa batafsilda tanlangan hisoblar (bo'sh = guruhning hammasi)
 		this.ovCashOps = [];        // Kassa operatsiya turi filtri (bo'sh = hammasi)
 		this.mselOpen = null;       // ochiq turgan ko'p tanlovli menyu kaliti (sahifada bittasi)
 		this.cfAcc = null;          // kassa/pul oqimida bosilgan hisob (harakatlari pastda ochiladi)
@@ -202,12 +203,12 @@ class TZInvestorDashboard {
 			const k = String($(e.currentTarget).data("ov"));
 			if (k === "balance") { this.gotoTab("balance"); return; }
 			const opening = this.ovDetail !== k;
-			// Pul kartalari: batafsil panel kartaning O'Z hisoblari bilan filtrlangan holda ochiladi
-			// (hisobdagi → asosiy hisoblar, jarayondagi → tranzit hisoblar); filtrni keyin o'zgartirsa bo'ladi.
+			// Pul kartalari: batafsil panel FAQAT kartaning o'z guruhini ko'radi — server
+			// (get_cash_detail group param) boshqa guruh hisoblarini umuman qaytarmaydi.
 			if (opening && (k === "cash" || k === "cash_transit")) {
-				const c = ((this.data || {}).overview || {}).cards || {};
-				this.ovCashAccs = ((k === "cash" ? c.cash_accounts : c.transit_accounts) || []).slice();
-				this.ovCash = null; // filtr o'zgardi — keshni tashlab qayta yuklaymiz
+				this.ovCashGroup = k === "cash_transit" ? "transit" : "cash";
+				this.ovCashAccs = [];
+				this.ovCash = null; // guruh o'zgardi — keshni tashlab qayta yuklaymiz
 			}
 			this.ovDetail = opening ? k : null;
 			this.renderTab();
@@ -976,6 +977,7 @@ class TZInvestorDashboard {
 				to_date: this.state.to_date,
 				accounts: JSON.stringify(this.ovCashAccs || []),
 				op_types: JSON.stringify(this.ovCashOps || []),
+				group: this.ovCashGroup || "",
 			},
 		}).then((r) => { this.ovCash = r.message || {}; paint(); })
 			.catch(() => body.html(`<div class="empty-hint">Kassa harakatlarini yuklab bo'lmadi.</div>`));
@@ -984,9 +986,12 @@ class TZInvestorDashboard {
 	renderOvCash(d) {
 		const accounts = d.accounts || [];
 		const picked = this.ovCashAccs || [];
+		// Guruh tanlangan panelda (hisobdagi/jarayondagi) hamma chip o'z guruhidan — teg ortiqcha;
+		// teg faqat aralash ro'yxatda (guruhsiz chaqiruv) tranzitlarni ajratib turadi.
+		const tagOn = !this.ovCashGroup;
 		const chips = accounts.map((a) => `
 			<button class="tz-acc-chip${picked.indexOf(a.account) !== -1 ? " active" : ""}" data-ovcash-acc="${this.esc(a.account)}" title="${this.fmt(a.balance)} ${this.esc(a.currency)} · ${this.esc(a.mode || "")}${a.transit ? " · jarayondagi (tranzit) hisob" : ""}">
-				<span class="t">${this.esc(this.acctName(a.account))}${a.transit ? ` <span class="tz-transit-tag">jarayonda</span>` : ""}</span>
+				<span class="t">${this.esc(this.acctName(a.account))}${a.transit && tagOn ? ` <span class="tz-transit-tag">jarayonda</span>` : ""}</span>
 				<b class="num" style="color:${a.balance < 0 ? "var(--bad-ink)" : "var(--ink)"}">${this.kc(a.balance)} <small>${this.ccyLabel(a.currency)}</small></b>
 			</button>`).join("");
 		const single = !!d.account;
@@ -1015,7 +1020,7 @@ class TZInvestorDashboard {
 				? `<b>${this.esc(this.acctName(d.account))}</b> — oxirgi harakatlar, har qatorda o'sha kundan keyingi qoldiq. Chipni yana bosib filtrni olib tashlang.`
 				: picked.length
 					? `Tanlangan <b>${picked.length}</b> ta hisob birga${opTxt}. Yurish qoldig'i faqat bitta hisob tanlanganda (operatsiya filtrisiz) ko'rsatiladi.`
-					: `Barcha kassa/bank hisoblari birga${opTxt} — hisob chipini yoki tepadagi filtrni ishlating.`}</div>
+					: `Barcha ${this.ovCashGroup === "transit" ? "jarayondagi (tranzit)" : this.ovCashGroup === "cash" ? "hisobdagi" : "kassa/bank"} hisoblar birga${opTxt} — hisob chipini yoki tepadagi filtrni ishlating.`}</div>
 			<div class="tbl-wrap"><table><thead>${thead}</thead><tbody>${body}</tbody></table></div>
 			<div class="kt-count">Oxirgi ${tx.length} ta harakat ko'rsatildi${tx.length >= (d.limit || 300) ? " (limitga yetdi — oraliqni qisqartiring)" : ""}.</div>`;
 	}
