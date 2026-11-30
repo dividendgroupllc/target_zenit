@@ -201,7 +201,15 @@ class TZInvestorDashboard {
 		body.on("click", "[data-ov]", (e) => {
 			const k = String($(e.currentTarget).data("ov"));
 			if (k === "balance") { this.gotoTab("balance"); return; }
-			this.ovDetail = (this.ovDetail === k) ? null : k;
+			const opening = this.ovDetail !== k;
+			// Pul kartalari: batafsil panel kartaning O'Z hisoblari bilan filtrlangan holda ochiladi
+			// (hisobdagi → asosiy hisoblar, jarayondagi → tranzit hisoblar); filtrni keyin o'zgartirsa bo'ladi.
+			if (opening && (k === "cash" || k === "cash_transit")) {
+				const c = ((this.data || {}).overview || {}).cards || {};
+				this.ovCashAccs = ((k === "cash" ? c.cash_accounts : c.transit_accounts) || []).slice();
+				this.ovCash = null; // filtr o'zgardi — keshni tashlab qayta yuklaymiz
+			}
+			this.ovDetail = opening ? k : null;
 			this.renderTab();
 			if (this.ovDetail) {
 				const el = this.page.main.find(".tz-ov-detail")[0];
@@ -522,11 +530,14 @@ class TZInvestorDashboard {
 		const o = this.data.overview;
 		const c = o.cards || {};
 		let h = this.sec("Asosiy ko'rsatkichlar", `${this.dmy(c.as_of || this.state.to_date)} holatiga · kartani bosing — to'liq ma'lumot pastda ochiladi`);
-		h += `<div class="grid cols-5 mb">
+		h += `<div class="grid cols-6 mb">
 			${this.ovStudentsCard(o, c.students_by_group || [])}
 			${this.ovDebtCard("Debitorka (bizga qarz)", c.debitorka, "var(--good)", "var(--good-ink)", "debitorka")}
 			${this.ovDebtCard("Kreditorka (biz qarz)", c.kreditorka, "var(--bad)", "var(--bad-ink)", "kreditorka")}
-			${this.ovCashCard(c.cash || [])}
+			${this.ovCashCard(c.cash || [], "cash", "Hisobdagi pullar", "var(--brand)", "var(--brand-ink)",
+				"Hisoblar kesimida", "Qoldiq yo'q.")}
+			${this.ovCashCard(c.cash_transit || [], "cash_transit", "Jarayondagi pullar", "var(--warn)", "var(--warn-ink)",
+				"Bankdagi tranzit hisoblar — asosiy hisobga o'tkazilguncha", "Jarayonda pul yo'q.")}
 			${this.ovBalanceCard(c.balance)}
 		</div>`;
 		h += `<div class="tz-ov-detail">${this.ovDetailPanel()}</div>`;
@@ -582,17 +593,20 @@ class TZInvestorDashboard {
 		</div>`;
 	}
 
-	ovCashCard(list) {
+	// Pul kartasi — "Hisobdagi pullar" (key="cash") va "Jarayondagi pullar" (key="cash_transit")
+	// bitta shaklda chiziladi; farqi faqat sarlavha/rang/izoh va bosilganda ochiladigan
+	// batafsil panel qaysi hisoblar bilan filtrlashi.
+	ovCashCard(list, key, title, pin, ink, cap, empty) {
 		list = list || [];
 		const rows = list.map((cc) => (cc.items || []).map((it) =>
 			this.ovRow(this.esc(this.acctName(it.label)),
 				this.ovAmount(it.amount, cc.currency, it.amount < 0 ? "var(--bad-ink)" : "var(--ink)"))).join("")).join("");
-		return `<div class="card kpi ov-card clickable${this.ovDetail === "cash" ? " active" : ""}" data-ov="cash" style="border-top:3px solid var(--brand)">
-			<div class="lab"><span class="pin" style="background:var(--brand)"></span> Xisobdagi pullar</div>
-			<div class="ov-totals">${this.ovTotals(list, "var(--brand-ink)")}</div>
-			<div class="ov-cap">Hisoblar kesimida</div>
-			<div class="ov-list">${rows || `<div class="empty-hint">Qoldiq yo'q.</div>`}</div>
-			${this.ovOpenHint("cash", "Oxirgi harakatlar (tranzaksiyalar)")}
+		return `<div class="card kpi ov-card clickable${this.ovDetail === key ? " active" : ""}" data-ov="${key}" style="border-top:3px solid ${pin}">
+			<div class="lab"><span class="pin" style="background:${pin}"></span> ${title}</div>
+			<div class="ov-totals">${this.ovTotals(list, ink)}</div>
+			<div class="ov-cap">${cap}</div>
+			<div class="ov-list">${rows || `<div class="empty-hint">${empty}</div>`}</div>
+			${this.ovOpenHint(key, "Oxirgi harakatlar (tranzaksiyalar)")}
 		</div>`;
 	}
 
@@ -639,11 +653,14 @@ class TZInvestorDashboard {
 					<button class="tz-mini-btn" data-ov="balance">To'liq balans →</button></div>
 				<div class="tz-ovbs-body"><div class="tz-loader">Yuklanyapti…</div></div>`, "mb ov-detail-card");
 		}
-		if (k === "cash") {
+		if (k === "cash" || k === "cash_transit") {
 			setTimeout(() => this.loadOvCash(), 0);
+			const transit = k === "cash_transit";
 			return this.card(`
-				<div class="hd"><div><h3>Xisobdagi pullar — oxirgi harakatlar</h3>
-					<div class="meta">${asOf} holatiga · eng yangi harakat tepada · hisoblarni va operatsiya turini filtrdan tanlang</div></div>
+				<div class="hd"><div><h3>${transit ? "Jarayondagi pullar" : "Hisobdagi pullar"} — oxirgi harakatlar</h3>
+					<div class="meta">${asOf} holatiga · eng yangi harakat tepada · ${transit
+						? "terminal/provayder hisoblari — pul asosiy hisobga o'tkazilguncha shu yerda turadi"
+						: "hisoblarni va operatsiya turini filtrdan tanlang"}</div></div>
 					<div class="kt-filter tz-cash-filter">${this.cashFilterHtml()}</div></div>
 				<div class="tz-ovcash-body"><div class="tz-loader">Yuklanyapti…</div></div>`, "mb ov-detail-card");
 		}
@@ -968,8 +985,8 @@ class TZInvestorDashboard {
 		const accounts = d.accounts || [];
 		const picked = this.ovCashAccs || [];
 		const chips = accounts.map((a) => `
-			<button class="tz-acc-chip${picked.indexOf(a.account) !== -1 ? " active" : ""}" data-ovcash-acc="${this.esc(a.account)}" title="${this.fmt(a.balance)} ${this.esc(a.currency)} · ${this.esc(a.mode || "")}">
-				<span class="t">${this.esc(this.acctName(a.account))}</span>
+			<button class="tz-acc-chip${picked.indexOf(a.account) !== -1 ? " active" : ""}" data-ovcash-acc="${this.esc(a.account)}" title="${this.fmt(a.balance)} ${this.esc(a.currency)} · ${this.esc(a.mode || "")}${a.transit ? " · jarayondagi (tranzit) hisob" : ""}">
+				<span class="t">${this.esc(this.acctName(a.account))}${a.transit ? ` <span class="tz-transit-tag">jarayonda</span>` : ""}</span>
 				<b class="num" style="color:${a.balance < 0 ? "var(--bad-ink)" : "var(--ink)"}">${this.kc(a.balance)} <small>${this.ccyLabel(a.currency)}</small></b>
 			</button>`).join("");
 		const single = !!d.account;

@@ -981,24 +981,49 @@ def _students_by_group():
     return out
 
 
+# "Jarayondagi pullar" — tranzit hisoblar (terminal / to'lov provayderlari): mijoz to'lovi
+# avval shu bank hisoblariga tushadi va asosiy hisobimizga o'tkazilmaguncha bu pulni
+# ishlatib bo'lmaydi. Hisob nomidan avtomatik aniqlanadi (prod/lokal nom farqiga chidamli):
+# Terminal Uzcard (003), Terminal Humo(002), Pay me, Click, Uzum bank, Xazna.
+TRANSIT_KEYWORDS = ("terminal", "uzcard", "humo", "payme", "pay me", "click", "uzum", "xazna")
+
+
+def _is_transit_account(account: str) -> bool:
+    name = (account or "").lower()
+    return any(k in name for k in TRANSIT_KEYWORDS)
+
+
 def _cash_balance_card(company, date):
-    """Xisobdagi pullar — sana holatiga, valyuta jami + har hisob kesimida."""
+    """Pul qoldiqlari — sana holatiga, valyuta jami + har hisob kesimida, IKKI guruhda:
+      * "cash"    — hisobdagi pullar (ishlatsa bo'ladigan: naqd, bank, karta);
+      * "transit" — jarayondagi pullar (terminal/provayder hisoblari — bankka tushgan,
+                    lekin hali asosiy hisobga o'tkazilmagan, ishlatib bo'lmaydi).
+    Har guruhga to'liq hisob ro'yxati ham qo'shiladi (batafsil panel filtri uchun)."""
     accs = _cash_accounts(company)
     bals = _balance_upto(list(accs.keys()), date, company)
-    by = defaultdict(lambda: {"total": 0.0, "items": []})
+    by = {"cash": defaultdict(lambda: {"total": 0.0, "items": []}),
+          "transit": defaultdict(lambda: {"total": 0.0, "items": []})}
+    names = {"cash": [], "transit": []}
     for account in accs:
+        grp = "transit" if _is_transit_account(account) else "cash"
+        names[grp].append(account)
         bal = flt(bals.get(account, 0.0))
         cur = _acc_currency(account)
-        b = by[cur]
+        b = by[grp][cur]
         b["total"] += bal
         if abs(bal) > 0.5:
             b["items"].append({"label": account, "amount": bal})
-    out = []
-    for cur, v in by.items():
-        v["items"].sort(key=lambda x: -x["amount"])
-        out.append({"currency": cur, "total": v["total"], "items": v["items"]})
-    out.sort(key=lambda x: (x["currency"] != "UZS", x["currency"]))
-    return out
+
+    def pack(d):
+        out = []
+        for cur, v in d.items():
+            v["items"].sort(key=lambda x: -x["amount"])
+            out.append({"currency": cur, "total": v["total"], "items": v["items"]})
+        out.sort(key=lambda x: (x["currency"] != "UZS", x["currency"]))
+        return out
+
+    return {"cash": pack(by["cash"]), "transit": pack(by["transit"]),
+            "cash_accounts": names["cash"], "transit_accounts": names["transit"]}
 
 
 def _balance_card(company, date, ccy):
@@ -1084,12 +1109,16 @@ def _balance_card(company, date, ccy):
 
 def _overview_cards(company, to_date, ccy):
     pb = _party_balance_cards(company, to_date)
+    cash = _cash_balance_card(company, to_date)
     return {
         "as_of": str(to_date),
         "debitorka": pb["debitorka"],
         "kreditorka": pb["kreditorka"],
         "students_by_group": _students_by_group(),
-        "cash": _cash_balance_card(company, to_date),
+        "cash": cash["cash"],
+        "cash_transit": cash["transit"],
+        "cash_accounts": cash["cash_accounts"],
+        "transit_accounts": cash["transit_accounts"],
         "balance": _balance_card(company, to_date, ccy),
     }
 
@@ -2089,8 +2118,10 @@ def get_cash_detail(to_date=None, account=None, accounts=None, op_types=None, li
     accs = _cash_accounts(company)
     bals = _balance_upto(list(accs.keys()), t0, company)
     accounts_out = [{"account": a, "mode": mode, "currency": _acc_currency(a),
-                     "balance": flt(bals.get(a, 0.0))} for a, mode in accs.items()]
-    accounts_out.sort(key=lambda x: -x["balance"])
+                     "balance": flt(bals.get(a, 0.0)),
+                     "transit": _is_transit_account(a)} for a, mode in accs.items()]
+    # hisobdagi (asosiy) hisoblar oldin, jarayondagi (tranzit) keyin; ichida qoldiq bo'yicha
+    accounts_out.sort(key=lambda x: (x["transit"], -x["balance"]))
 
     # tanlangan hisoblar: yangi `accounts` ro'yxati, eski `account` (bitta) ham qo'llab-quvvatlanadi
     picked = [a for a in _as_list(accounts) if a in accs]
