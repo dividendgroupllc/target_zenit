@@ -546,8 +546,10 @@ class TZInvestorDashboard {
 	}
 
 	// ---- Umumiy tab: taqsimotli kartalar (mockup dizayni) ----
+	// DIQQAT: Umumiy tabda raqamlar YAXLITLANMAYDI (investor talabi) — bsFmt to'liq son,
+	// kasri bo'lsa u ham ko'rsatiladi. Ixcham kc() bu tabda ishlatilmaydi.
 	ovAmount(v, cur, color) {
-		return `<span class="num" style="color:${color}" data-tt="${this.fmt(v)} ${this.esc(cur)}">${this.kc(v)} <small>${this.esc(cur)}</small></span>`;
+		return `<span class="num" style="color:${color}" data-tt="${this.bsFmt(v)} ${this.esc(cur)}">${this.bsFmt(v)} <small>${this.esc(cur)}</small></span>`;
 	}
 
 	ovRow(label, right) {
@@ -556,7 +558,7 @@ class TZInvestorDashboard {
 
 	ovTotals(list, ink) {
 		return (list || []).length
-			? list.map((cc) => `<div class="ov-total num" style="color:${ink}" data-tt="${this.fmt(cc.total)} ${this.esc(cc.currency)}">${this.kc(cc.total)} <span class="cur">${this.ccyLabel(cc.currency)}</span></div>`).join("")
+			? list.map((cc) => `<div class="ov-total num" style="color:${ink}" data-tt="${this.bsFmt(cc.total)} ${this.esc(cc.currency)}">${this.bsFmt(cc.total)} <span class="cur">${this.ccyLabel(cc.currency)}</span></div>`).join("")
 			: `<div class="ov-total num muted-s">0</div>`;
 	}
 
@@ -619,7 +621,7 @@ class TZInvestorDashboard {
 			<div class="lab"><span class="pin" style="background:var(--c5)"></span> Balance</div>
 			<div class="ov-totals">
 				<div class="ov-sub">Working Capital (aylanma kapital)</div>
-				<div class="ov-total num" style="color:${(wc || 0) < 0 ? "var(--bad-ink)" : "var(--good-ink)"}" data-tt="${wc == null ? "" : this.fmt(wc) + " " + this.esc(cur)}">${wc == null ? "—" : this.kc(wc)} <span class="cur">${this.ccyLabel(cur)}</span></div>
+				<div class="ov-total num" style="color:${(wc || 0) < 0 ? "var(--bad-ink)" : "var(--good-ink)"}" data-tt="${wc == null ? "" : this.bsFmt(wc) + " " + this.esc(cur)}">${wc == null ? "—" : this.bsFmt(wc)} <span class="cur">${this.ccyLabel(cur)}</span></div>
 				<div class="ov-sub num">Debt-to-Equity: <b>${de == null ? "—" : String(de).replace(".", ",")}</b></div>
 			</div>
 			<div class="ov-cap">Jami (uzoq muddatli ham kiradi)</div>
@@ -990,9 +992,9 @@ class TZInvestorDashboard {
 		// teg faqat aralash ro'yxatda (guruhsiz chaqiruv) tranzitlarni ajratib turadi.
 		const tagOn = !this.ovCashGroup;
 		const chips = accounts.map((a) => `
-			<button class="tz-acc-chip${picked.indexOf(a.account) !== -1 ? " active" : ""}" data-ovcash-acc="${this.esc(a.account)}" title="${this.fmt(a.balance)} ${this.esc(a.currency)} · ${this.esc(a.mode || "")}${a.transit ? " · jarayondagi (tranzit) hisob" : ""}">
+			<button class="tz-acc-chip${picked.indexOf(a.account) !== -1 ? " active" : ""}" data-ovcash-acc="${this.esc(a.account)}" title="${this.bsFmt(a.balance)} ${this.esc(a.currency)} · ${this.esc(a.mode || "")}${a.transit ? " · jarayondagi (tranzit) hisob" : ""}">
 				<span class="t">${this.esc(this.acctName(a.account))}${a.transit && tagOn ? ` <span class="tz-transit-tag">jarayonda</span>` : ""}</span>
-				<b class="num" style="color:${a.balance < 0 ? "var(--bad-ink)" : "var(--ink)"}">${this.kc(a.balance)} <small>${this.ccyLabel(a.currency)}</small></b>
+				<b class="num" style="color:${a.balance < 0 ? "var(--bad-ink)" : "var(--ink)"}">${this.bsFmt(a.balance)} <small>${this.ccyLabel(a.currency)}</small></b>
 			</button>`).join("");
 		const single = !!d.account;
 		const tx = d.transactions || [];
@@ -1004,9 +1006,9 @@ class TZInvestorDashboard {
 				<td class="num" style="white-space:nowrap">${this.dmy(x.date)}</td>
 				${single ? "" : `<td class="ell" data-tt="${this.esc(x.account)}">${this.esc(this.acctName(x.account))}</td>`}
 				<td class="ell" data-tt="${this.esc(who)}">${who ? this.esc(who) : `<span class="muted-s">—</span>`}</td>
-				<td class="r num" style="color:var(--good-ink)">${x.kirim ? this.fmt(x.kirim) : ""}</td>
-				<td class="r num" style="color:var(--bad-ink)">${x.chiqim ? this.fmt(x.chiqim) : ""}</td>
-				${single ? `<td class="r num" style="font-weight:700">${this.fmt(x.balance)}</td>` : ""}
+				<td class="r num" style="color:var(--good-ink)">${x.kirim ? this.bsFmt(x.kirim) : ""}</td>
+				<td class="r num" style="color:var(--bad-ink)">${x.chiqim ? this.bsFmt(x.chiqim) : ""}</td>
+				${single ? `<td class="r num" style="font-weight:700">${this.bsFmt(x.balance)}</td>` : ""}
 				<td class="ell" style="max-width:260px;color:var(--muted);font-size:12px" data-tt="${this.esc(x.remarks)}">${x.remarks ? this.esc(x.remarks) : `<span class="muted-s">—</span>`}</td>
 				<td>${x.voucher_no ? `<a class="tz-kassa-link" href="/app/${slug}/${encodeURIComponent(x.voucher_no)}" target="_blank" rel="noopener">${this.esc(x.voucher_no)}</a>` : "—"}</td>
 			</tr>`;

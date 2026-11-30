@@ -280,8 +280,9 @@
 /* ===== Umumiy tab — taqsimotli kartalar (mockup) + balans batafsil ===== */
 .tz-inv .ov-card { display:flex; flex-direction:column; }
 .tz-inv .ov-totals { display:flex; flex-direction:column; gap:3px; margin:1px 0 10px; }
-.tz-inv .ov-total { font-size:19px; font-weight:800; letter-spacing:-.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.tz-inv .ov-total .cur { font-size:12px; font-weight:600; color:var(--muted); letter-spacing:0; }
+/* to'liq (yaxlitlanmagan) raqam sig'ishi uchun shrift ixchamroq; to'liq qiymat tooltip'da ham bor */
+.tz-inv .ov-total { font-size:16px; font-weight:800; letter-spacing:-.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tz-inv .ov-total .cur { font-size:11px; font-weight:600; color:var(--muted); letter-spacing:0; }
 .tz-inv .ov-sub { font-size:11.5px; color:var(--ink-2); font-weight:600; }
 .tz-inv .ov-cap { font-size:10px; font-weight:750; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); border-top:1px dashed var(--line-strong); padding-top:9px; margin-bottom:7px; }
 .tz-inv .ov-list { display:flex; flex-direction:column; gap:6px; max-height:196px; overflow-y:auto; padding-right:2px; }
