@@ -584,7 +584,7 @@ class TZDarsJadvali {
 			if (!this.moving) {
 				this.body.find("td.bosh").on("click", (e) => {
 					const td = $(e.currentTarget);
-					this.katak_dialog(td.data("sinf"), Number(td.data("no")), td.data("kun"));
+					this.yangi_dars_dialog(td.data("sinf"), Number(td.data("no")), td.data("kun"));
 				});
 				this.body.find("th.sinf-h.editable, .rn-week").on("click", (e) => {
 					this.rename_group_dialog($(e.currentTarget).data("sinf-h"));
@@ -1166,6 +1166,82 @@ class TZDarsJadvali {
 			},
 		});
 		d.show();
+	}
+
+	// -------- bo'sh katakka YANGI dars qo'shish (oddiy yoki bo'linib) --------
+	yangi_dars_dialog(sinf, no, kun) {
+		kun = kun || this.kun;
+		const B = "eval:doc.bolinish";
+		const dlg = new frappe.ui.Dialog({
+			title: `➕ Yangi dars · ${this.esc(this.sinf_nomi(sinf))} · ${kun} ${no}-soat`,
+			size: "large",
+			fields: [
+				{ fieldname: "fan1", fieldtype: "Link", options: "Course", label: "Fan", reqd: 1 },
+				{ fieldname: "cb0", fieldtype: "Column Break" },
+				{ fieldname: "oqit1", fieldtype: "Link", options: "Instructor", label: "O'qituvchi" },
+				{ fieldname: "sb0", fieldtype: "Section Break" },
+				{ fieldname: "bolinish", fieldtype: "Check",
+					label: "Bo'linib o'tiladi (bir necha fan / o'qituvchi)" },
+				{ fieldname: "soni", fieldtype: "Select", label: "Nechta bo'lak?",
+					options: "2\n3\n4", default: "2", depends_on: B },
+				{ fieldname: "nom1", fieldtype: "Data", label: "1-bo'lak nomi (masalan High / CyberSecurity)",
+					depends_on: B },
+				// 2-bo'lak
+				{ fieldname: "s2", fieldtype: "Section Break", label: "2-bo'lak", depends_on: B },
+				{ fieldname: "fan2", fieldtype: "Link", options: "Course", label: "Fan (2)", depends_on: B },
+				{ fieldname: "cb2", fieldtype: "Column Break" },
+				{ fieldname: "oqit2", fieldtype: "Link", options: "Instructor", label: "O'qituvchi (2)", depends_on: B },
+				{ fieldname: "nom2", fieldtype: "Data", label: "Nomi (2)", depends_on: B },
+				// 3-bo'lak
+				{ fieldname: "s3", fieldtype: "Section Break", label: "3-bo'lak",
+					depends_on: "eval:doc.bolinish && (doc.soni=='3' || doc.soni=='4')" },
+				{ fieldname: "fan3", fieldtype: "Link", options: "Course", label: "Fan (3)",
+					depends_on: "eval:doc.bolinish && (doc.soni=='3' || doc.soni=='4')" },
+				{ fieldname: "cb3", fieldtype: "Column Break" },
+				{ fieldname: "oqit3", fieldtype: "Link", options: "Instructor", label: "O'qituvchi (3)",
+					depends_on: "eval:doc.bolinish && (doc.soni=='3' || doc.soni=='4')" },
+				{ fieldname: "nom3", fieldtype: "Data", label: "Nomi (3)",
+					depends_on: "eval:doc.bolinish && (doc.soni=='3' || doc.soni=='4')" },
+				// 4-bo'lak
+				{ fieldname: "s4", fieldtype: "Section Break", label: "4-bo'lak",
+					depends_on: "eval:doc.bolinish && doc.soni=='4'" },
+				{ fieldname: "fan4", fieldtype: "Link", options: "Course", label: "Fan (4)",
+					depends_on: "eval:doc.bolinish && doc.soni=='4'" },
+				{ fieldname: "cb4", fieldtype: "Column Break" },
+				{ fieldname: "oqit4", fieldtype: "Link", options: "Instructor", label: "O'qituvchi (4)",
+					depends_on: "eval:doc.bolinish && doc.soni=='4'" },
+				{ fieldname: "nom4", fieldtype: "Data", label: "Nomi (4)",
+					depends_on: "eval:doc.bolinish && doc.soni=='4'" },
+			],
+			primary_action_label: "Qo'shish",
+			primary_action: (v) => {
+				const boshlar = [{ fan: v.fan1, oqituvchi: v.oqit1 || null, nom: v.bolinish ? (v.nom1 || "") : "" }];
+				if (v.bolinish) {
+					const n = parseInt(v.soni || "2");
+					if (n >= 2) boshlar.push({ fan: v.fan2, oqituvchi: v.oqit2 || null, nom: v.nom2 || "" });
+					if (n >= 3) boshlar.push({ fan: v.fan3, oqituvchi: v.oqit3 || null, nom: v.nom3 || "" });
+					if (n >= 4) boshlar.push({ fan: v.fan4, oqituvchi: v.oqit4 || null, nom: v.nom4 || "" });
+				}
+				const valid = boshlar.filter((b) => b.fan);
+				if (!valid.length) { frappe.msgprint("Kamida bitta fan tanlang."); return; }
+				frappe.call({
+					method: `${MH_M}.yangi_dars_qosh`,
+					args: { versiya: this.versiya, kun, dars_raqami: no,
+						sinflar: JSON.stringify([sinf]), boshlar: JSON.stringify(valid) },
+					freeze: true,
+					callback: (r) => {
+						dlg.hide();
+						const m = r.message || {};
+						this.load(() => frappe.show_alert({
+							message: `➕ Dars qo'shildi (${(m.yaratilgan || []).length} ta)`, indicator: "green",
+						}));
+					},
+				});
+			},
+			secondary_action_label: "🔍 Nima sig'adi?",
+			secondary_action: () => { dlg.hide(); this.katak_dialog(sinf, no, kun); },
+		});
+		dlg.show();
 	}
 
 	// -------- bo'sh katak: "bu yerga nima sig'adi?" (aSc teskari qidiruv) --------

@@ -307,6 +307,78 @@ def dars_almashtir(yozuv: str, kun: str, dars_raqami) -> dict:
 
 
 @frappe.whitelist()
+def yangi_dars_qosh(versiya, kun, dars_raqami, sinflar, boshlar) -> dict:
+	"""Bo'sh katakka YANGI dars qo'shadi.
+	sinflar: JSON [sinf] (odatda bosilgan sinf). boshlar: JSON ro'yxat
+	[{fan, oqituvchi, nom}] — 1 ta = oddiy dars (guruh=sinf); 2+ = bo'linish
+	(blok + har bo'lakka alohida kichik guruh, o'z fani va o'qituvchisi bilan,
+	bir xil soatda parallel). 4 tagacha bo'lak."""
+	_guard()
+	import json
+	versiya = _faol_versiya(versiya)
+	dars_raqami = int(dars_raqami)
+	sinflar = json.loads(sinflar) if isinstance(sinflar, str) else (sinflar or [])
+	boshlar = json.loads(boshlar) if isinstance(boshlar, str) else (boshlar or [])
+	sinflar = [s for s in sinflar if s]
+	boshlar = [b for b in boshlar if (b.get("fan") or "").strip()]
+	if not sinflar:
+		frappe.throw(_("Sinf tanlang."))
+	if not boshlar:
+		frappe.throw(_("Kamida bitta fan tanlang."))
+	ay = frappe.db.get_value("Jadval Versiyasi", versiya, "academic_year")
+	yaratilgan = []
+	try:
+		if len(boshlar) == 1 and len(sinflar) == 1:
+			b = boshlar[0]
+			d = frappe.get_doc({
+				"doctype": "Jadval Yozuvi", "versiya": versiya, "kun": kun,
+				"dars_raqami": dars_raqami, "fan": b["fan"], "guruh": sinflar[0],
+				"oqituvchi": b.get("oqituvchi") or None})
+			d.insert(ignore_permissions=True)
+			yaratilgan.append(d.name)
+		else:
+			# Bo'linish: blok + har bo'lakka kichik guruh
+			oraliq = _oraliq(sinflar)
+			blok_nomi = _unik_nom("Dars Bloki", f"{boshlar[0]['fan']} {oraliq}")
+			qatorlar = []
+			for i, b in enumerate(boshlar, 1):
+				nom = (b.get("nom") or "").strip() or f"{i}-bo'lak"
+				gnomi = _unik_nom("Student Group", f"{b['fan']} {nom} {oraliq}")
+				sg = frappe.get_doc({
+					"doctype": "Student Group", "student_group_name": gnomi,
+					"group_based_on": "Course",
+					"course": b["fan"] if frappe.db.exists("Course", b["fan"]) else None,
+					"academic_year": ay, "custom_guruh_turi": "Tanlov",
+					"custom_daraja": nom, "custom_azo_sinflar": ", ".join(sinflar)})
+				sg.flags.ignore_mandatory = True
+				sg.insert(ignore_permissions=True)
+				qatorlar.append({"nom": nom, "guruh": gnomi, "fan": b["fan"],
+				                 "oqituvchi": b.get("oqituvchi") or None})
+			frappe.get_doc({
+				"doctype": "Dars Bloki", "nomi": blok_nomi,
+				"fan": boshlar[0]["fan"] if frappe.db.exists("Course", boshlar[0]["fan"]) else None,
+				"academic_year": ay,
+				"sinflar": [{"sinf": s} for s in sinflar],
+				"guruhlar": [{"daraja": q["nom"], "guruh": q["guruh"], "oqituvchi": q["oqituvchi"]}
+				             for q in qatorlar],
+			}).insert(ignore_permissions=True)
+			for q in qatorlar:
+				frappe.db.set_value("Student Group", q["guruh"], "custom_blok", blok_nomi,
+				                    update_modified=False)
+				d = frappe.get_doc({
+					"doctype": "Jadval Yozuvi", "versiya": versiya, "kun": kun,
+					"dars_raqami": dars_raqami, "fan": q["fan"], "guruh": q["guruh"],
+					"blok": blok_nomi, "oqituvchi": q["oqituvchi"]})
+				d.insert(ignore_permissions=True)
+				yaratilgan.append(d.name)
+	except Exception:
+		frappe.db.rollback()
+		raise
+	frappe.db.commit()
+	return {"ok": 1, "yaratilgan": yaratilgan}
+
+
+@frappe.whitelist()
 def dars_nusxala(yozuv: str, kun: str, dars_raqami) -> dict:
 	"""Darsni (blok bo'lsa — butun parallel to'plamni) boshqa slotga NUSXALAYDI —
 	ya'ni yangi dars(lar) yaratadi, asl o'z joyida qoladi. Masalan IT 7-soatda
