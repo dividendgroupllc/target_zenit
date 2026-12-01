@@ -397,6 +397,17 @@ def _gemini_soro(model: str, b64: str, kengaytma: str, kalit: str) -> str:
 		else:
 			if r.status_code == 200:
 				return _gemini_matn(r.json())
+			if r.status_code == 402:
+				# Prepaid kredit tugagan. Bu DOIMIY xato EMAS: 23.11 da 402
+				# "Xato" deb belgilanib, kredit to'ldirilgach ham 7 qo'ng'iroq
+				# navbatga qaytmay tahlilsiz qolgan edi. Endi kvota kabi:
+				# hujjat navbatda qoladi, quvur pauzaga tushadi, to'lovdan
+				# keyin hammasi o'z-o'zidan davom etadi (yoki Sozlamalardagi
+				# «Kvota pauzasini olib tashlash» bilan darhol).
+				raise KvotaXato(
+					f"Gemini 402 ({model}): kredit tugagan — {r.text[:200]}",
+					kutish_sek=6 * 3600,
+				)
 			if r.status_code == 429:
 				# Kvota: qayta urinish befoyda. Boshqa modelning kvotasi alohida,
 				# shuning uchun bu yerda to'xtaymiz — `_gemini` zaxira modelni sinaydi.
@@ -578,3 +589,35 @@ def qolganlarni_qil(limit: int = 60, majburiy: bool = False) -> dict:
 	for nom in nomlar:
 		navbatga(nom, majburiy=majburiy)
 	return {"navbatga_qoyildi": len(nomlar)}
+
+
+@frappe.whitelist()
+def kredit_tiklangach(limit: int = 300) -> dict:
+	"""402 (kredit tugashi) sabab «Xato»da qolib ketgan yozuvlarni navbatga qaytaradi.
+
+	Nega kerak: 2026-11-23 va 11-30 hodisalarida 402 doimiy xato deb qaralib,
+	kredit to'ldirilgach ham qo'ng'iroqlar tahlilsiz qolgan. Yangi kod 402 ni
+	pauza qiladi, bu funksiya esa ESKI qoldiqni bir marta tozalaydi — kredit
+	to'ldirilgandan KEYIN yurgiziladi (bench execute yoki Sozlamalar tugmasi).
+	"""
+	frappe.only_for(("System Manager", "Sales Manager"))
+
+	# Pauza ham olib tashlanadi — to'lov bo'ldi degani
+	frappe.cache().delete_value(PAUZA_KALIT)
+
+	nomlar = frappe.get_all(
+		"Telefon Qongirogi",
+		filters={"holat": "Xato", "yozuv_bor": 1, "yozuv_ochirildi": 0,
+		         "transkript": ["in", ("", None)], "xato_matni": ["like", "%402%"]},
+		pluck="name", limit_page_length=cint(limit),
+	)
+	for nom in nomlar:
+		frappe.db.set_value(
+			"Telefon Qongirogi", nom,
+			{"holat": "Yozuv bor", "xato_matni": None},
+			update_modified=False,
+		)
+	frappe.db.commit()
+	for nom in nomlar:
+		navbatga(nom, majburiy=True)
+	return {"tiklandi": len(nomlar), "nomlar": nomlar}

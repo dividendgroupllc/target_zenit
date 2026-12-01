@@ -216,6 +216,14 @@ def _gemini_matn_tahlil(matn: str, s: dict) -> tuple[str, str]:
 			else:
 				if r.status_code == 200:
 					return stt._gemini_matn(r.json()), model
+				if r.status_code == 402:
+					# Kredit tugagan — doimiy xato emas (stt.py dagi izohga qarang):
+					# hujjat navbatda qoladi, quvur pauzaga tushadi.
+					oxirgi = stt.KvotaXato(
+						f"Gemini 402 ({model}): kredit tugagan — {r.text[:200]}",
+						kutish_sek=6 * 3600,
+					)
+					break
 				if r.status_code == 429:
 					# Kvota tugagan — qayta urinish befoyda, keyingi modelga o'tamiz
 					kut = stt._kutishni_oqi(r.text)
