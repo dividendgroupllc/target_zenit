@@ -193,10 +193,12 @@ def _katak_parse(matn, kun, dars, sinf):
 				oqit.append(f"{track}: {ustoz}")
 			return [{"kun": kun, "dars": dars, "sinf_qisqa": sinf,
 			         "fan_matn": f"{baza} ({len(juftlar)} daraja)", "oqituvchilar": oqit}]
-		# Turli bazaviy fan (elektiv, masalan ENGLISH CLUB + MATH CLUB):
-		# har juftni alohida dars sifatida chiqaramiz (qo'shma yo'li orqali).
+		# Turli bazaviy fan (ELEKTIV/tanlov, masalan ENGLISH CLUB + MATH CLUB):
+		# har juft alohida fan, LEKIN bir slotda parallel (bitta blokda) — konflikt
+		# bo'lmasligi uchun `elektiv` belgilaymiz.
 		return [{"kun": kun, "dars": dars, "sinf_qisqa": sinf,
-		         "fan_matn": fan, "oqituvchilar": [ustoz]} for fan, ustoz in juftlar]
+		         "fan_matn": fan, "oqituvchilar": [ustoz], "elektiv": True}
+		        for fan, ustoz in juftlar]
 	# Oddiy katak: 1-qator fan, qolgani o'qituvchi(lar)
 	return [{"kun": kun, "dars": dars, "sinf_qisqa": sinf,
 	         "fan_matn": satrlar[0], "oqituvchilar": satrlar[1:]}]
@@ -337,7 +339,7 @@ def _qoshma_slotlar(yacheykalar):
 
 	gr = defaultdict(list)
 	for y in yacheykalar:
-		if _daraja_soni(y["fan_matn"]):
+		if _daraja_soni(y["fan_matn"]) or y.get("elektiv"):
 			continue
 		for t in y["oqituvchilar"]:
 			gr[(y["kun"], y["dars"], y["fan_matn"], t)].append(y["sinf_qisqa"])
@@ -363,6 +365,85 @@ def _blok_kaliti(yacheykalar):
 	from collections import Counter
 
 	return Counter(_slot_bloklari(yacheykalar).values())
+
+
+def _oraliq(sinflar) -> str:
+	"""['5A','5B','6A','6B'] -> '5-6' (yoki bitta bo'lsa '5')."""
+	raqamlar = sorted(
+		{re.match(r"\d+", s).group(0) for s in sinflar if re.match(r"\d+", s)}, key=int
+	)
+	if not raqamlar:
+		return ""
+	return raqamlar[0] if len(raqamlar) == 1 else f"{raqamlar[0]}-{raqamlar[-1]}"
+
+
+def _elektiv_slotlari(yacheykalar):
+	"""ELEKTIV (klub-tanlov) slotlari: bir katakda turli fan parallel
+	(masalan ENGLISH CLUB + MATH CLUB — o'quvchi birini tanlaydi).
+
+	Qaytaradi: (kun, dars, fanlar_frozenset) -> {sinflar:set, boshlar:{fan:Counter}}
+	(boshlar — har fan uchun o'qituvchilar hisobi; aksariyat holda bitta)."""
+	from collections import Counter, defaultdict
+
+	# Avval har (kun,dars,sinf) uchun elektiv fan->o'qituvchi to'playmiz
+	katak = defaultdict(dict)
+	for y in yacheykalar:
+		if not y.get("elektiv") or not y["oqituvchilar"]:
+			continue
+		katak[(y["kun"], y["dars"], y["sinf_qisqa"])][y["fan_matn"]] = y["oqituvchilar"][0]
+
+	gr = defaultdict(lambda: {"sinflar": set(), "boshlar": defaultdict(Counter)})
+	for (kun, dars, sinf), fanlar in katak.items():
+		kalit = (kun, dars, frozenset(fanlar))
+		gr[kalit]["sinflar"].add(sinf)
+		for fan, oqit in fanlar.items():
+			gr[kalit]["boshlar"][fan][oqit] += 1
+	return gr
+
+
+def _elektiv_bloklari(yacheykalar):
+	"""Elektiv bloklar (slotlardan yig'iladi, tarkib bo'yicha birlashtiriladi).
+
+	Qaytaradi: (sinflar_tuple, fanlar_tuple) -> {sinflar, fanlar:{fan:oqituvchi_xom}, haftada}.
+	Bir klub-blok (masalan 5-6 sinflar) haftada bir nechta slotda uchrashi mumkin —
+	ular bitta blokka birlashadi (IT bloki kabi)."""
+	from collections import Counter
+
+	yigindi = {}
+	marta = Counter()
+	for (_kun, _dars, fanlar_fs), info in _elektiv_slotlari(yacheykalar).items():
+		sinflar = tuple(sorted(info["sinflar"], key=lambda s: (len(s), s)))
+		fanlar = tuple(sorted(fanlar_fs))
+		bkey = (sinflar, fanlar)
+		marta[bkey] += 1
+		if bkey not in yigindi:
+			yigindi[bkey] = {fan: Counter() for fan in fanlar}
+		for fan, hisob in info["boshlar"].items():
+			yigindi[bkey][fan].update(hisob)
+	natija = {}
+	for bkey, fanhisob in yigindi.items():
+		sinflar, fanlar = bkey
+		natija[bkey] = {
+			"sinflar": list(sinflar),
+			"fanlar": {
+				fan: (c.most_common(1)[0][0] if c else None) for fan, c in fanhisob.items()
+			},
+			"haftada": marta[bkey],
+		}
+	return natija
+
+
+def _mavjud_elektiv_guruh_db(fan, azo_set):
+	"""Klub guruhi (Tanlov, kursi=fan) — tarkib (azo sinflar) bo'yicha mos keladigani.
+	yozuvlar_yarat uchun modul darajasidagi nusxa."""
+	for eg in frappe.get_all(
+		"Student Group",
+		filters={"custom_guruh_turi": "Tanlov", "course": fan},
+		fields=["name", "custom_azo_sinflar"]):
+		es = {s.strip() for s in (eg.custom_azo_sinflar or "").split(",") if s.strip()}
+		if es == azo_set:
+			return eg.name
+	return None
 
 
 def _guruh_nomi(kod, daraja, sinflar) -> str:
@@ -440,6 +521,33 @@ def guruhlar_yarat(yacheykalar, academic_year, dry_run=0):
 		)
 		natija["guruhlar"].append(nomi)
 
+	# --- elektiv (klub-tanlov): bir slotda turli fan parallel, bitta blokda ---
+	# Masalan "CLUB 5-6" bloki ichida "ENGLISH CLUB 5-6" va "MATH CLUB 5-6" guruhlari.
+	# O'quvchi birini tanlaydi — shuning uchun ular konflikt emas (umumiy blok).
+	for (sinflar_t, fanlar_t), info in _elektiv_bloklari(yacheykalar).items():
+		toliq = [_sinf_tolik(s) for s in sinflar_t]
+		if not all(toliq):
+			natija["sinf_topilmadi"].update(s for s in sinflar_t if not _sinf_tolik(s))
+			continue
+		oraliq = _oraliq(sinflar_t)
+		guruh_qatorlari = []
+		for fan in fanlar_t:
+			gnomi = f"{fan} {oraliq}".strip()
+			guruh_qatorlari.append(
+				{"daraja": fan, "fan": fan, "guruh_nomi": gnomi, "oqituvchi": info["fanlar"].get(fan)}
+			)
+			natija["guruhlar"].append(gnomi)
+		natija["bloklar"].append(
+			{
+				"nomi": f"CLUB {oraliq}".strip(),
+				"fan": None,
+				"sinflar": toliq,
+				"elektiv": 1,
+				"guruhlar": guruh_qatorlari,
+				"haftada": info["haftada"],
+			}
+		)
+
 	if dry_run:
 		natija["sinf_topilmadi"] = sorted(natija["sinf_topilmadi"])
 		return natija
@@ -489,24 +597,32 @@ def guruhlar_yarat(yacheykalar, academic_year, dry_run=0):
 	for b in natija["bloklar"]:
 		azo_set = set(b["sinflar"])
 		tag = _qtag(b["sinflar"])
-		# 1) Daraja/qo'shma guruhlar — tarkib bo'yicha mos yoki yangi (noyob nom)
+		elektiv = b.get("elektiv")
+		# 1) Daraja/qo'shma/elektiv guruhlar — tarkib bo'yicha mos yoki yangi (noyob nom)
 		for g in b["guruhlar"]:
-			bor = _mavjud_guruh(g["daraja"], b["fan"], azo_set, b.get("qoshma"))
+			gfan = g.get("fan", b["fan"])  # elektivda har guruh o'z fani
+			if elektiv:
+				bor = _mavjud_elektiv_guruh_db(gfan, azo_set)
+				turi = "Tanlov"
+			else:
+				bor = _mavjud_guruh(g["daraja"], b["fan"], azo_set, b.get("qoshma"))
+				turi = (
+					"Qo'shma" if b.get("qoshma")
+					else "Tanlov" if b["fan"] in ("CHOICE", "EXTRA") else "Daraja"
+				)
 			if bor:
 				g["guruh_nomi"] = bor
 				continue
+			kursli = bool(gfan) and gfan not in ("CHOICE", "EXTRA") and frappe.db.exists("Course", gfan)
 			gnomi = _noyob("Student Group", g["guruh_nomi"], tag)
 			sg = frappe.get_doc(
 				{
 					"doctype": "Student Group",
 					"student_group_name": gnomi,
-					"group_based_on": "Activity" if b["fan"] in ("CHOICE", "EXTRA") else "Course",
-					"course": None if b["fan"] in ("CHOICE", "EXTRA") else b["fan"],
+					"group_based_on": "Course" if kursli else "Activity",
+					"course": gfan if kursli else None,
 					"academic_year": academic_year,
-					"custom_guruh_turi": (
-						"Qo'shma" if b.get("qoshma")
-						else "Tanlov" if b["fan"] in ("CHOICE", "EXTRA") else "Daraja"
-					),
+					"custom_guruh_turi": turi,
 					"custom_daraja": g["daraja"],
 					"custom_azo_sinflar": ", ".join(b["sinflar"]),
 				}
@@ -515,7 +631,14 @@ def guruhlar_yarat(yacheykalar, academic_year, dry_run=0):
 			sg.insert(ignore_permissions=True)
 			g["guruh_nomi"] = gnomi
 		# 2) Blok — tarkib bo'yicha mos yoki yangi (noyob nom)
-		bor_blok = _mavjud_blok(b["fan"], azo_set)
+		if elektiv:
+			bor_blok = (
+				b["nomi"] if frappe.db.exists("Dars Bloki", b["nomi"])
+				and set(frappe.get_all("Dars Bloki Sinfi", filters={"parent": b["nomi"]}, pluck="sinf")) == azo_set
+				else None
+			)
+		else:
+			bor_blok = _mavjud_blok(b["fan"], azo_set)
 		if bor_blok:
 			b["nomi"] = bor_blok
 		else:
@@ -584,11 +707,49 @@ def yozuvlar_yarat(yacheykalar, versiya, dry_run=0, xotira_bloklar=None):
 		blok_nomi_cache[kalit] = topildi
 		return topildi
 
+	# --- ELEKTIV indeks: (sinf_qisqa, fan) -> (guruh, blok). Klub darslari umumiy
+	#     "CLUB <oraliq>" blokiga yoziladi (ikkala klub parallel — konflikt emas). ---
+	elektiv_index = {}
+	for (sinflar_t, _fanlar_t), info in _elektiv_bloklari(yacheykalar).items():
+		azo_set = {z for z in (_sinf_tolik(s) for s in sinflar_t) if z}
+		oraliq = _oraliq(sinflar_t)
+		for fan in info["fanlar"]:
+			if xotira_bloklar is not None:
+				guruh, blok = f"{fan} {oraliq}".strip(), f"CLUB {oraliq}".strip()
+				for b in xotira_bloklar:
+					if b.get("elektiv") and {z for z in b["sinflar"] if z} == azo_set:
+						blok = b["nomi"]
+						for g in b["guruhlar"]:
+							if g.get("fan") == fan:
+								guruh = g["guruh_nomi"]
+						break
+			else:
+				guruh = _mavjud_elektiv_guruh_db(fan, azo_set) or f"{fan} {oraliq}".strip()
+				blok = frappe.db.get_value("Student Group", guruh, "custom_blok") or f"CLUB {oraliq}".strip()
+			for s in sinflar_t:
+				elektiv_index[(s, fan)] = (guruh, blok)
+
 	for y in sorted(yacheykalar, key=lambda x: (KUNLAR.index(x["kun"]), x["dars"])):
 		fan_kod = _fan_kodi(y["fan_matn"])
 		sinf = _sinf_tolik(y["sinf_qisqa"])
 		if not sinf:
 			natija["otkazildi"].append(f"{y['sinf_qisqa']} sinfi topilmadi")
+			continue
+
+		# Elektiv (klub-tanlov): umumiy blokga bir marta (guruh bo'yicha)
+		if y.get("elektiv"):
+			guruh, blok = elektiv_index.get((y["sinf_qisqa"], fan_kod), (None, None))
+			if not guruh:
+				natija["xato"].append(
+					f"{y['kun']} {y['dars']} {y['sinf_qisqa']}: klub bloki topilmadi ({fan_kod})"
+				)
+				continue
+			slot = (y["kun"], y["dars"], guruh)
+			if slot in korilgan_bloklar:
+				continue
+			korilgan_bloklar.add(slot)
+			oqit = _instructor(y["oqituvchilar"][0]) if y["oqituvchilar"] else None
+			_yoz(versiya, y, guruh, fan_kod, oqit, blok, natija, dry_run)
 			continue
 
 		if _daraja_soni(y["fan_matn"]):
