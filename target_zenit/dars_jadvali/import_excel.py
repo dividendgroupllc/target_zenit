@@ -444,28 +444,82 @@ def guruhlar_yarat(yacheykalar, academic_year, dry_run=0):
 		natija["sinf_topilmadi"] = sorted(natija["sinf_topilmadi"])
 		return natija
 
-	# --- yozish ---
+	# --- yozish (TARKIB-ONGLI) ---
+	# Nom «ENGLISH 10-11» sinf DIAPAZONidan yasaladi, lekin tarkib har xil bo'lishi
+	# mumkin (fayl: 10A+10B+11B; prodda mavjud: 10A+10B+11A+11B). Nom bo'yicha
+	# tekshirsak, mavjud blokni «bor» deb o'tkazamiz va to'g'ri tarkibli blok
+	# yaratilmaydi → «blok topilmadi». Shuning uchun TARKIB (azo sinflar) bo'yicha
+	# moslashtiramiz: tarkib mos mavjud blok/guruh qayta ishlatiladi, nom band-u
+	# tarkib boshqa bo'lsa — noyob nom bilan yangi yaratiladi.
+	def _qtag(toliq):
+		q = []
+		for s in toliq:
+			m = re.match(r"\s*(\d+)\s*([AB])", s)
+			q.append(f"{m.group(1)}{m.group(2)}" if m else s)
+		return "+".join(q)
+
+	def _noyob(doctype, nomi, tag):
+		if not frappe.db.exists(doctype, nomi):
+			return nomi
+		kand = f"{nomi} ({tag})"
+		i = 2
+		while frappe.db.exists(doctype, kand):
+			kand = f"{nomi} ({tag}) {i}"
+			i += 1
+		return kand
+
+	def _mavjud_blok(fan, azo_set):
+		for eb in frappe.get_all("Dars Bloki", filters={"fan": fan}, pluck="name"):
+			es = set(frappe.get_all("Dars Bloki Sinfi", filters={"parent": eb}, pluck="sinf"))
+			if es == azo_set:
+				return eb
+		return None
+
+	def _mavjud_guruh(daraja, fan, azo_set, qoshma):
+		turi = "Qo'shma" if qoshma else ("Tanlov" if fan in ("CHOICE", "EXTRA") else "Daraja")
+		for eg in frappe.get_all(
+			"Student Group",
+			filters={"custom_daraja": daraja, "custom_guruh_turi": turi},
+			fields=["name", "custom_azo_sinflar"]):
+			es = {s.strip() for s in (eg.custom_azo_sinflar or "").split(",") if s.strip()}
+			if es == azo_set:
+				return eg.name
+		return None
+
 	for b in natija["bloklar"]:
+		azo_set = set(b["sinflar"])
+		tag = _qtag(b["sinflar"])
+		# 1) Daraja/qo'shma guruhlar — tarkib bo'yicha mos yoki yangi (noyob nom)
 		for g in b["guruhlar"]:
-			if not frappe.db.exists("Student Group", g["guruh_nomi"]):
-				sg = frappe.get_doc(
-					{
-						"doctype": "Student Group",
-						"student_group_name": g["guruh_nomi"],
-						"group_based_on": "Activity" if b["fan"] in ("CHOICE", "EXTRA") else "Course",
-						"course": None if b["fan"] in ("CHOICE", "EXTRA") else b["fan"],
-						"academic_year": academic_year,
-						"custom_guruh_turi": (
-							"Qo'shma" if b.get("qoshma")
-							else "Tanlov" if b["fan"] in ("CHOICE", "EXTRA") else "Daraja"
-						),
-						"custom_daraja": g["daraja"],
-						"custom_azo_sinflar": ", ".join(b["sinflar"]),
-					}
-				)
-				sg.flags.ignore_mandatory = True
-				sg.insert(ignore_permissions=True)
-		if not frappe.db.exists("Dars Bloki", b["nomi"]):
+			bor = _mavjud_guruh(g["daraja"], b["fan"], azo_set, b.get("qoshma"))
+			if bor:
+				g["guruh_nomi"] = bor
+				continue
+			gnomi = _noyob("Student Group", g["guruh_nomi"], tag)
+			sg = frappe.get_doc(
+				{
+					"doctype": "Student Group",
+					"student_group_name": gnomi,
+					"group_based_on": "Activity" if b["fan"] in ("CHOICE", "EXTRA") else "Course",
+					"course": None if b["fan"] in ("CHOICE", "EXTRA") else b["fan"],
+					"academic_year": academic_year,
+					"custom_guruh_turi": (
+						"Qo'shma" if b.get("qoshma")
+						else "Tanlov" if b["fan"] in ("CHOICE", "EXTRA") else "Daraja"
+					),
+					"custom_daraja": g["daraja"],
+					"custom_azo_sinflar": ", ".join(b["sinflar"]),
+				}
+			)
+			sg.flags.ignore_mandatory = True
+			sg.insert(ignore_permissions=True)
+			g["guruh_nomi"] = gnomi
+		# 2) Blok — tarkib bo'yicha mos yoki yangi (noyob nom)
+		bor_blok = _mavjud_blok(b["fan"], azo_set)
+		if bor_blok:
+			b["nomi"] = bor_blok
+		else:
+			b["nomi"] = _noyob("Dars Bloki", b["nomi"], tag)
 			frappe.get_doc(
 				{
 					"doctype": "Dars Bloki",
@@ -483,6 +537,7 @@ def guruhlar_yarat(yacheykalar, academic_year, dry_run=0):
 					],
 				}
 			).insert(ignore_permissions=True)
+		# 3) custom_blok
 		for g in b["guruhlar"]:
 			frappe.db.set_value("Student Group", g["guruh_nomi"], "custom_blok", b["nomi"], update_modified=False)
 
@@ -547,11 +602,22 @@ def yozuvlar_yarat(yacheykalar, versiya, dry_run=0, xotira_bloklar=None):
 			if slot in korilgan_bloklar:
 				continue
 			korilgan_bloklar.add(slot)
+			# Blok guruhlarini daraja bo'yicha olamiz: nom tarkibga qarab
+			# moslashtirilgan bo'lishi mumkin, shuning uchun qayta hisoblamay blokdan o'qiymiz.
+			if xotira_bloklar is not None:
+				bg = next((bb["guruhlar"] for bb in xotira_bloklar if bb["nomi"] == blok), [])
+				daraja_guruh = {g["daraja"]: g["guruh_nomi"] for g in bg}
+			else:
+				daraja_guruh = {
+					g.daraja: g.guruh for g in frappe.get_all(
+						"Dars Bloki Guruhi", filters={"parent": blok},
+						fields=["daraja", "guruh"])
+				}
 			# O'qituvchi SHU SLOTNING yacheykasidan olinadi (blok qatorlaridan emas):
 			# bir xil blokda darajalar o'qituvchisi slotdan slotga almashishi mumkin.
 			for t in y["oqituvchilar"]:
 				daraja = t.split(":", 1)[0].strip() if ":" in t else "—"
-				guruh = _guruh_nomi(fan_kod, daraja, kalit[1])
+				guruh = daraja_guruh.get(daraja) or _guruh_nomi(fan_kod, daraja, kalit[1])
 				_yoz(versiya, y, guruh, fan_kod, _instructor(t), blok, natija, dry_run)
 		else:
 			oqituvchi_xom = y["oqituvchilar"][0] if y["oqituvchilar"] else None
