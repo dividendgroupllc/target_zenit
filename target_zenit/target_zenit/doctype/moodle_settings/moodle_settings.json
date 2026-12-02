@@ -20,6 +20,9 @@
   "column_break_2",
   "suspend_on_leave",
   "dry_run",
+  "section_rollar",
+  "sync_roles",
+  "rol_mapping",
   "section_qoida",
   "email_domain",
   "auth_method",
@@ -132,6 +135,27 @@
    "label": "Test rejimi (yozmasin)"
   },
   {
+   "fieldname": "section_rollar",
+   "fieldtype": "Section Break",
+   "label": "Moodle rollari (lavozimdan)"
+  },
+  {
+   "default": "0",
+   "depends_on": "sync_staff",
+   "description": "Tabel xodimining Frappe lavozimiga (Designation) qarab Moodle tizim roli (tzdirektor/tzceo/tzkoordinator/tzpsixolog) avtomatik beriladi. Lavozim o'zgarsa yoki xodim ketsa rol OLINADI — quyidagi jadval yagona haqiqat manbasi bo'lib qoladi. Rollarning o'zi Moodle'da oldindan yaratilgan bo'lishi kerak (cli --yarat). Plagin 0.78.0+ bo'lishi shart.",
+   "fieldname": "sync_roles",
+   "fieldtype": "Check",
+   "label": "Rollarni lavozimdan berish"
+  },
+  {
+   "depends_on": "sync_roles",
+   "description": "Qaysi lavozimga qaysi Moodle roli tegishi. DIQQAT: bu yerda YO'Q lavozimdagi xodimdan boshqariladigan rollar olinadi — qo'lda rol berilgan zavuchlarning lavozimini ham jadvalga qo'shing, aks holda keyingi sinxronda rolidan ayriladi.",
+   "fieldname": "rol_mapping",
+   "fieldtype": "Table",
+   "label": "Lavozim -> Moodle rol",
+   "options": "Moodle Rol Mapping"
+  },
+  {
    "fieldname": "section_qoida",
    "fieldtype": "Section Break",
    "label": "Foydalanuvchi yaratish qoidalari"
@@ -190,7 +214,7 @@
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-28 00:00:01.000000",
+ "modified": "2026-12-02 00:00:01.000000",
  "modified_by": "Administrator",
  "module": "target_zenit",
  "name": "Moodle Settings",

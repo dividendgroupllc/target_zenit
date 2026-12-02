@@ -66,22 +66,56 @@ rollback() {
 }
 trap rollback ERR
 
+# --- Qaysi fayllar o'zgardi? Shunga qarab faqat KERAKLI qadamlar bajariladi.
+#     Oldin har deploy pip install + build + backup + migrate (6 app doctype)
+#     qilardi = ~8 daqiqa. Endi: faqat JS/CSS/Python o'zgarsa migrate/backup
+#     o'tkazib yuboriladi (migrate = eng sekin), deploy ~30s bo'ladi. ---
+CHANGED=$(git diff --name-only "$PREV_COMMIT" "$NEW_COMMIT" 2>/dev/null) || CHANGED=""
+if [ -z "$CHANGED" ]; then
+    echo "Diff aniqlanmadi — ehtiyot uchun HAMMA qadam bajariladi"
+    NEEDS_PIP=1; NEEDS_MIGRATE=1; NEEDS_BUILD=1
+else
+    echo "O'zgargan fayllar:"; echo "$CHANGED" | sed 's/^/  /'
+    NEEDS_PIP=0; NEEDS_MIGRATE=0; NEEDS_BUILD=0
+    # deplar o'zgarsa — pip (editable app uchun aks holda kod shunchaki bog'langan)
+    if echo "$CHANGED" | grep -qE 'pyproject\.toml|requirements.*\.txt|(^|/)setup\.cfg$'; then NEEDS_PIP=1; fi
+    # schema/patch/hook/setup o'zgarsa — migrate (+ backup)
+    if echo "$CHANGED" | grep -qE '/doctype/.+\.json$|patches\.txt|hooks\.py|/fixtures/|setup\.py'; then NEEDS_MIGRATE=1; fi
+    # frontend o'zgarsa — build
+    if echo "$CHANGED" | grep -qE '\.(js|css|scss|less|vue|html|svg|png|woff2?)$|/public/|\.bundle\.'; then NEEDS_BUILD=1; fi
+fi
+echo "Qadamlar: pip=$NEEDS_PIP migrate=$NEEDS_MIGRATE build=$NEEDS_BUILD"
+
 # --- Kodni yangilash (pull EMAS — serverdagi tasodifiy o'zgarish konflikt bermasin) ---
 git reset --hard "$REMOTE/$BRANCH"
 cd "$BENCH_DIR"
 
-# --- Python dependency'lar ('|| true' YO'Q — xato bo'lsa yiqilsin) ---
-./env/bin/pip install -q --upgrade -e "apps/$APP"
+# --- Python dependency'lar (faqat deplar o'zgarsa) ---
+if [ "$NEEDS_PIP" = 1 ]; then
+    echo "Deplar o'zgardi — pip install..."
+    ./env/bin/pip install -q --upgrade -e "apps/$APP"
+else
+    echo "Deplar o'zgarmadi — pip o'tkazib yuborildi (kod editable bog'langan)"
+fi
 
-# --- Frontend assets ---
-"$BENCH" build --app "$APP"
+# --- Frontend assets (faqat JS/CSS o'zgarsa) ---
+if [ "$NEEDS_BUILD" = 1 ]; then
+    echo "Frontend o'zgardi — build..."
+    "$BENCH" build --app "$APP"
+else
+    echo "Frontend o'zgarmadi — build o'tkazib yuborildi"
+fi
 
-# --- Migratedan OLDIN DB backup (rollback sug'urtasi) ---
-BACKUP_INFO=$("$BENCH" --site "$SITE" backup --compress | tail -5)
-echo "Backup tayyor: $BACKUP_INFO"
-
-# --- Migrate (v15 o'zi bench_migrate filelock oladi, cache'ni o'zi tozalaydi) ---
-"$BENCH" --site "$SITE" migrate
+# --- Backup + Migrate (faqat schema/patch/hook o'zgarsa; migrate eng sekin qadam) ---
+if [ "$NEEDS_MIGRATE" = 1 ]; then
+    echo "Schema/patch o'zgardi — backup + migrate..."
+    BACKUP_INFO=$("$BENCH" --site "$SITE" backup --compress | tail -5)
+    echo "Backup tayyor: $BACKUP_INFO"
+    "$BENCH" --site "$SITE" migrate
+else
+    echo "Schema o'zgarmadi — backup+migrate o'tkazib yuborildi (faqat kesh tozalanadi)"
+    "$BENCH" --site "$SITE" clear-cache
+fi
 
 # --- Restart: faqat SHU bench'ning web+workers guruhlari (restart all EMAS) ---
 "$BENCH" restart

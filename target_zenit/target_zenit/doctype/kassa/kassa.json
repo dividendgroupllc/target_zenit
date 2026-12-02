@@ -34,6 +34,8 @@
   "nachisleniya_html",
   "expense_account",
   "expense_account_name",
+  "tadbir",
+  "tadbir_info_html",
   "section_break_amount",
   "column_break_3",
   "amount",
@@ -262,6 +264,22 @@
    "read_only": 1
   },
   {
+   "depends_on": "eval:doc.tadbir || doc.expense_account_name === 'Tadbirlar'",
+   "description": "\"Tadbirlar\" hisobiga chiqim qaysi tadbir uchun ekani ko'rsatiladi; to'lov tadbirning holatini (To'langan/Qisman) avtomatik yangilaydi",
+   "fieldname": "tadbir",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Tadbir",
+   "mandatory_depends_on": "eval:doc.expense_account_name === 'Tadbirlar'",
+   "options": "Tadbir"
+  },
+  {
+   "depends_on": "eval:doc.tadbir",
+   "fieldname": "tadbir_info_html",
+   "fieldtype": "HTML",
+   "label": "Tadbir ma'lumoti"
+  },
+  {
    "depends_on": "eval:doc.transaction_type !== 'Конвертация'",
    "fieldname": "section_break_amount",
    "fieldtype": "Section Break",
@@ -375,7 +393,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-10-11 10:00:00.000000",
+ "modified": "2026-12-02 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "target_zenit",
  "name": "Kassa",

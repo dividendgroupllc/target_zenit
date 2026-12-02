@@ -9,6 +9,8 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint, flt
 
+from target_zenit.setup.tadbir_account import get_tadbir_account
+
 # Konvertatsiya faqat shu valyutalar juftligida (UZS ↔ USD) amalga oshiriladi.
 # Mode of Payment turi nomidan EMAS, ulangan cash account valyutasidan aniqlanadi.
 CONVERSION_CURRENCIES = ("UZS", "USD")
@@ -167,6 +169,7 @@ class Kassa(Document):
         self.validate_conversion()
         self.validate_amount()
         self.validate_currency()
+        self.validate_tadbir()
 
     def on_submit(self):
         """Submit bo'lganda Payment Entry yoki Journal Entry yaratish"""
@@ -188,9 +191,94 @@ class Kassa(Document):
         elif self.transaction_type == "Конвертация":
             self.create_conversion_payment_entry()
 
+        self.tadbir_holatini_yangilash()
+
     def on_cancel(self):
         """Cancel bo'lganda bog'langan Payment Entry yoki Journal Entry ni cancel qilish"""
         self.cancel_linked_entries()
+        self.tadbir_holatini_yangilash()
+
+    def validate_tadbir(self):
+        """Tadbir havolasi ↔ xarajat hisobi mosligi.
+
+        Qoida: "Tadbirlar" hisobiga pul harakati endi faqat Tadbir hujjati bilan
+        yoziladi (egasiz chiqim yo'q); tadbir tanlangan bo'lsa hisob ham aynan
+        shu bo'lishi shart (boshqa hisobdagi xarajat tadbirga "yopishib" qolmasin).
+        """
+        if self.transaction_type not in ("Приход", "Расход"):
+            # Перемещения/Конвертацияda tadbir ma'nosiz — jim tozalaymiz
+            self.tadbir = None
+            return
+
+        if not self.is_expense_entry():
+            if self.tadbir:
+                frappe.throw(
+                    _("Tadbir to'lovi faqat xarajat operatsiyasida yoziladi: "
+                      "kontragent turi — xarajat papkasi bo'lishi kerak")
+                )
+            return
+
+        tadbir_account = get_tadbir_account(self.company)
+
+        if self.tadbir:
+            if not tadbir_account:
+                frappe.throw(
+                    _("\"Tadbirlar\" xarajat hisobi topilmadi — bench migrate yurgizilsin")
+                )
+            if self.expense_account != tadbir_account:
+                frappe.throw(
+                    _("Tadbir tanlanganda xarajat hisobi {0} bo'lishi kerak").format(
+                        frappe.bold(tadbir_account)
+                    )
+                )
+            self.ogohlantir_tadbir_ortiqcha_tolov()
+        elif tadbir_account and self.expense_account == tadbir_account:
+            frappe.throw(
+                _("{0} hisobiga yozish uchun Tadbir hujjatini tanlang").format(
+                    frappe.bold(tadbir_account)
+                )
+            )
+
+    def ogohlantir_tadbir_ortiqcha_tolov(self):
+        """Chiqim tadbirning qoldig'idan oshsa — ogohlantirish (bloklamaydi).
+
+        Multivalyuta kassada summa kompaniya valyutasiga taxminiy kurs bilan
+        keltiriladi — JE'dagi aniq qiymat submitdan keyingi qayta hisobda olinadi.
+        """
+        if self.transaction_type != "Расход" or self.docstatus != 0:
+            return
+
+        from target_zenit.target_zenit.doctype.tadbir.tadbir import (
+            TADBIR_VALYUTA,
+            tolangan_summa,
+        )
+
+        umumiy = flt(frappe.db.get_value("Tadbir", self.tadbir, "umumiy_summa"))
+        paid = tolangan_summa(self.tadbir)
+
+        # Tadbir summalari so'mda — boshqa valyutadagi kassa summasi kursda keltiriladi
+        cash_currency = self.cash_account_currency or TADBIR_VALYUTA
+        amount_uzs = flt(self.amount)
+        if cash_currency != TADBIR_VALYUTA:
+            rate = get_exchange_rate(cash_currency, TADBIR_VALYUTA, self.date)
+            amount_uzs = flt(self.amount) * flt(rate or 0)
+
+        if paid + amount_uzs > umumiy + 0.5:
+            frappe.msgprint(
+                _("Diqqat: bu to'lov bilan tadbirga ajratilgan pul {0} bo'lib, "
+                  "tadbir summasidan ({1}) oshadi.").format(
+                    frappe.utils.fmt_money(paid + amount_uzs, currency=TADBIR_VALYUTA),
+                    frappe.utils.fmt_money(umumiy, currency=TADBIR_VALYUTA),
+                ),
+                indicator="orange",
+            )
+
+    def tadbir_holatini_yangilash(self):
+        if not self.tadbir:
+            return
+        from target_zenit.target_zenit.doctype.tadbir.tadbir import holatni_yangilash
+
+        holatni_yangilash(self.tadbir)
 
     def create_payment_entry(self):
         """Customer/Supplier/Employee uchun Payment Entry yaratish"""
@@ -530,6 +618,9 @@ class Kassa(Document):
         je.user_remark = self.remarks or (
             f"Expense refund from {self.name}" if is_inflow else f"Expense payment from {self.name}"
         )
+        if self.tadbir:
+            tadbir_nomi = frappe.db.get_value("Tadbir", self.tadbir, "tadbir_nomi")
+            je.user_remark = f"Tadbir: {self.tadbir} — {tadbir_nomi}\n{je.user_remark}"
 
         is_multicurrency = cash_account_currency != company_currency
 

@@ -346,6 +346,10 @@ after_migrate = [
 	"target_zenit.moliya_rol.after_migrate",
 	# Murojaat moduli: CEO/Direktor rollari, kategoriya marshruti, ruxsatlar
 	"target_zenit.murojaat.setup.after_migrate",
+	# Tadbir xarajatlari uchun "Tadbirlar" expense hisobi (idempotent)
+	"target_zenit.setup.tadbir_account.after_migrate",
+	# "Tadbirlar" workspace — Event Manager ish stoli (idempotent)
+	"target_zenit.setup.tadbir_workspace.after_migrate",
 ]
 
 # Scheduled Tasks

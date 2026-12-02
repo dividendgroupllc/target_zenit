@@ -1,0 +1,177 @@
+{
+ "actions": [],
+ "autoname": "format:TDB-{YYYY}-{#####}",
+ "creation": "2026-12-02 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "tadbir_nomi",
+  "column_break_1",
+  "sana",
+  "valyuta",
+  "section_xarajatlar",
+  "xarajatlar",
+  "section_jami",
+  "umumiy_summa",
+  "tolangan_summa",
+  "column_break_jami",
+  "qoldiq_summa",
+  "holat"
+ ],
+ "fields": [
+  {
+   "fieldname": "tadbir_nomi",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Tadbir nomi",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "sana",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Sanasi",
+   "reqd": 1
+  },
+  {
+   "default": "UZS",
+   "description": "Tadbir summalari doim so'mda (kompaniya bazaviy valyutasi USD bo'lsa ham)",
+   "fieldname": "valyuta",
+   "fieldtype": "Link",
+   "hidden": 1,
+   "label": "Valyuta",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_xarajatlar",
+   "fieldtype": "Section Break",
+   "label": "Xarajatlar"
+  },
+  {
+   "fieldname": "xarajatlar",
+   "fieldtype": "Table",
+   "label": "Xarajatlar ro'yxati",
+   "options": "Tadbir Xarajati"
+  },
+  {
+   "fieldname": "section_jami",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "umumiy_summa",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Umumiy summa",
+   "read_only": 1,
+   "options": "valyuta"
+  },
+  {
+   "description": "Kassadan ajratilgan jami (so'mda, tizim hisoblaydi; USD kassa to'lovi kursda keltiriladi)",
+   "fieldname": "tolangan_summa",
+   "fieldtype": "Currency",
+   "label": "To'langan summa",
+   "read_only": 1,
+   "options": "valyuta"
+  },
+  {
+   "fieldname": "column_break_jami",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "qoldiq_summa",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Qoldiq",
+   "read_only": 1,
+   "options": "valyuta"
+  },
+  {
+   "default": "To'lanmagan",
+   "fieldname": "holat",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Holat",
+   "options": "To'lanmagan\nQisman to'langan\nTo'langan",
+   "read_only": 1
+  }
+ ],
+ "links": [
+  {
+   "group": "To'lovlar",
+   "link_doctype": "Kassa",
+   "link_fieldname": "tadbir"
+  }
+ ],
+ "modified": "2026-12-02 17:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "target_zenit",
+ "name": "Tadbir",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Event Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Accounts Manager"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Accounts User"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Operator"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Xojakbar_Operator"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Nigora_Moliya"
+  }
+ ],
+ "search_fields": "tadbir_nomi,sana",
+ "show_title_field_in_link": 1,
+ "sort_field": "sana",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "tadbir_nomi",
+ "track_changes": 1
+}

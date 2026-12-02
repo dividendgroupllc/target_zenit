@@ -320,6 +320,32 @@ def _staff():
 	return out
 
 
+def _rollar_qatorlari(s, xodimlar):
+	"""«Lavozim -> Moodle rol» xaritasi bo'yicha push_roles qatorlari.
+
+	Qamrov — _staff() (tabeldagi Employee'lar); Instructor-only (INSTR-*)
+	odamlarga tegilmaydi. Xaritada yo'q lavozim yoki nofaol xodim rol=''
+	bilan ketadi: Moodle tomoni boshqariladigan rollardan (tzdirektor/
+	tzceo/tzpsixolog) ortiqcha turganini oladi. Boshqa rollarga tegilmaydi.
+
+	MOSLASH — lavozim nomi bo'yicha, katta-kichik harf farqisiz. Bu unikal
+	ID qoidasiga zid emas: ODAM baribir Employee ID bilan topiladi, lavozim
+	esa rolni tanlash mezoni xolos.
+	"""
+	xarita = {}
+	for m in (s.get("rol_mapping") or []):
+		if m.designation and m.moodle_rol:
+			xarita[m.designation.strip().lower()] = m.moodle_rol.strip()
+
+	rows = []
+	for p in xodimlar:
+		rol = ""
+		if p["active"]:
+			rol = xarita.get((p.get("designation") or "").strip().lower(), "")
+		rows.append({"idnumber": p["idnumber"], "rol": rol})
+	return rows
+
+
 def _takrorsiz(people):
 	"""Bir xil `idnumber` ikki marta kelsa — birinchisi qoladi.
 
@@ -423,6 +449,7 @@ def sync(trigger="Qo'lda", limit=0):
 
 	try:
 		people = []
+		xodimlar = []  # _staff() natijasi — rollar bosqichiga ham kerak
 		if s.sync_students:
 			people += _students()
 		if s.sync_teachers:
@@ -430,7 +457,8 @@ def sync(trigger="Qo'lda", limit=0):
 		if s.sync_staff:
 			# Instructor'dan KEYIN: takror bo'lsa Instructor yozuvi qoladi.
 			oldin = len(people)
-			people = _takrorsiz(people + _staff())
+			xodimlar = _staff()
+			people = _takrorsiz(people + xodimlar)
 			lines.append(
 				f"Tabel xodimlari qo'shildi: jami {len(people) - oldin} yangi kalit "
 				f"(takrorlar Instructor yozuvi hisobiga tashlandi)."
@@ -445,6 +473,10 @@ def sync(trigger="Qo'lda", limit=0):
 				f"SINOV REJIMI: faqat {len(people)} faol odam bilan ishlanadi (limit={limit}). "
 				"Qolganlar bu yurishda butunlay chetlab o'tiladi."
 			)
+			# Rollar ham faqat shu kesilgan to'plam bilan yuradi — sinov
+			# rejimi qolgan xodimlarning rollarini olib qo'ymasin.
+			qoldi = {p["idnumber"] for p in people}
+			xodimlar = [x for x in xodimlar if x["idnumber"] in qoldi]
 
 		links = {
 			d.name: d
@@ -623,6 +655,44 @@ def sync(trigger="Qo'lda", limit=0):
 				for mid, err in errors.items():
 					stat["errors"] += 1
 					lines.append(f"XATO yangilashda (moodle id {mid}): {err}")
+
+		# --- Rollar: lavozim -> Moodle tizim roli (foydalanuvchilar yaratilib
+		# bo'lgach, idnumber bo'yicha hamma Moodle'da topilsin deb SHU yerda).
+		if s.sync_staff and s.get("sync_roles") and xodimlar:
+			if not (s.get("rol_mapping") or []):
+				lines.append(
+					"ROLLAR: «Lavozim -> Moodle rol» jadvali bo'sh — hech narsa "
+					"qilinmadi. Jadvalni to'ldiring, aks holda belgini o'chiring."
+				)
+			else:
+				rows = _rollar_qatorlari(s, xodimlar)
+				rolli = [r for r in rows if r["rol"]]
+				if dry:
+					lines.append(
+						f"[test] ROLLAR: {len(rolli)} xodimga lavozimidan rol tegadi, "
+						f"qolgan {len(rows) - len(rolli)} tasidan boshqariladigan "
+						"rollar (bor bo'lsa) olinadi:"
+					)
+					for r in rolli:
+						lines.append(f"  [test] {r['idnumber']} -> {r['rol']}")
+				else:
+					try:
+						res = _call("local_targetzenit_push_roles", {"rows": rows})
+						lines.append(
+							f"ROLLAR: berildi {res.get('berildi', 0)}, "
+							f"olindi {res.get('olindi', 0)}, "
+							f"o'zgarmagan {res.get('ozgarmagan', 0)}, "
+							f"Moodle'da topilmadi {res.get('topilmadi', 0)}, "
+							f"xato {res.get('xato', 0)}"
+						)
+						if res.get("log"):
+							lines.append(res["log"])
+						stat["errors"] += int(res.get("xato") or 0)
+					except MoodleError as e:
+						# Rol — qulaylik qadami: yiqilsa ham foydalanuvchi
+						# sinxronining natijasi bekor bo'lmasin.
+						stat["errors"] += 1
+						lines.append(f"XATO rollarni sinxronlashda: {e}")
 
 		stat["suspended"] = sum(1 for v in new_links.values() if v.get("suspended"))
 

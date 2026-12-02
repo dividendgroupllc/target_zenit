@@ -76,6 +76,16 @@ frappe.ui.form.on("Kassa", {
             };
         });
 
+        // Tadbir qidiruvida to'lanmaganlar birinchi chiqadi
+        frm.set_query("tadbir", function() {
+            return {
+                query: "target_zenit.target_zenit.doctype.tadbir.tadbir.tadbir_qidiruv"
+            };
+        });
+
+        // Saqlangan/submitted hujjatda tadbir kartochkasini ko'rsatish
+        load_tadbir_info(frm, false);
+
         // Set mode_of_payment query
         frm.trigger("set_mode_of_payment_query");
 
@@ -644,6 +654,11 @@ frappe.ui.form.on("Kassa", {
         frm.set_value("student_group", "");
         frm.set_value("expense_account_name", "");
         frm.set_value("sales_invoice", "");
+        // Tadbir avto-to'ldirish zanjirida party_type dasturiy o'zgaradi —
+        // o'sha paytda tanlangan tadbirni o'chirib yubormaslik kerak.
+        if (!frm._tz_tadbir_autofill && frm.doc.tadbir) {
+            frm.set_value("tadbir", "");
+        }
         // Kategoriya faqat o'quvchi to'lovida ishlatiladi; boshqa turga o'tilsa
         // nachisleniya jadvali ham tozalanadi (eski kontragentning qatorlari qolmasin).
         frm.set_value("payment_category",
@@ -798,11 +813,23 @@ frappe.ui.form.on("Kassa", {
 	            frappe.db.get_value("Account", frm.doc.expense_account, "account_name", function(r) {
 	                if (r && r.account_name) {
 	                    frm.set_value("expense_account_name", r.account_name);
+	                    // Hisob "Tadbirlar"dan boshqasiga almashtirildi — tadbir havolasi
+	                    // yangi hisobga "yopishib" qolmasin
+	                    if (!frm._tz_tadbir_autofill && frm.doc.tadbir && r.account_name !== "Tadbirlar") {
+	                        frm.set_value("tadbir", "");
+	                    }
 	                }
 	            });
 	        } else {
 	            frm.set_value("expense_account_name", "");
+	            if (!frm._tz_tadbir_autofill && frm.doc.tadbir) {
+	                frm.set_value("tadbir", "");
+	            }
 	        }
+	    },
+
+	    tadbir: function(frm) {
+	        load_tadbir_info(frm, true);
 	    },
 
     validate_currency: function(frm) {
@@ -1284,4 +1311,85 @@ function show_payment_links(frm, show) {
                 · to'lov: <a href="/app/payment-entry/${encodeURIComponent(d.payment_entry)}" target="_blank">${esc(d.payment_entry)}</a></div>
         </div>`);
     }).catch(() => show(`<div class="text-muted small">Bog'lanishni yuklab bo'lmadi.</div>`));
+}
+
+// === Tadbir to'lovi ==========================================================
+// Tadbir tanlanganda: ma'lumot kartochkasi + (yangi hujjatda) to'lov maydonlarini
+// avto-to'ldirish. Dasturiy to'ldirish paytida party_type/expense_account
+// triggerlari tadbirni tozalab yubormasligi uchun frm._tz_tadbir_autofill
+// bayrog'i ishlatiladi.
+function load_tadbir_info(frm, autofill) {
+    const box = frm.get_field("tadbir_info_html");
+    if (!frm.doc.tadbir) {
+        if (box && box.$wrapper) box.$wrapper.empty();
+        return;
+    }
+
+    const tanlangan = frm.doc.tadbir;
+    frappe.call({
+        method: "target_zenit.target_zenit.doctype.tadbir.tadbir.get_tadbir_malumot",
+        args: { tadbir: tanlangan, company: frm.doc.company },
+    }).then((r) => {
+        const m = r.message;
+        if (!m || frm.doc.tadbir !== tanlangan) return;   // javob kelguncha o'zgargan
+        render_tadbir_info(frm, m);
+
+        if (!autofill || !frm.is_new() || frm.doc.docstatus !== 0) return;
+
+        frm._tz_tadbir_autofill = true;
+        let chain = Promise.resolve();
+        if (!frm.doc.transaction_type) {
+            chain = chain.then(() => frm.set_value("transaction_type", "Расход"));
+        }
+        if (m.party_type && frm.doc.party_type !== m.party_type) {
+            chain = chain.then(() => frm.set_value("party_type", m.party_type));
+        }
+        if (m.expense_account && frm.doc.expense_account !== m.expense_account) {
+            chain = chain.then(() => frm.set_value("expense_account", m.expense_account));
+        }
+        chain.then(() => {
+            frm._tz_tadbir_autofill = false;
+            // Summani qoldiq bilan to'ldirish — faqat UZS kassada (qoldiq so'mda;
+            // USD kassada kassir dollar summasini o'zi kiritadi).
+            if (
+                frm.doc.transaction_type === "Расход" &&
+                !flt(frm.doc.amount) &&
+                flt(m.qoldiq_summa) > 0 &&
+                frm.doc.cash_account_currency === m.valyuta
+            ) {
+                frm.set_value("amount", m.qoldiq_summa);
+            }
+        }).catch(() => {
+            frm._tz_tadbir_autofill = false;
+        });
+    });
+}
+
+function render_tadbir_info(frm, m) {
+    const box = frm.get_field("tadbir_info_html");
+    if (!box || !box.$wrapper) return;
+
+    const ccy = m.valyuta || "UZS";
+    const fmt = (v) => format_currency(v, ccy);
+    const esc = frappe.utils.escape_html;
+    const rang = {
+        "To'lanmagan": "var(--red-500, #dc2626)",
+        "Qisman to'langan": "var(--orange-500, #d97706)",
+        "To'langan": "var(--green-500, #16a34a)",
+    }[m.holat] || "var(--gray-500, #6b7280)";
+
+    box.$wrapper.html(`
+        <div style="padding: 12px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fafafa; line-height: 1.8;">
+            <div>
+                <strong>${esc(m.tadbir_nomi || "")}</strong>
+                <span class="text-muted">· ${m.sana ? frappe.datetime.str_to_user(m.sana) : ""}</span>
+                <span style="color:${rang}; font-weight:600; margin-left:8px;">${esc(m.holat || "")}</span>
+            </div>
+            <div>
+                Umumiy: <strong>${fmt(m.umumiy_summa)}</strong>
+                &nbsp;·&nbsp; To'langan: <strong>${fmt(m.tolangan_summa)}</strong>
+                &nbsp;·&nbsp; Qoldiq: <strong>${fmt(m.qoldiq_summa)}</strong>
+            </div>
+        </div>
+    `);
 }
