@@ -161,17 +161,45 @@ def _oqish(path: str):
 			v = ws.cell(r, c).value
 			if not v:
 				continue
-			satrlar = [p.strip() for p in str(v).split("\n") if p.strip()]
-			yacheykalar.append(
-				{
-					"kun": kun,
-					"dars": int(no),
-					"sinf_qisqa": sinflar[i],
-					"fan_matn": satrlar[0],
-					"oqituvchilar": satrlar[1:],
-				}
-			)
+			sinf = sinflar[i]
+			for yach in _katak_parse(str(v), kun, int(no), sinf):
+				yacheykalar.append(yach)
 	return sinflar, yacheykalar
+
+
+def _katak_parse(matn, kun, dars, sinf):
+	"""Bitta katakni yacheyka(lar)ga aylantiradi (eski importёр formatiga mos).
+
+	Yangi Excel formati: daraja/track darslar `FAN Track\\nUstoz` JUFTLARI bilan
+	yoziladi (masalan `MATH High\\nT1\\nMATH Middle\\nT2\\nMATH Low\\nT3`,
+	`IT CyberSecurity\\nT1\\nIT Mobile\\nT2\\n...`). Bu funksiya ularni eski
+	`FAN (N daraja)` + `Track: Ustoz` ko'rinishiga keltiradi — shunda qolgan
+	importёр mantig'i (blok/daraja/qo'shma) o'zgarishsiz ishlaydi.
+	"""
+	satrlar = [p.strip() for p in matn.split("\n") if p.strip()]
+	if not satrlar:
+		return []
+	# Ko'p (fan, ustoz) jufti bo'lsa (juft son, 4+): bo'linish/daraja katagi
+	if len(satrlar) >= 4 and len(satrlar) % 2 == 0:
+		juftlar = [(satrlar[k], satrlar[k + 1]) for k in range(0, len(satrlar), 2)]
+		fanlar = [j[0] for j in juftlar]
+		birinchi = {s.split(" ", 1)[0] for s in fanlar}
+		if len(birinchi) == 1:
+			# Bir xil bazaviy fan, bir nechta track/daraja -> "FAN (N daraja)"
+			baza = fanlar[0].split(" ", 1)[0]
+			oqit = []
+			for fan, ustoz in juftlar:
+				track = fan[len(baza):].strip() or "—"
+				oqit.append(f"{track}: {ustoz}")
+			return [{"kun": kun, "dars": dars, "sinf_qisqa": sinf,
+			         "fan_matn": f"{baza} ({len(juftlar)} daraja)", "oqituvchilar": oqit}]
+		# Turli bazaviy fan (elektiv, masalan ENGLISH CLUB + MATH CLUB):
+		# har juftni alohida dars sifatida chiqaramiz (qo'shma yo'li orqali).
+		return [{"kun": kun, "dars": dars, "sinf_qisqa": sinf,
+		         "fan_matn": fan, "oqituvchilar": [ustoz]} for fan, ustoz in juftlar]
+	# Oddiy katak: 1-qator fan, qolgani o'qituvchi(lar)
+	return [{"kun": kun, "dars": dars, "sinf_qisqa": sinf,
+	         "fan_matn": satrlar[0], "oqituvchilar": satrlar[1:]}]
 
 
 def _sinf_tolik(qisqa: str) -> str | None:
