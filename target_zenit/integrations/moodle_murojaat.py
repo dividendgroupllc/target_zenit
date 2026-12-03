@@ -14,9 +14,13 @@
 #   * Frappe panellarida KO'RSATISH — pull javoblarni qaytarib oladi
 #     (investor paneli, sotuv nazorati va qarzdorlik paneli uchun).
 #
-# ZIDDIYAT QOIDASI (ikki tomonlama yozishda): BIRINCHI yozilgan qaror g'olib.
-#   * push qarorni Moodle'ga faqat Moodle'da hali qaror YO'Q bo'lsa yozadi;
-#   * pull qarorni Frappe'ga faqat Frappe'da hali qaror YO'Q bo'lsa yozadi;
+# ZIDDIYAT QOIDASI (2026-12-03 dan): qaror bo'yicha OXIRGI TAHRIR G'OLIB.
+#   * rahbar qarorni IKKI tomonda ham tahrirlaydi (yopilganda ham);
+#   * push qarorni Moodle'ga u yerda yo'q bo'lsa YOKI Frappe `yechim_vaqti`
+#     Moodle `qarorvaqti`dan QAT'IY KATTA bo'lsa yozadi (plagin 0.79.0);
+#   * pull qarorni Frappe'ga u yerda yo'q bo'lsa yoki Moodle `qarorvaqti`
+#     yangiroq bo'lsa yozadi; teng vaqt = o'zimizniki aylanib keldi, tegilmaydi;
+#   * bo'sh qaror mavjudini HECH QACHON o'chirmaydi (2026-11-26 saboqlari);
 #   * holat hech qachon ORQAGA qaytmaydi (Yopildi -> Yangi bo'lmaydi) —
 #     `_nusxaga_yoz` dagi HOLAT_DARAJA shuni kafolatlaydi.
 # Izohlar esa qo'shilib boradi (append-only): dublikat `frappeid` /
@@ -182,7 +186,16 @@ def _qatorlar(nomlar=None, limit: int = 0, faqat_ochiq: bool = False) -> list[di
 			         "yechim_vaqti": [">", add_days(nowdate(), -30)]},
 			pluck="name", limit_page_length=0,
 		)
-		nomlar = list(dict.fromkeys(ochiq + qarorli))
+		# Yaqinda TAHRIRLANGAN qarorlar (2026-12-03): darhol push o'tmay qolsa
+		# cron 3 kun davomida qayta urinadi. moodle_qaror_kim to'lgan bo'lsa ham
+		# yuboriladi — Moodle vaqt teng/eski bo'lsa o'zi e'tiborsiz qoldiradi.
+		tahrirli = frappe.get_all(
+			"Murojaat",
+			filters={"yechim_turi": ["is", "set"],
+			         "yechim_vaqti": [">", add_days(nowdate(), -3)]},
+			pluck="name", limit_page_length=0,
+		)
+		nomlar = list(dict.fromkeys(ochiq + qarorli + tahrirli))
 		if not nomlar:
 			return []
 		filtr = {"name": ["in", nomlar]}
@@ -369,9 +382,10 @@ HOLAT_DARAJA = {
 def _nusxaga_yoz(r: dict) -> bool:
 	"""Bitta Moodle qatorini Frappe'dagi Murojaat bilan BIRLASHTIRADI.
 
-	QOIDALAR (2026-11-26, rahbar ikki joyda ishlaydi):
+	QOIDALAR (2026-11-26, rahbar ikki joyda ishlaydi; 2026-12-03 tahrir):
 	  * holat faqat OLDINGA siljiydi (HOLAT_DARAJA);
-	  * qaror faqat Frappe'da YO'Q bo'lsa yoziladi (birinchi yozilgan g'olib);
+	  * qaror Frappe'da YO'Q bo'lsa yoki Moodle'dagi `qarorvaqti` yangiroq
+	    bo'lsa yoziladi (oxirgi tahrir g'olib); teng/eski vaqt — tegilmaydi;
 	  * korildi_vaqti faqat bo'sh bo'lsa to'ldiriladi;
 	  * masul Frappe'da bo'sh bo'lsagina Moodle'dan olinadi;
 	  * Moodle'da tug'ilgan izohlar child jadvalga QO'SHILADI (moodle_id
@@ -383,8 +397,8 @@ def _nusxaga_yoz(r: dict) -> bool:
 
 	joriy = frappe.db.get_value(
 		"Murojaat", nom,
-		["holat", "yechim_turi", "yechim_kim", "korildi_vaqti", "masul",
-		 "yopilgan_sana"],
+		["holat", "yechim_turi", "yechim_kim", "yechim_vaqti", "korildi_vaqti",
+		 "masul", "yopilgan_sana"],
 		as_dict=True,
 	)
 
@@ -403,12 +417,24 @@ def _nusxaga_yoz(r: dict) -> bool:
 	if not joriy.korildi_vaqti and cint(r.get("korildivaqti")):
 		qiymat["korildi_vaqti"] = _dt(r.get("korildivaqti"))
 
-	# Qaror: birinchi yozilgan g'olib — Frappe'da bor bo'lsa TEGILMAYDI
+	# Qaror: OXIRGI TAHRIR G'OLIB (2026-12-03). Frappe'da yo'q bo'lsa —
+	# olinadi; bor bo'lsa — faqat Moodle'dagi qarorvaqti QAT'IY yangiroq
+	# bo'lsa (Moodle'da tahrirlangan). Teng vaqt = o'zimizdan push bilan
+	# ketgan qaror aylanib keldi, tegilmaydi (ping-pong to'sig'i).
 	if (r.get("qarorturi") or "").strip():
-		if not joriy.yechim_turi:
+		moodle_vaqt = _dt(r.get("qarorvaqti"))
+		tahrir = bool(
+			joriy.yechim_turi and moodle_vaqt and joriy.yechim_vaqti
+			and get_datetime(moodle_vaqt) > get_datetime(joriy.yechim_vaqti)
+		)
+		if not joriy.yechim_turi or tahrir:
 			qiymat["yechim_turi"] = r.get("qarorturi")
 			qiymat["yechim"] = r.get("qaror") or None
-			qiymat["yechim_vaqti"] = _dt(r.get("qarorvaqti"))
+			qiymat["yechim_vaqti"] = moodle_vaqt
+			if tahrir:
+				# Tahrir Moodle'da qilingan — eski Frappe useri endi muallif
+				# emas; panel `moodle_qaror_kim` (qarorism) ni ko'rsatadi
+				qiymat["yechim_kim"] = None
 		# Moodle'da qaror BOR — belgi sifatida ham ishlaydi: cron shu maydon
 		# bo'sh turgan (qarori hali yetib bormagan) hujjatlarni qayta yuboradi
 		qiymat["moodle_qaror_kim"] = r.get("qarorism") or "—"

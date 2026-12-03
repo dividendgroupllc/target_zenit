@@ -41,6 +41,10 @@ def rolim() -> dict:
 	sotuv = bool(roles & SOTUV_ROLLAR)
 	kuzatuv_rol = bool(roles & KUZATUV_ROLLAR)
 	yozish = bool(ceo or direktor or sotuv)
+	# 2026-12-03 qarori: CEO va Direktor bir-birining yo'nalishini ham ko'radi
+	# va hal qiladi — yo'nalish endi faqat MARSHRUT (kimga avtomatik
+	# biriktiriladi), ko'rish/yozish to'sig'i emas.
+	rahbar = bool(ceo or direktor)
 	return {
 		"admin": 1 if admin else 0,
 		"ceo": 1 if ceo else 0,
@@ -50,10 +54,10 @@ def rolim() -> dict:
 		# birga bo'lsa (masalan investor + sotuv menejeri) yozish ustun.
 		"kuzatuv": 1 if (kuzatuv_rol and not yozish) else 0,
 		"yozish": 1 if yozish else 0,
-		# Butun manzarani ko'radiganlar: admin, ikki rahbar roli birga yoki
-		# nazorat roli (investor/operator/moliya) — ularning ishi kuzatish
-		"hammasi": 1 if (admin or (ceo and direktor) or kuzatuv_rol) else 0,
-		"yonalishlar": [y for y, bor in (("CEO", ceo), ("Direktor", direktor)) if bor],
+		# Butun manzarani ko'radiganlar: admin, har qanday rahbar (CEO yoki
+		# Direktor — 2026-12-03 dan ikki yo'nalishni ham) yoki nazorat roli
+		"hammasi": 1 if (admin or rahbar or kuzatuv_rol) else 0,
+		"yonalishlar": ["CEO", "Direktor"] if rahbar else [],
 		"user": frappe.session.user,
 	}
 
@@ -83,8 +87,9 @@ def _yozish_guard(r: dict | None = None) -> dict:
 
 
 def _yonalish_filtri(r: dict) -> dict:
-	"""Rahbar FAQAT o'ziga tegishli yo'nalishni ko'radi. Sotuvchi esa o'zi
-	yo'naltirganlarini — "yuborgan murojaatim nima bo'ldi" savoliga javob."""
+	"""Rahbar (CEO/Direktor) ikki yo'nalishni ham ko'radi (`hammasi` orqali,
+	2026-12-03). Sotuvchi esa o'zi yo'naltirganlarini — "yuborgan murojaatim
+	nima bo'ldi" savoliga javob."""
 	if r["hammasi"]:
 		return {}
 	if r["ceo"] or r["direktor"]:
@@ -324,6 +329,9 @@ def qaror_ber(name: str, yechim_turi: str, yechim: str, muhimlik: str | None = N
 	if not yechim:
 		frappe.throw(_("«Qanday hal qilindi» to'ldirilishi shart."))
 
+	# Tahrir ham shu yo'ldan (2026-12-03): yopilgan murojaatning qarorini
+	# rahbar qayta yoza oladi — timeline'da eski matn «Yechim» izohida qoladi
+	tahrir = bool(doc.yechim_turi)
 	doc.yechim_turi = yechim_turi
 	doc.yechim = yechim
 	doc.yechim_kim = frappe.session.user
@@ -332,7 +340,11 @@ def qaror_ber(name: str, yechim_turi: str, yechim: str, muhimlik: str | None = N
 		doc.muhimlik = muhimlik
 	if not doc.masul:
 		doc.masul = frappe.session.user
-	izoh_qosh(doc, f"{yechim_turi}: {yechim}", turi="Yechim")
+	izoh_qosh(
+		doc,
+		("Qaror tahrirlandi — " if tahrir else "") + f"{yechim_turi}: {yechim}",
+		turi="Yechim",
+	)
 	doc.save(ignore_permissions=True)
 
 	# Murojaat yopildi — ochiq ToDo'lar ham yopiladi

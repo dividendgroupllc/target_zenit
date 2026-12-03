@@ -76,8 +76,8 @@ class Murojaat(Document):
 			self.yonaltirildi = "CEO"
 		if self.masul and not self._rahbarmi(self.masul):
 			frappe.throw(
-				_("«{0}» — {1} roli biriktirilmagan foydalanuvchi, mas'ul bo'la olmaydi.")
-				.format(self.masul, YONALISH_ROL[self.yonaltirildi])
+				_("«{0}» — rahbar (CEO/Direktor) roli biriktirilmagan foydalanuvchi, "
+				  "mas'ul bo'la olmaydi.").format(self.masul)
 			)
 
 	def _masul_biriktir(self):
@@ -92,9 +92,11 @@ class Murojaat(Document):
 		self.masul = avto_masul(self.yonaltirildi)
 
 	def _rahbarmi(self, user: str) -> bool:
-		rol = YONALISH_ROL.get(self.yonaltirildi)
+		# 2026-12-03: CEO va Direktor bir-birining yo'nalishidagi murojaatni
+		# ham hal qiladi — mas'ul uchun IKKI rahbar rolidan biri yetarli
+		# (aks holda CEO Direktor murojaatiga qaror yozsa validate yiqitardi).
 		roles = {r.lower() for r in frappe.get_roles(user)}
-		return bool(rol and ({rol.lower(), "system manager"} & roles))
+		return bool({ROL_CEO.lower(), ROL_DIREKTOR.lower(), "system manager"} & roles)
 
 	def _oquvchi_malumoti(self):
 		"""Ism/sinf JONLI o'qiladi — nusxa eskirib ro'yxat bilan karta har xil

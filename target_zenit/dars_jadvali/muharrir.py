@@ -69,10 +69,44 @@ def _slot_xarita(yozuvlar, kochma):
 	return m
 
 
-def _slot_sabablari(slot_rows, oqituvchilar, sinflar, xonalar, blok):
-	"""Bitta slot uchun konflikt sabablari ro'yxati (bo'sh = mumkin)."""
+def _interval(sinflar, dars_raqami):
+	"""(boshlanish_sek, tugash_sek) — vakil sinf + dars raqami bo'yicha qo'ng'iroq
+	jadvalidan. Aniqlanmasa None. (Kichik 1A-5A va katta 5B-11B 5-dars vaqti
+	har xil — shuning uchun bir slotda ham har xil vaqt bo'lishi mumkin.)"""
+	if not dars_raqami:
+		return None
+	from target_zenit.target_zenit.doctype.jadval_yozuvi.jadval_yozuvi import _soniya
+	from target_zenit.target_zenit.doctype.qongiroq_jadvali.qongiroq_jadvali import vaqt
+
+	if isinstance(sinflar, str):
+		royxat = [s.strip() for s in sinflar.split(",") if s.strip()]
+	else:
+		royxat = sorted(sinflar) if sinflar else []
+	if not royxat:
+		return None
+	b, t = vaqt(royxat[0], int(dars_raqami))
+	bs, ts = _soniya(b), _soniya(t)
+	return (bs, ts) if (bs is not None and ts is not None) else None
+
+
+def _vaqt_kesishadi(a, b) -> bool:
+	"""Ikki interval (sek) kesishadimi. Biri noma'lum bo'lsa — ehtiyot uchun ha."""
+	if not a or not b:
+		return True
+	return a[0] < b[1] and b[0] < a[1]
+
+
+def _slot_sabablari(slot_rows, oqituvchilar, sinflar, xonalar, blok, dars_raqami=None):
+	"""Bitta slot uchun konflikt sabablari ro'yxati (bo'sh = mumkin).
+
+	Vaqt kesishmasa (kichik/katta sinf bir xil dars RAQAMIda har xil VAQTda) —
+	konflikt emas. Validate bilan bir xil mantiq."""
 	sabab = []
+	kart_iv = _interval(sinflar, dars_raqami)
 	for r in slot_rows:
+		# Haqiqiy vaqt kesishmasa — bu dars bilan hech qanday to'qnashuv yo'q
+		if dars_raqami and not _vaqt_kesishadi(kart_iv, _interval(r.sinflar, dars_raqami)):
+			continue
 		if r.oqituvchi and r.oqituvchi in oqituvchilar:
 			sabab.append(f"O'qituvchi band: {r.oqituvchi_nomi or r.oqituvchi} — {r.fan}")
 			continue
@@ -119,7 +153,7 @@ def _swap_baho(siqiladigan, slot_rows, kochma, oqituvchilar, sinflar, xonalar, b
 	# (siqilmaydigan) yozuvlar bilan to'qnashmasinmi
 	siq_nomlar = {r.name for r in siqiladigan}
 	qolgan = [r for r in slot_rows if r.name not in siq_nomlar]
-	sabab += _slot_sabablari(qolgan, oqituvchilar, sinflar, xonalar, blok)
+	sabab += _slot_sabablari(qolgan, oqituvchilar, sinflar, xonalar, blok, d)
 	for o, mav in mavlar.items():
 		if _mavjudlikmi(mav, kun, d) == "band":
 			sabab.append(f"{oqituvchi_nomlari([o]).get(o) or o} bu vaqtda ishlamaydi")
@@ -129,7 +163,7 @@ def _swap_baho(siqiladigan, slot_rows, kochma, oqituvchilar, sinflar, xonalar, b
 	s_sinf = _sinflar_toplam(siqiladigan)
 	s_xona = {r.xona for r in siqiladigan if r.xona}
 	eski_qolgan = [r for r in eski_rows if r.name not in kochma_nomlar]
-	sabab += _slot_sabablari(eski_qolgan, s_oqit, s_sinf, s_xona, None)
+	sabab += _slot_sabablari(eski_qolgan, s_oqit, s_sinf, s_xona, None, eski_dars)
 	for o in s_oqit:
 		if _mavjudlikmi(_mavjudlik_map(o), eski_kun, eski_dars) == "band":
 			sabab.append(f"{oqituvchi_nomlari([o]).get(o) or o} eski vaqtda ishlamaydi")
@@ -184,7 +218,7 @@ def kochirish_xarita(yozuv: str) -> dict:
 						continue
 					siq_nomlar = {r.name for r in siqiladigan}
 					qolgan = [r for r in slot_rows if r.name not in siq_nomlar]
-					sabab = _slot_sabablari(qolgan, oqituvchilar, sinflar, xonalar, doc.blok)
+					sabab = _slot_sabablari(qolgan, oqituvchilar, sinflar, xonalar, doc.blok, d)
 					for o, mav in mavlar.items():
 						if _mavjudlikmi(mav, kun, d) == "band":
 							sabab.append(f"{oqituvchi_nomlari([o]).get(o) or o} bu vaqtda ishlamaydi")
@@ -200,7 +234,7 @@ def kochirish_xarita(yozuv: str) -> dict:
 				xarita[key] = {"holat": holat, "bilan": tavsif, "sabab": sabab}
 				continue
 			# Bo'sh katak — bizning darsimiz to'g'ridan-to'g'ri tushadimi?
-			sabab = _slot_sabablari(slot_rows, oqituvchilar, sinflar, xonalar, doc.blok)
+			sabab = _slot_sabablari(slot_rows, oqituvchilar, sinflar, xonalar, doc.blok, d)
 			afzal = False
 			for o, mav in mavlar.items():
 				mh = _mavjudlikmi(mav, kun, d)
@@ -573,7 +607,7 @@ def katak_kandidatlar(sinf: str, kun: str, dars_raqami, versiya: str | None = No
 		xonalar = {z.xona for z in toplam if z.xona}
 		sabab = _slot_sabablari(
 			[r for r in slot_rows if r.name not in {z.name for z in toplam}],
-			oqitlar, sinflar, xonalar, y.blok,
+			oqitlar, sinflar, xonalar, y.blok, dars_raqami,
 		)
 		for o in oqitlar:
 			if _mavjudlikmi(_mavjudlik_map(o), kun, dars_raqami) == "band":

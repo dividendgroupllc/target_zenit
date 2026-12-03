@@ -938,6 +938,27 @@ def tozalash(versiya="2026-2027 asosiy"):
 	print(f"O'chirildi: {n} ta yozuv ({versiya})")
 
 
+def versiyalarni_ocher(saqlab_qol="dars jadvali 6"):
+	"""Berilganlardan boshqa BARCHA Jadval Versiyasini (yozuvlari bilan) o'chiradi.
+
+	saqlab_qol — vergul bilan ajratilgan qoldiriladigan versiya nomlari.
+	Faol versiyani o'chirmaydi (Moodle sinxroni bo'sh qolmasligi uchun)."""
+	qoldir = {s.strip() for s in saqlab_qol.split(",") if s.strip()}
+	ochirildi, otkazildi = [], []
+	for v in frappe.get_all("Jadval Versiyasi", fields=["name", "holat"]):
+		if v.name in qoldir:
+			continue
+		if v.holat == "Faol":
+			otkazildi.append(f"{v.name} (Faol — saqlab qolindi)")
+			continue
+		tozalash(v.name)
+		frappe.delete_doc("Jadval Versiyasi", v.name, force=1, ignore_permissions=True)
+		ochirildi.append(v.name)
+	frappe.db.commit()
+	print(json.dumps({"ochirildi": ochirildi, "otkazildi": otkazildi}, ensure_ascii=False, indent=1))
+	return {"ochirildi": ochirildi, "otkazildi": otkazildi}
+
+
 def fayllar():
 	"""Serverda qanday .xlsx fayllar yuklanganini ko'rsatadi (import oldidan tekshirish)."""
 	rows = frappe.get_all(

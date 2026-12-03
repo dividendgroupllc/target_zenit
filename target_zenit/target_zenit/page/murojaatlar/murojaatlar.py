@@ -1,10 +1,10 @@
 # Copyright (c) 2026, Target Zenit
 """Rahbar paneli — ota-onalarning shikoyat/taklif/muammolari.
 
-BITTA sahifa, rolga qarab o'zini sozlaydi (2026-11-04 qarori):
-  CEO     -> faqat CEO'ga yo'naltirilganlar
-  Direktor-> faqat Direktorga yo'naltirilganlar
-  Admin / Sales Manager -> hammasi (nazorat)
+BITTA sahifa, rolga qarab o'zini sozlaydi (2026-11-04 qarori; 2026-12-03 da
+kengaytirildi — rahbarlar bir-birining yo'nalishini ham ko'radi va hal qiladi):
+  CEO / Direktor -> IKKI yo'nalish ham (yo'nalish endi faqat marshrut)
+  Admin -> hammasi (nazorat)
   Sotuvchi-> o'zi yo'naltirganlari ("yuborganim nima bo'ldi")
 
 Ikki xil kod yozib ikki joyda tuzatib yurmaslik uchun ko'rinish server

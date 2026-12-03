@@ -8,6 +8,23 @@ from frappe.model.document import Document
 KUNLAR = ["Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba"]
 
 
+def _soniya(v):
+	"""Time qiymatini (timedelta, 'HH:MM:SS' yoki 'HH:MM') kun boshidan soniyaga
+	aylantiradi. Bo'sh/noto'g'ri bo'lsa None."""
+	if v is None or v == "":
+		return None
+	if hasattr(v, "total_seconds"):
+		return int(v.total_seconds())
+	qism = str(v).split(":")
+	try:
+		h = int(qism[0])
+		m = int(qism[1]) if len(qism) > 1 else 0
+		s = int(qism[2]) if len(qism) > 2 else 0
+		return h * 3600 + m * 60 + s
+	except (ValueError, IndexError):
+		return None
+
+
 class JadvalYozuvi(Document):
 	def validate(self):
 		if self.joylanmagan:
@@ -47,11 +64,17 @@ class JadvalYozuvi(Document):
 				"dars_raqami": self.dars_raqami,
 				"name": ["!=", self.name or ""],
 			},
-			fields=["name", "guruh", "guruh_nomi", "oqituvchi", "oqituvchi_nomi", "xona", "sinflar", "fan"],
+			fields=["name", "guruh", "guruh_nomi", "oqituvchi", "oqituvchi_nomi", "xona",
+			        "sinflar", "fan", "blok", "boshlanish", "tugash"],
 		)
 		men_sinflar = set((self.sinflar or "").split(", ")) - {""}
 
 		for b in boshqalar:
+			# Kichik (1A-5A) va katta (5B-11B) sinflar BIR XIL dars raqamida ham
+			# har xil VAQTda o'qiydi (5-dars: kichiklarda 12:45 boshlanadi, kattalarda
+			# 12:40 tugaydi). Haqiqiy vaqt kesishmasa — bu konflikt EMAS.
+			if not self._vaqt_kesishadimi(b):
+				continue
 			# 1) Bitta guruh ikki darsda
 			if b.guruh == self.guruh:
 				yashirin = "" if (b.sinflar or "").strip() else (
@@ -76,17 +99,12 @@ class JadvalYozuvi(Document):
 			b_sinflar = set((b.sinflar or "").split(", ")) - {""}
 			kesishma = men_sinflar & b_sinflar
 			if kesishma and not (self.blok and b.get("blok") == self.blok):
-				bir_blokda = (
-					self.blok
-					and frappe.db.get_value("Jadval Yozuvi", b.name, "blok") == self.blok
-				)
-				if not bir_blokda:
-					frappe.throw(
-						_("Konflikt: {0} sinf(lar)i {1} {2}-darsda «{3}» guruhida ham bor.").format(
-							", ".join(sorted(kesishma)), self.kun, self.dars_raqami,
-							b.guruh_nomi or b.guruh,
-						)
+				frappe.throw(
+					_("Konflikt: {0} sinf(lar)i {1} {2}-darsda «{3}» guruhida ham bor.").format(
+						", ".join(sorted(kesishma)), self.kun, self.dars_raqami,
+						b.guruh_nomi or b.guruh,
 					)
+				)
 			# 4) Xona bandligi
 			if self.xona and b.xona == self.xona:
 				frappe.throw(
@@ -94,6 +112,20 @@ class JadvalYozuvi(Document):
 						self.xona, self.kun, self.dars_raqami
 					)
 				)
+
+	def _vaqt_kesishadimi(self, b) -> bool:
+		"""self va b darslari AYNI VAQTDA bo'ladimi?
+
+		Ikkalasida ham haqiqiy vaqt (boshlanish/tugash) bo'lsa — interval
+		kesishishi bo'yicha hal qilamiz: kichik va katta sinflar bir xil dars
+		RAQAMIda ham har xil VAQTda bo'lishi mumkin (5-dars farq qiladi), kesishmasa
+		konflikt yo'q. Vaqt bo'lmasa (qo'ng'iroq jadvalida yo'q) — eski mantiq:
+		bir xil dars raqami = ayni vaqt deb qaraymiz."""
+		s_b, s_t = _soniya(self.boshlanish), _soniya(self.tugash)
+		o_b, o_t = _soniya(b.get("boshlanish")), _soniya(b.get("tugash"))
+		if None in (s_b, s_t, o_b, o_t):
+			return True  # vaqt noma'lum — ehtiyot uchun konflikt deb qaraymiz
+		return s_b < o_t and o_b < s_t
 
 
 def guruh_sinflari(guruh: str, blok: str | None = None) -> list[str]:

@@ -455,7 +455,7 @@ class TZMurojaatPanel {
 					${rahbar && !yopiq ? `
 						<button class="mur-btn" id="mur-uzat">${__("Boshqa rahbarga uzatish")}</button>
 						<button class="mur-btn" id="mur-masul">${__("O'zimga biriktirish")}</button>` : ""}
-					${qaror_bor && rahbar && this.rol().admin && !yopiq
+					${qaror_bor && rahbar
 						? `<button class="mur-btn" id="mur-qaror-tahrir">${__("Qarorni tahrirlash")}</button>` : ""}
 					<button class="mur-btn ghost" id="mur-och-doc">${__("Hujjatni ochish")}</button>
 				</div>
