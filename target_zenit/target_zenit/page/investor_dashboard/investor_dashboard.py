@@ -706,187 +706,6 @@ def _employee_advances():
 
 
 # ===========================================================================
-# O'quvchilar to'lovi (Education Fees)
-# ===========================================================================
-def _student_payments(company, from_date, to_date):
-    """O'quvchi to'lovlari — bevosita Payment Entry asosida.
-    Maktabda Fees (schyot) ishlatilmaydi, faqat to'lovlar yoziladi → to'lovlarni
-    o'quvchi kesimida, izohlari (remarks) bilan ko'rsatamiz. Faqat customer_group='Student'.
-
-    DIQQAT: kassadan QAYTIM berilgan bo'lsa (Kassa "Расход" -> payment_type='Pay')
-    u MANFIY summa bilan qo'shiladi — aks holda "jami to'langan" oshib ketadi.
-    Summa = KASSAGA TUSHGAN REAL PUL (received_amount), valyutasi = tushgan hisob valyutasi.
-    Kassalar asosan so'm bo'lgani uchun ko'pchiligi so'm da chiqadi (USD $166.66 → 2 000 000 so'm).
-    Yon ma'lumot sifatida o'quvchi to'lagan asl summa (paid_amount + paid_from valyutasi) ham beriladi."""
-    res = {"by_currency": [], "by_currency_contracted": [], "students": [], "recent": [],
-           "total_count": 0, "total_students": 0, "period_total_base": 0.0}
-    if not from_date or not to_date:
-        return res
-    try:
-        rows = frappe.db.sql(
-            f"""SELECT pe.name, pe.posting_date, pe.party, pe.party_name,
-                       pe.payment_type,
-                       IF(pe.payment_type='Pay', -pe.paid_amount, pe.paid_amount) paid_amount,
-                       pe.paid_from_account_currency ccy,
-                       IF(pe.payment_type='Pay', -pe.received_amount, pe.received_amount) received_amount,
-                       pe.paid_to_account_currency deposit_ccy,
-                       IF(pe.payment_type='Pay', -pe.base_paid_amount, pe.base_paid_amount) base_paid_amount,
-                       pe.mode_of_payment, pe.paid_to,
-                       pe.reference_no, k.remarks kassa_remarks, pe.remarks pe_remarks
-                FROM `tabPayment Entry` pe
-                JOIN `tabCustomer` c ON c.name = pe.party AND c.customer_group = 'Student'
-                LEFT JOIN `tabKassa` k ON k.name = pe.reference_no
-                WHERE pe.docstatus = 1 AND pe.party_type = 'Customer'
-                  AND pe.payment_type IN ('Receive', 'Pay')
-                  AND pe.posting_date BETWEEN %(f)s AND %(t)s {_co(company, 'pe')}
-                ORDER BY pe.posting_date DESC, pe.name DESC""",
-            {"f": from_date, "t": to_date, "company": company}, as_dict=True)
-    except Exception:
-        frappe.log_error(frappe.get_traceback(), "investor_dashboard: student payments")
-        return res
-    if not rows:
-        return res
-
-    # Shartnoma qilingan faol o'quvchilarning Customer'lari — davr yig'imini
-    # shartnoma kesimida ham berish uchun (KPI kartasi bosilganda ko'rsatiladi).
-    contracted_customers = set()
-    try:
-        contracted_customers = {
-            c for c in frappe.get_all(
-                "Student", filters={"enabled": 1, "custom_shartnoma_qilindi": 1},
-                pluck="customer") if c}
-    except Exception:
-        pass
-
-    byc = defaultdict(lambda: {"total": 0.0, "count": 0, "students": set()})
-    byc_contr = defaultdict(lambda: {"total": 0.0, "count": 0, "students": set()})
-    stud = defaultdict(lambda: {"total": 0.0, "count": 0, "last_date": None,
-                                "currency": None, "name": None})
-    all_students = set()
-    base_total = 0.0
-    for r in rows:
-        amt = flt(r.received_amount)          # KASSAGA TUSHGAN REAL PUL
-        cur = r.deposit_ccy or ""             # tushgan hisob valyutasi (asosan so'm)
-        base_total += flt(r.base_paid_amount)
-        b = byc[cur]
-        b["total"] += amt
-        b["count"] += 1
-        b["students"].add(r.party)
-        all_students.add(r.party)
-        if r.party in contracted_customers:
-            cb = byc_contr[cur]
-            cb["total"] += amt
-            cb["count"] += 1
-            cb["students"].add(r.party)
-        key = (r.party, cur)
-        s = stud[key]
-        s["total"] += amt
-        s["count"] += 1
-        s["name"] = r.party_name or r.party
-        s["currency"] = cur
-        if s["last_date"] is None or str(r.posting_date) > str(s["last_date"]):
-            s["last_date"] = str(r.posting_date)
-
-    res["by_currency"] = sorted(
-        [{"currency": c, "total": v["total"], "count": v["count"],
-          "students": len(v["students"])} for c, v in byc.items()],
-        key=lambda x: -x["total"])
-    res["by_currency_contracted"] = sorted(
-        [{"currency": c, "total": v["total"], "count": v["count"],
-          "students": len(v["students"])} for c, v in byc_contr.items()],
-        key=lambda x: -x["total"])
-    res["students"] = sorted(
-        [{"name": v["name"], "party": k[0], "currency": v["currency"],
-          "total": v["total"], "count": v["count"], "last_date": v["last_date"]}
-         for k, v in stud.items()], key=lambda x: -x["total"])
-    def _clean(s):
-        # Kassa izohi: tab bilan ajratilgan (ism<TAB>izoh) + oxiridagi qator — tozalaymiz
-        return " ".join((s or "").replace("\t", " ").replace("\r", " ").split()).strip()
-    res["recent"] = [{"name": r.name, "date": str(r.posting_date),
-                      "student": r.party_name or r.party,
-                      "amount": flt(r.received_amount), "currency": r.deposit_ccy or "",
-                      "orig_amount": flt(r.paid_amount), "orig_currency": r.ccy or "",
-                      "mode": r.mode_of_payment or "", "ref": r.reference_no or "",
-                      "remarks": _clean(r.kassa_remarks) or _clean(r.pe_remarks)} for r in rows[:400]]
-    res["total_count"] = len(rows)
-    res["total_students"] = len(all_students)
-    res["period_total_base"] = base_total
-    return res
-
-
-def _tuition_section(company, from_date=None, to_date=None):
-    res = {"available": False, "active": 0, "contracted": 0, "with_fees": 0,
-           "billed": 0.0, "collected": 0.0, "outstanding": 0.0, "rate": None,
-           "status": {"paid": 0, "partial": 0, "debtor": 0},
-           "by_class": [], "top_debtors": [],
-           "payments": _student_payments(company, from_date, to_date)}
-    if _has("Student"):
-        try:
-            res["active"] = frappe.db.count("Student", {"enabled": 1})
-        except Exception:
-            try:
-                res["active"] = frappe.db.count("Student")
-            except Exception:
-                pass
-        # Shartnoma qilingan faol o'quvchilar (custom_shartnoma_qilindi — Student custom field);
-        # maydon bo'lmagan saytda xato bermasligi uchun himoyalangan
-        try:
-            res["contracted"] = frappe.db.count(
-                "Student", {"enabled": 1, "custom_shartnoma_qilindi": 1})
-        except Exception:
-            pass
-    if not _has("Fees"):
-        return res
-    res["available"] = True
-    try:
-        rows = frappe.db.sql(
-            """SELECT student, student_name,
-                      IFNULL(SUM(grand_total),0) billed,
-                      IFNULL(SUM(outstanding_amount),0) outstanding
-               FROM `tabFees` WHERE docstatus=1 GROUP BY student, student_name""", as_dict=True)
-        for r in rows:
-            billed = flt(r.billed)
-            outstanding = flt(r.outstanding)
-            collected = billed - outstanding
-            res["with_fees"] += 1
-            res["billed"] += billed
-            res["collected"] += collected
-            res["outstanding"] += outstanding
-            if outstanding <= 0.5:
-                res["status"]["paid"] += 1
-            elif outstanding >= billed - 0.5:
-                res["status"]["debtor"] += 1
-            else:
-                res["status"]["partial"] += 1
-            if outstanding > 0.5:
-                res["top_debtors"].append({"name": r.student_name or r.student, "amount": outstanding})
-        res["rate"] = round(res["collected"] / res["billed"] * 100, 1) if res["billed"] else None
-        res["top_debtors"].sort(key=lambda x: -x["amount"])
-        res["top_debtors"] = res["top_debtors"][:6]
-    except Exception:
-        frappe.log_error(frappe.get_traceback(), "investor_dashboard: fees")
-    # Sinf (program) kesimi
-    try:
-        cls = frappe.db.sql(
-            """SELECT COALESCE(NULLIF(program,''),'Belgilanmagan') label,
-                      COUNT(DISTINCT student) students,
-                      IFNULL(SUM(grand_total),0) billed,
-                      IFNULL(SUM(grand_total - outstanding_amount),0) collected
-               FROM `tabFees` WHERE docstatus=1 GROUP BY label
-               HAVING billed>0 ORDER BY billed DESC LIMIT 10""", as_dict=True)
-        for c in cls:
-            billed = flt(c.billed)
-            res["by_class"].append({
-                "label": c.label, "students": int(c.students or 0),
-                "billed": billed, "collected": flt(c.collected),
-                "rate": round(flt(c.collected) / billed * 100, 1) if billed else 0,
-            })
-    except Exception:
-        pass
-    return res
-
-
-# ===========================================================================
 # Umumiy tab kartalari — debitorka/kreditorka toifa kesimi, o'quvchilar sinf
 # kesimi (Student Group), pul qoldiqlari va balans (mockup dizayni uchun)
 # ===========================================================================
@@ -1172,7 +991,7 @@ def get_dashboard_data(from_date=None, to_date=None):
     ccy = _company_currency(company)
 
     warnings = []
-    flags = {"has_fees": _has("Fees"), "has_employee_advance": _has("Employee Advance"),
+    flags = {"has_employee_advance": _has("Employee Advance"),
              "has_students": _has("Student")}
 
     # ---- Kassa ----
@@ -1205,8 +1024,21 @@ def get_dashboard_data(from_date=None, to_date=None):
     pay_prev = _party_total(company, pt, "Payable", False, ccy)
     emp = _employee_advances()
 
-    # ---- O'quvchilar ----
-    tuition = _tuition_section(company, f0, t0)
+    # ---- O'quvchilar soni (Umumiy tab kartasi) ----
+    active_students = contracted_students = 0
+    if flags["has_students"]:
+        try:
+            active_students = frappe.db.count("Student", {"enabled": 1})
+        except Exception:
+            try:
+                active_students = frappe.db.count("Student")
+            except Exception:
+                pass
+        try:
+            contracted_students = frappe.db.count(
+                "Student", {"enabled": 1, "custom_shartnoma_qilindi": 1})
+        except Exception:
+            pass
 
     # ---- Umumiy tab kartalari (mockup: taqsimotli 5 karta + balans) ----
     try:
@@ -1217,8 +1049,6 @@ def get_dashboard_data(from_date=None, to_date=None):
 
     if not main_accounts:
         warnings.append("Kassa hisoblari topilmadi (Mode of Payment Account sozlanmagan).")
-    if not flags["has_fees"]:
-        warnings.append("Education Fees ma'lumoti yo'q — o'quvchi to'lov bo'limi cheklangan.")
     if is_future:
         warnings.append("Tanlangan oraliq kelajakda — ba'zi ko'rsatkichlar hali to'lmagan.")
 
@@ -1238,9 +1068,8 @@ def get_dashboard_data(from_date=None, to_date=None):
             "cash_total": _cmp(cash_now, cash_prev), "cash_yoy": _cmp(cash_now, cash_yoy),
             "expense": _cmp(pnl_cur["expense"], pnl_prev["expense"]),
             "receivable": _cmp(rec_now, rec_prev), "payable": _cmp(pay_now, pay_prev),
-            "active_students": tuition["active"],
-            "contracted_students": tuition["contracted"],
-            "collection_rate": tuition["rate"],
+            "active_students": active_students,
+            "contracted_students": contracted_students,
             "cards": cards,
         },
         "cashflow": {
@@ -1262,7 +1091,6 @@ def get_dashboard_data(from_date=None, to_date=None):
             "payable_total": pay_now, "payable_cmp": _cmp(pay_now, pay_prev),
             "employee": emp,
         },
-        "tuition": tuition,
     }
 
 
@@ -1392,104 +1220,6 @@ DDS_CATEGORY_ORDER = [
 ]
 
 
-@frappe.whitelist()
-def get_dds(from_date=None, to_date=None, mode_of_payment=None, party_type=None, party=None, category=None):
-    """DDS (pul oqimi) hisoboti — kassa hisoblari bo'yicha boshlang'ich qoldiq →
-    kategoriyalar kesimida kirim/chiqim → yakuniy qoldiq + harakatlar ro'yxati.
-    DDS reportining o'z get_data() mantig'i qayta ishlatiladi (raqamlar aynan mos)."""
-    _guard()
-    f0, t0, _ = _resolve_range(from_date, to_date)
-    from target_zenit.target_zenit.report.dds import dds as _dds
-
-    filters = {"from_date": str(f0), "to_date": str(t0)}
-    if mode_of_payment:
-        filters["mode_of_payment"] = mode_of_payment
-    if party_type:
-        filters["party_type"] = party_type
-    if party:
-        filters["party"] = party
-    if category:
-        filters["category"] = category
-
-    try:
-        data, expense_summaries, dividend_summaries = _dds.get_data(filters)
-    except Exception:
-        frappe.log_error(frappe.get_traceback(), "investor_dashboard: dds")
-        data, expense_summaries, dividend_summaries = [], {}, {}
-
-    opening = 0.0
-    closing = 0.0
-    cat_tot = {k: {"kirim": 0.0, "chiqim": 0.0} for k, _ in DDS_CATEGORY_ORDER}
-    tx = []
-    for row in data:
-        if "_opening_balance" in row:
-            opening = flt(row["_opening_balance"])
-        if "_closing_balance" in row:
-            closing = flt(row["_closing_balance"])
-        cat = row.get("category") or "other"
-        if cat not in cat_tot:
-            cat = "other"
-        k = flt(row.get("kirim"))
-        c = flt(row.get("chiqim"))
-        cat_tot[cat]["kirim"] += k
-        cat_tot[cat]["chiqim"] += c
-        tx.append({
-            "date": str(row.get("posting_date") or ""),
-            "account": row.get("account") or "",
-            "category": row.get("category") or "other",
-            "category_label": _dds.CATEGORY_LABELS.get(row.get("category") or "other", "Прочие"),
-            "description": row.get("description") or "",
-            "kirim": k, "chiqim": c,
-            "remarks": row.get("remarks") or "",
-            "voucher_type": row.get("voucher_type") or "",
-            "voucher_no": row.get("voucher_no") or "",
-        })
-
-    if not data:
-        closing = opening
-
-    # eng oxirgi (yangi) submit qilingan transaksiyalar tepada bo'lsin:
-    # get_data() posting_date, creation bo'yicha o'sish tartibida beradi → teskari qilamiz.
-    tx.reverse()
-
-    categories = []
-    for k, label in DDS_CATEGORY_ORDER:
-        t = cat_tot[k]
-        if abs(t["kirim"]) > 0.005 or abs(t["chiqim"]) > 0.005:
-            categories.append({"key": k, "label": label,
-                               "kirim": t["kirim"], "chiqim": t["chiqim"]})
-
-    total_kirim = sum(t["kirim"] for t in cat_tot.values())
-    total_chiqim = sum(t["chiqim"] for t in cat_tot.values())
-
-    expense_bd = [{
-        "label": (kk[len("Расходы: "):] if kk.startswith("Расходы: ") else kk),
-        "kirim": flt(v["kirim"]), "chiqim": flt(v["chiqim"]),
-    } for kk, v in expense_summaries.items()]
-    expense_bd.sort(key=lambda x: -(x["kirim"] + x["chiqim"]))
-
-    dividend_bd = [{
-        "label": kk, "kirim": flt(v["kirim"]), "chiqim": flt(v["chiqim"]),
-    } for kk, v in dividend_summaries.items()]
-    dividend_bd.sort(key=lambda x: -(x["kirim"] + x["chiqim"]))
-
-    try:
-        modes = [m.name for m in frappe.get_all("Mode of Payment", fields=["name"], order_by="name")]
-    except Exception:
-        modes = []
-
-    return {
-        "opening": opening, "closing": closing,
-        "total_kirim": total_kirim, "total_chiqim": total_chiqim,
-        "categories": categories,
-        "expense_breakdown": expense_bd,
-        "dividend_breakdown": dividend_bd,
-        "transactions": tx[:800],
-        "tx_count": len(tx),
-        "modes": modes,
-        "period": {"from": str(f0), "to": str(t0),
-                   "label": f"{_fmt_date(f0)} — {_fmt_date(t0)}"},
-    }
 
 
 # ===========================================================================
@@ -2751,173 +2481,6 @@ def personal_months(party_type, party, months=None):
     return {"months": out_months, "currency": ccy}
 
 
-@frappe.whitelist()
-def get_nachisleniya(from_date=None, to_date=None, limit=500):
-    """Nachisleniyalar — kassaga TEGMAGAN hujjatlarning qarz hisoblari harakati:
-      * KIRIM (debet):  Receivable hisobga debet  — o'quvchi/arenda/elektr va h.k.
-        (kontragent bizga qarz bo'ldi, daromad hisoblandi)
-      * CHIQIM (kredit): Payable hisobga kredit — oylik/arenda/xarajat nachisleniyasi
-        (biz kontragentga qarz bo'ldik, xarajat hisoblandi)
-    To'lovlar (kassa/bank oyog'i bor hujjatlar) avtomatik chiqarib tashlanadi.
-    "Nima uchun" — hujjatning qarshi (Income/Expense) hisob(lar)idan olinadi."""
-    _guard()
-    company = _default_company()
-    ccy = _company_currency(company)
-    f0 = from_date or f"{today()[:4]}-01-01"
-    t0 = to_date or today()
-    limit = min(cint(limit) or 500, 1000)
-    res = {"debit": None, "credit": None, "currency": ccy,
-           "from_date": str(f0), "to_date": str(t0)}
-
-    cash_accounts = set(frappe.get_all(
-        "Account", filters={"account_type": ["in", ["Cash", "Bank"]], "is_group": 0,
-                            "company": company}, pluck="name"))
-
-    def _side(acct_type, col):
-        """Bitta tomon: hujjat kesimida yig'ilgan qatorlar + toifa/valyuta jamlar."""
-        # Davr SANA emas, "qaysi oy uchun" bo'yicha: hujjatda oy ko'rsatilgan bo'lsa
-        # o'sha, aks holda hujjat sanasining oyi. Sentyabrda yozilgan lekin avgust
-        # uchun nachisleniya avgust davrida ko'rinadi.
-        rows = frappe.db.sql(f"""
-            SELECT gle.voucher_type vt, gle.voucher_no vn, gle.posting_date d,
-                   gle.party_type pt, gle.party, gle.account acc,
-                   SUM(gle.{col}) amt, gle.account_currency ccy,
-                   {NACH_MONTH_EXPR} oy
-            FROM `tabGL Entry` gle
-            JOIN `tabAccount` a ON a.name = gle.account AND a.account_type = %(at)s
-                 AND a.company = %(company)s
-            LEFT JOIN `tabJournal Entry` je
-                   ON je.name = gle.voucher_no AND gle.voucher_type = 'Journal Entry'
-            LEFT JOIN `tabSales Invoice` si
-                   ON si.name = gle.voucher_no AND gle.voucher_type = 'Sales Invoice'
-            WHERE gle.is_cancelled = 0 AND gle.{col} > 0
-              AND {NACH_MONTH_EXPR} BETWEEN %(fm)s AND %(tm)s
-            GROUP BY gle.voucher_type, gle.voucher_no, gle.account, gle.party
-            ORDER BY gle.posting_date DESC, gle.creation DESC""",
-            {"at": acct_type, "company": company,
-             "fm": str(f0)[:7], "tm": str(t0)[:7]}, as_dict=True)
-        if not rows:
-            return {"rows": [], "total_by_ccy": [], "cats": [], "groups": [], "accts": [],
-                       "sinfs": [], "positions": [], "dkinds": [], "count": 0, "truncated": 0}
-
-        vnos = list({r.vn for r in rows})
-        # har hujjatning barcha oyoqlari — kassaga tegish + qarshi hisobni aniqlash uchun
-        legs = defaultdict(list)
-        for lg in frappe.db.sql(
-                """SELECT gle.voucher_no vn, gle.account acc, a.root_type rt, a.account_type at
-                   FROM `tabGL Entry` gle
-                   JOIN `tabAccount` a ON a.name = gle.account
-                   WHERE gle.is_cancelled = 0 AND gle.voucher_no IN %s""",
-                (vnos,), as_dict=True):
-            legs[lg.vn].append(lg)
-        # izohlar (Journal Entry.user_remark — operator yozgan tushuntirish)
-        remarks = {}
-        je_nos = [r.vn for r in rows if r.vt == "Journal Entry"]
-        if je_nos:
-            for nm, rem in frappe.db.sql(
-                    "SELECT name, user_remark FROM `tabJournal Entry` WHERE name IN %s",
-                    (je_nos,)):
-                remarks[nm] = (rem or "").strip()
-
-        # kontragent guruhlari (Customer Group / Supplier Group) — "Guruh" filtri uchun
-        gmap = _party_groups_map([{"party_type": r.pt, "party": r.party} for r in rows if r.party])
-        # qo'shimcha kesimlar: o'quvchi sinfi, xodim lavozimi, hujjat turi/holati
-        cust_ids = {r.party for r in rows if r.pt == "Customer" and r.party}
-        sgmap = _nach_student_groups(cust_ids)
-        smmap = _nach_student_monthly(cust_ids)
-        dgmap = _nach_designations({r.party for r in rows if r.pt == "Employee" and r.party})
-        by_vt = defaultdict(list)
-        for r in rows:
-            by_vt[r.vt].append(r.vn)
-        dkmap = _nach_doc_kinds(by_vt)
-
-        # qarshi hisob turi: kirim nachisleniyada Income, chiqimda Expense
-        counter_rt = "Income" if col.startswith("debit") else "Expense"
-        out, cats, tot = [], {}, defaultdict(float)
-        grps, accts, sinfs, poss, dkinds = {}, {}, {}, {}, {}
-        skipped_cash = 0
-        for r in rows:
-            vlegs = legs.get(r.vn, [])
-            if any(l.acc in cash_accounts for l in vlegs):
-                skipped_cash += 1
-                continue                     # to'lov/kassali hujjat — nachisleniya emas
-            counter = sorted({l.acc for l in vlegs if l.rt == counter_rt and l.acc != r.acc})
-            if counter:
-                labels = [_acct_label(a) for a in counter]
-                cat = ", ".join(labels[:2]) + (f" +{len(labels) - 2}" if len(labels) > 2 else "")
-            elif any(l.at == "Temporary" for l in vlegs):
-                # 1910 Temporary Opening orqali kiritilgan boshlang'ich qoldiqlar —
-                # joriy davr nachisleniyasi emas, alohida toifada ajralib turadi
-                cat = "Boshlang'ich qoldiq (import)"
-            else:                            # zaxira: o'zidan boshqa oyoqlar
-                labels = sorted({_acct_label(l.acc) for l in vlegs if l.acc != r.acc})
-                cat = (", ".join(labels[:2]) + (f" +{len(labels) - 2}" if len(labels) > 2 else "")) or "Boshqa"
-            amount = flt(r.amt)
-            cur = r.ccy or ccy
-            tot[cur] += amount
-            c = cats.setdefault(cat, {"label": cat, "by_ccy": defaultdict(float), "count": 0})
-            c["by_ccy"][cur] += amount
-            c["count"] += 1
-            grp = _nach_group(r.pt, r.party, gmap)
-            acct = _acct_label(r.acc)
-            sinf = sgmap.get(r.party) or ("Sinfsiz" if r.pt == "Customer" else "")
-            pos = (dgmap.get(r.party) or "Lavozimsiz") if r.pt == "Employee" else ""
-            dkind = dkmap.get(r.vn) or r.vt
-            for dim, key in ((grps, grp), (accts, acct), (sinfs, sinf),
-                             (poss, pos), (dkinds, dkind)):
-                if not key:
-                    continue
-                e = dim.setdefault(key, {"label": key, "by_ccy": defaultdict(float), "count": 0})
-                e["by_ccy"][cur] += amount
-                e["count"] += 1
-            out.append({
-                "group": grp, "acct": acct, "sinf": sinf, "pos": pos, "dkind": dkind,
-                "monthly": flt(smmap.get(r.party) or 0) if r.pt == "Customer" else 0,
-                "date": str(r.d), "oy": r.oy or "", "party_type": r.pt or "",
-                "pt_label": NACH_PT_LABELS.get(r.pt, r.pt or "—"),
-                "party": r.party or "", "party_name": _party_name(r.pt, r.party) if r.party else "—",
-                "category": cat, "amount": amount, "currency": cur,
-                "voucher_type": r.vt, "voucher_no": r.vn,
-                "remark": remarks.get(r.vn, ""),
-            })
-        truncated = max(0, len(out) - limit)
-        out = out[:limit]
-        cat_list = []
-        for c in cats.values():
-            by = [{"currency": k, "total": v} for k, v in c["by_ccy"].items()]
-            by.sort(key=lambda x: -x["total"])
-            cat_list.append({"label": c["label"], "count": c["count"], "by_ccy": by})
-        cat_list.sort(key=lambda x: -(x["by_ccy"][0]["total"] if x["by_ccy"] else 0))
-        def _dim_list(dim):
-            lst = []
-            for g in dim.values():
-                by = [{"currency": k, "total": v} for k, v in g["by_ccy"].items()]
-                by.sort(key=lambda x: -x["total"])
-                lst.append({"label": g["label"], "count": g["count"], "by_ccy": by})
-            lst.sort(key=lambda x: -x["count"])
-            return lst
-
-        grp_list = _dim_list(grps)
-        total_by = [{"currency": k, "total": v} for k, v in tot.items()]
-        total_by.sort(key=lambda x: -x["total"])
-        return {"rows": out, "total_by_ccy": total_by, "cats": cat_list, "groups": grp_list,
-                "accts": _dim_list(accts), "sinfs": _dim_list(sinfs),
-                "positions": _dim_list(poss), "dkinds": _dim_list(dkinds),
-                "count": len(rows) - skipped_cash, "truncated": truncated}
-
-    try:
-        res["debit"] = _side("Receivable", "debit_in_account_currency")
-    except Exception:
-        frappe.log_error(frappe.get_traceback(), "investor_dashboard: nachisleniya debit")
-        res["debit"] = {"rows": [], "total_by_ccy": [], "cats": [], "groups": [], "accts": [],
-                       "sinfs": [], "positions": [], "dkinds": [], "count": 0, "truncated": 0}
-    try:
-        res["credit"] = _side("Payable", "credit_in_account_currency")
-    except Exception:
-        frappe.log_error(frappe.get_traceback(), "investor_dashboard: nachisleniya credit")
-        res["credit"] = {"rows": [], "total_by_ccy": [], "cats": [], "groups": [], "accts": [],
-                       "sinfs": [], "positions": [], "dkinds": [], "count": 0, "truncated": 0}
-    return res
 
 
 # ===========================================================================

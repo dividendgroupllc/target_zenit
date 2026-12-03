@@ -100,9 +100,6 @@
 .tz-inv .othccy { font-size:12px; color:var(--muted); margin-top:10px; padding-top:10px; border-top:1px dashed var(--line); }
 /* o'quvchi to'lovi — valyuta chip + qidiruv input */
 .tz-inv .ccy-chip { display:inline-flex; gap:8px; align-items:baseline; padding:7px 12px; border:1px solid var(--line); border-radius:10px; background:var(--card-2); font-variant-numeric:tabular-nums; }
-.tz-inv .tz-stud-filter { padding:7px 12px; border:1px solid var(--line); border-radius:8px; background:var(--card-2); color:var(--ink); font:inherit; font-size:13px; min-width:220px; outline:none; }
-.tz-inv .tz-stud-filter:focus { border-color:var(--brand); }
-.tz-inv .tz-stud-filter::placeholder { color:var(--muted); }
 /* o'ng tarafdagi asboblar: qidiruv + segment toggle */
 .tz-inv .tz-tuition-hd { align-items:center; }
 .tz-inv .tz-tuition-tools { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-left:auto; }
@@ -183,11 +180,6 @@
 .tz-inv .party-cell { padding-left:20px; }
 .tz-inv .cat-badge { display:inline-block; font-size:11px; font-weight:600; color:var(--ink-2); background:var(--card-2); border:1px solid var(--line); border-radius:20px; padding:2px 9px; white-space:nowrap; }
 /* DDS (pul oqimi) */
-.tz-inv tr.dds-parent td { font-weight:600; }
-.tz-inv tr.dds-parent:hover td { background:var(--card-2); }
-.tz-inv .dds-arrow { display:inline-block; font-size:9px; color:var(--muted); width:12px; }
-.tz-inv td.dds-subcell { padding-left:26px; font-style:italic; color:var(--ink-2); max-width:260px; }
-.tz-inv tr.dds-sub td { background:var(--card-2); font-size:12px; }
 .tz-inv .tz-loader { padding:24px 8px; text-align:center; color:var(--muted); font-size:13px; }
 
 /* horizontal bars */
@@ -316,9 +308,9 @@
 .tz-inv tr.ovsg-h:hover td { background:var(--brand-wash); }
 .tz-inv td.ovsg-name { padding-left:30px; max-width:280px; }
 /* bosiladigan chiplar: valyuta (to'lovlar) + o'quvchilar rejim filtrlari */
-.tz-inv .ccy-chip.tz-tccy, .tz-inv .ccy-chip.tz-ovsm, .tz-inv .ccy-chip.tz-nachc { cursor:pointer; transition:border-color .12s, box-shadow .12s; }
-.tz-inv .ccy-chip.tz-tccy:hover, .tz-inv .ccy-chip.tz-ovsm:hover, .tz-inv .ccy-chip.tz-nachc:hover { border-color:var(--brand); }
-.tz-inv .ccy-chip.tz-tccy.active, .tz-inv .ccy-chip.tz-ovsm.active, .tz-inv .ccy-chip.tz-nachc.active { border-color:var(--brand); box-shadow:0 0 0 2px var(--brand-wash); }
+.tz-inv .ccy-chip.tz-ovsm { cursor:pointer; transition:border-color .12s, box-shadow .12s; }
+.tz-inv .ccy-chip.tz-tccy:hover, .tz-inv .ccy-chip.tz-ovsm:hover:hover { border-color:var(--brand); }
+.tz-inv .ccy-chip.tz-tccy.active, .tz-inv .ccy-chip.tz-ovsm.active.active { border-color:var(--brand); box-shadow:0 0 0 2px var(--brand-wash); }
 /* balans batafsil (ikki ustun: aktiv | passiv) */
 .tz-inv .ov-bs { border-top:3px solid var(--c5); }
 .tz-inv .ov-bs-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px 36px; }
