@@ -1,6 +1,10 @@
 # Investor paneli: "O'quvchi qarzi va tushum" — arxitektura
 
-**Holat:** arxitektura v1.0 (2026-12-03). Kod hali yozilmagan.
+**Holat:** v1.1 (2026-12-04). Replay yadrosi (`qarz_tushum.py`) va **Debitorka tabi QURILDI**,
+lokal testlar o'tdi (GL bilan farq 0,00%, tushum 0,0000). Bitta farq: to'lov ortig'i avansga
+tushishdan OLDIN o'quvchining boshqa kategoriyadagi ochiq hisoblarini ham yopadi (GL semantikasi,
+aks holda jami GL'dan ~59% oshib ketadi — 6-bo'limga qarang). "Kassaga tushum" ko'rinishi keyingi
+bosqich (payload'da `flow` tayyor).
 **Manba dizaynlar:** Design canvas artifactlari (2026-11-29, real prod ma'lumoti bilan chizilgan):
 - Debitorka — o'quvchilar qarzi: `claude.ai/code/artifact/9cbf2bd8-a23d-4c24-8133-dab4d623c206`
 - Kassaga tushum: `claude.ai/code/artifact/4d785ddc-b096-492a-92ee-569e543b214f`
