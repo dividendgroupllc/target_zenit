@@ -24,7 +24,7 @@ from frappe.utils import add_days, flt, getdate, today
 
 from target_zenit.moliya_kategoriya import KATEGORIYALAR, item_kat, kassa_kat
 
-CACHE_KEY = "tz_qarz_tushum_v2"
+CACHE_KEY = "tz_qarz_tushum_v3"
 CACHE_TTL = 600  # 10 daqiqa
 
 
@@ -198,6 +198,8 @@ def _hisobla():
     advance = defaultdict(float)                       # cust -> avans
     debt = defaultdict(float)                          # cust -> jami ochiq qarz
     tot = dict.fromkeys(KATEGORIYALAR, 0.0)            # kategoriya jami (running)
+    oy_tot = defaultdict(float)                        # (cat, hisob OYI) -> ochiq qoldiq:
+    #   oy ko'rinishida "shu oyning o'z qarzi"ni ko'rsatish uchun (eski oylar alohida)
     last_pay = {}                                      # cust -> oxirgi to'lov sanasi
 
     # davriy hisoblagichlar
@@ -220,6 +222,7 @@ def _hisobla():
             open_inv[cust][cat].append([sana, rem])
             debt[cust] += rem
             tot[cat] += rem
+            oy_tot[(cat, sana[:7])] += rem
         return cover
 
     def allocate(cust, cat, amt, sana, to_flow):
@@ -233,6 +236,7 @@ def _hisobla():
             amt -= take
             debt[cust] -= take
             tot[cat] -= take
+            oy_tot[(cat, inv[0][:7])] -= take
             if to_flow:
                 flow[oy]["shu_oy" if inv[0][:7] == oy else "eski"] += take
         open_inv[cust][cat] = [v for v in open_inv[cust][cat] if v[1] > 0.005]
@@ -275,6 +279,7 @@ def _hisobla():
                         open_inv[cust][cat].append([sana, back - use])
                         debt[cust] += back - use
                         tot[cat] += back - use
+                        oy_tot[(cat, sana[:7])] += back - use
             else:  # je
                 if amt > 0:  # kredit — qarzni yopadi (kassasiz): o'quv FIFO, ortgani avans
                     rem = allocate(cust, "oquv", amt, sana, to_flow=False)
@@ -291,6 +296,8 @@ def _hisobla():
         row = {
             "s": sana,
             "q": {c: round(tot[c], 2) for c in KATEGORIYALAR},
+            # shu oy hisoblaridan qolgan qarz (oy ko'rinishi "faqat shu oy"ni ko'rsatadi)
+            "qo": {c: round(max(0.0, oy_tot[(c, sana[:7])]), 2) for c in KATEGORIYALAR},
             "n": sum(1 for v in debt.values() if v > 0.01),
             "p": {c: round(day_pay[c], 2) for c in KATEGORIYALAR},
             "pc": pay_cnt,
