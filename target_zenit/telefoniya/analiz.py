@@ -155,7 +155,7 @@ def tahlil_qil(qongiroq: str, majburiy: bool = False, qayta: bool = False) -> di
 		return {"holat": "tayyor", "sabab": "nutq yo'q"}
 
 	try:
-		xulosa, model = _gemini_matn_tahlil(matn[:MAKS_BELGI], s)
+		xulosa, model = _gemini_matn_tahlil(matn[:MAKS_BELGI], s, qongiroq=doc.name)
 	except stt.KvotaXato as e:
 		doc.db_set("xato_matni", f"Kvota tugagan: {e}"[:500], notify=True)
 		frappe.db.commit()
@@ -188,7 +188,7 @@ def tahlil_qil(qongiroq: str, majburiy: bool = False, qayta: bool = False) -> di
 	return {"holat": "tayyor", "model": model, "xulosa": xulosa}
 
 
-def _gemini_matn_tahlil(matn: str, s: dict) -> tuple[str, str]:
+def _gemini_matn_tahlil(matn: str, s: dict, qongiroq: str | None = None) -> tuple[str, str]:
 	"""Faqat matn yuboriladi (audio emas) — shuning uchun arzon va tez."""
 	import random
 	import time
@@ -215,7 +215,9 @@ def _gemini_matn_tahlil(matn: str, s: dict) -> tuple[str, str]:
 				oxirgi = stt.VaqtinchalikXato(f"tarmoq: {type(e).__name__}")
 			else:
 				if r.status_code == 200:
-					return stt._gemini_matn(r.json()), model
+					javob = r.json()
+					stt._sarf_yoz(qongiroq, "Tahlil", model, javob)
+					return stt._gemini_matn(javob), model
 				if r.status_code == 402:
 					# Kredit tugagan — doimiy xato emas (stt.py dagi izohga qarang):
 					# hujjat navbatda qoladi, quvur pauzaga tushadi.

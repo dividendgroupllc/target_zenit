@@ -1,0 +1,125 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "format:AIS-{YY}{MM}{DD}-{####}",
+ "creation": "2026-12-04 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "qongiroq",
+  "maqsad",
+  "model",
+  "column_break_1",
+  "audio_sek",
+  "section_tokenlar",
+  "kirish",
+  "chiqish",
+  "column_break_2",
+  "fikrlash",
+  "jami"
+ ],
+ "fields": [
+  {
+   "fieldname": "qongiroq",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Qo'ng'iroq",
+   "options": "Telefon Qongirogi",
+   "read_only": 1
+  },
+  {
+   "fieldname": "maqsad",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Maqsad",
+   "options": "STT\nTahlil",
+   "read_only": 1
+  },
+  {
+   "fieldname": "model",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Model",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Shu so'rovda modelga yuborilgan audio (soniya); matn so'rovida 0",
+   "fieldname": "audio_sek",
+   "fieldtype": "Int",
+   "label": "Audio (soniya)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_tokenlar",
+   "fieldtype": "Section Break",
+   "label": "Tokenlar"
+  },
+  {
+   "fieldname": "kirish",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Kirish",
+   "read_only": 1
+  },
+  {
+   "fieldname": "chiqish",
+   "fieldtype": "Int",
+   "label": "Chiqish",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Modelning ichki fikrlash tokenlari — chiqish narxida to'lanadi",
+   "fieldname": "fikrlash",
+   "fieldtype": "Int",
+   "label": "Fikrlash",
+   "read_only": 1
+  },
+  {
+   "fieldname": "jami",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Jami token",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-04 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "target_zenit",
+ "name": "AI Sarf",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1
+  },
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales Manager"
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

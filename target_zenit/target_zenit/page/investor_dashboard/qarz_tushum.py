@@ -24,7 +24,7 @@ from frappe.utils import add_days, flt, getdate, today
 
 from target_zenit.moliya_kategoriya import KATEGORIYALAR, item_kat, kassa_kat
 
-CACHE_KEY = "tz_qarz_tushum_v1"
+CACHE_KEY = "tz_qarz_tushum_v2"
 CACHE_TTL = 600  # 10 daqiqa
 
 
@@ -150,6 +150,30 @@ def _je_events(company):
             for r in rows if abs(flt(r.net)) > 0.005]
 
 
+def _boshqa_mijozlar(company):
+    """O'quvchi BO'LMAGAN mijozlardan (investor guruhlari va h.k.) oylik sof kirim —
+    tushum panelining "boshqa mijozlar" segmenti. Replay'ga kirmaydi."""
+    rows = frappe.db.sql(
+        f"""SELECT DATE_FORMAT(pe.posting_date, '%%Y-%%m') oy,
+                   pe.payment_type, pe.paid_amount, pe.received_amount, pe.base_paid_amount,
+                   pe.paid_from_account_currency f, pe.paid_to_account_currency t
+            FROM `tabPayment Entry` pe
+            JOIN `tabCustomer` c ON c.name = pe.party AND c.customer_group != 'Student'
+            WHERE pe.docstatus = 1 AND pe.party_type = 'Customer'
+              AND pe.payment_type IN ('Receive', 'Pay') {_co(company, 'pe')}""",
+        {"company": company}, as_dict=True)
+    out = defaultdict(float)
+    for r in rows:
+        if r.f == "UZS":
+            uzs = flt(r.paid_amount)
+        elif r.t == "UZS":
+            uzs = flt(r.received_amount)
+        else:
+            uzs = flt(r.base_paid_amount)  # prod'da kompaniya valyutasi UZS
+        out[r.oy] += -uzs if r.payment_type == "Pay" else uzs
+    return {oy: round(v, 2) for oy, v in out.items()}
+
+
 # ---------------------------------------------------------------- replay
 
 def _hisobla():
@@ -180,6 +204,7 @@ def _hisobla():
     months_nach = defaultdict(lambda: dict.fromkeys(KATEGORIYALAR, 0.0))
     avans_cover = defaultdict(lambda: {"amt": 0.0, "studs": set()})   # oy -> avansdan yopilgan
     flow = defaultdict(lambda: {"eski": 0.0, "shu_oy": 0.0, "avans": 0.0})  # oy -> PE taqsimoti
+    avans_studs = defaultdict(set)  # oy -> shu oyda avans qoldirgan o'quvchilar
 
     def charge(cust, cat, amt, sana):
         """Nachisleniya: avval avansdan yopiladi, qolgani ochiq hisob. Avansdan
@@ -240,6 +265,7 @@ def _hisobla():
                     if rem > 0.005:
                         advance[cust] += rem
                         flow[sana[:7]]["avans"] += rem
+                        avans_studs[sana[:7]].add(cust)
                 else:  # qaytim — qarz sifatida qaytadi (avans yetsa, avansdan)
                     back = -amt
                     day_pay[cat] += amt
@@ -353,5 +379,8 @@ def _hisobla():
         "aging": aging,
         "sinflar": sinflar,
         "top": top,
-        "flow": {oy: {k: round(v[k], 2) for k in v} for oy, v in flow.items()},
+        "flow": {oy: {"eski": round(v["eski"], 2), "shu_oy": round(v["shu_oy"], 2),
+                      "avans": round(v["avans"], 2), "avans_soni": len(avans_studs.get(oy, ()))}
+                 for oy, v in flow.items()},
+        "boshqa_mijozlar": _boshqa_mijozlar(company),
     }

@@ -50,6 +50,7 @@ class TZInvestorDashboard {
 			{ key: "overview", label: "Umumiy" },
 			{ key: "cashflow", label: "Kassa va pul oqimi" },
 			{ key: "qarz", label: "Debitorka" },
+			{ key: "tushum", label: "Kassaga tushum" },
 			{ key: "debts", label: "Qarzdorlik" },
 			{ key: "personal", label: "Personal" },
 			{ key: "balance", label: "Balans" },
@@ -62,6 +63,7 @@ class TZInvestorDashboard {
 		this.qtPeriod = null;       // null = birinchi yuklashda joriy oy | "all" | "YYYY-MM"
 		this.qtCat = "all";         // undirish/aging kategoriya filtri
 		this.qtHover = null;        // grafikda tanlangan kun indeksi
+		this.quHover = null;        // Kassaga tushum grafigi hover indeksi
 		// kassa hisob kartalari uchun rang palitrasi (har shot alohida rang)
 		this.acctColors = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c6)", "var(--good)", "var(--warn)", "var(--c5)"];
 		this.make_skeleton();
@@ -284,6 +286,11 @@ class TZInvestorDashboard {
 			this.paintQtTip();
 		});
 		body.on("mouseleave", ".qt-plot, .qt-pay", () => { this.qtHover = null; this.paintQtTip(); });
+		body.on("mouseenter focus", "[data-qui]", (e) => {
+			this.quHover = parseInt($(e.currentTarget).attr("data-qui"), 10);
+			this.paintQuTip();
+		});
+		body.on("mouseleave", ".qu-plot", () => { this.quHover = null; this.paintQuTip(); });
 		// Balans (balance sheet) — davr/checkbox'lar va daraxtni ochish/yopish
 		body.on("change", ".tz-bs-per", (e) => { this.bsOpt.per = e.target.value || ""; this.bs = null; this.bsCat = null; this.loadBs(); });
 		body.on("change", ".tz-bs-acc", (e) => { this.bsOpt.acc = e.target.checked ? 1 : 0; this.bs = null; this.bsCat = null; this.loadBs(); });
@@ -335,7 +342,7 @@ class TZInvestorDashboard {
 		this.personalMonths = []; this.personalNach = [];
 		this.persMonths = {};
 		this._ovBsAuto = null;
-		this.qt = null; this._qtS = null; this.qtHover = null;
+		this.qt = null; this._qtS = null; this.qtHover = null; this.quHover = null;
 		this.page.main.find(".tz-body").html(`<div class="tz-loader">Ma'lumot yuklanyapti…</div>`);
 		frappe.call({
 			method: "target_zenit.target_zenit.page.investor_dashboard.investor_dashboard.get_dashboard_data",
@@ -357,9 +364,10 @@ class TZInvestorDashboard {
 	renderTab() {
 		if (!this.data || !this.data.meta) return;
 		const body = this.page.main.find(".tz-body");
-		const fn = { overview: "renderOverview", cashflow: "renderCashflow", qarz: "renderQarz", debts: "renderDebts", personal: "renderPersonal", balance: "renderBalance", oqit: "renderOqit" }[this.active];
+		const fn = { overview: "renderOverview", cashflow: "renderCashflow", qarz: "renderQarz", tushum: "renderTushum", debts: "renderDebts", personal: "renderPersonal", balance: "renderBalance", oqit: "renderOqit" }[this.active];
 		body.html(this[fn]());
 		if (this.active === "qarz") this.paintQtTip();
+		if (this.active === "tushum") this.paintQuTip();
 		body.find("[data-tt]").each((i, el) => { $(el).attr("title", $(el).data("tt")); });
 	}
 
@@ -1355,10 +1363,10 @@ class TZInvestorDashboard {
 				const cur = String(this.qt.meta.asof || "").slice(0, 7);
 				this.qtPeriod = months.includes(cur) ? cur : "all";
 			}
-			if (this.active === "qarz") this.renderTab();
+			if (this.active === "qarz" || this.active === "tushum") this.renderTab();
 		}).catch(() => {
-			if (this.active === "qarz")
-				this.page.main.find(".tz-body").html(`<div class="empty-hint">Debitorka ma'lumotini yuklab bo'lmadi.</div>`);
+			if (this.active === "qarz" || this.active === "tushum")
+				this.page.main.find(".tz-body").html(`<div class="empty-hint">O'quvchi qarz/tushum ma'lumotini yuklab bo'lmadi.</div>`);
 		});
 	}
 
@@ -1748,6 +1756,303 @@ class TZInvestorDashboard {
 				<div class="qt-ks qt-mt">Summalar ming so'mda. Kechikish — eng eski yopilmagan hisob-faktura sanasidan.</div>
 			</div>
 		</div>`;
+	}
+
+	// ================= TAB: Kassaga tushum =================
+	// Dizayn: "Kassaga tushum" canvas (2026-11-29) birebir. Debitorka bilan BITTA
+	// ma'lumot (get_qarz_tushum) — alohida so'rov yo'q, davr tanlovi ham umumiy.
+	// Joriy oy bahosi: o'tgan oyning qolgan kunlar ulushi bo'yicha (dizayn formulasi).
+	quEst(S) {
+		const days = S.days.filter((x) => !x.fc);
+		const cur = S.curOy, curD = days.filter((x) => x.oy === cur);
+		const mi = S.months.indexOf(cur) - 1;
+		if (mi < 0 || !curD.length) return null;
+		const prev = days.filter((x) => x.oy === S.months[mi]);
+		const prevT = prev.reduce((a, x) => a + x.pay, 0);
+		if (prevT <= 0) return null;
+		const lastD = curD[curD.length - 1].d;
+		const tailShare = prev.filter((x) => x.d > lastD).reduce((a, x) => a + x.pay, 0) / prevT;
+		const curT = curD.reduce((a, x) => a + x.pay, 0);
+		const dim = new Date(+cur.slice(0, 4), +cur.slice(5, 7), 0).getDate();
+		if (tailShare >= 0.9) return { est: null, curT, lastD, dim, complete: lastD >= dim };
+		return { est: curT / (1 - tailShare), curT, lastD, dim, complete: lastD >= dim };
+	}
+
+	renderTushum() {
+		if (!this.qt) {
+			this.loadQarz();
+			return `<div class="tz-loader">Kassaga tushum hisoblanyapti…</div>`;
+		}
+		const S = this.qtSeries();
+		const days = S.days.filter((x) => !x.fc);
+		if (!days.length) return `<div class="empty-hint">O'quvchi to'lovlari topilmadi.</div>`;
+		const period = S.months.includes(this.qtPeriod) || this.qtPeriod === "all" ? this.qtPeriod : "all";
+		let cum = 0, pmo = "";
+		const all = days.map((x) => {
+			if (x.oy !== pmo) { cum = 0; pmo = x.oy; }
+			cum += x.pay;
+			return Object.assign({}, x, { cum });
+		});
+		const list = period === "all" ? all : all.filter((x) => x.oy === period);
+		const pn = period === "all" ? `${this.dmy(all[0].s)} – ${this.dmy(all[all.length - 1].s)}`
+			: (period === S.curOy ? `${this.qtOy(period)} (${list[list.length - 1].d}-gacha)` : this.qtOy(period));
+
+		const pbtn = (key, label) => `<button class="tz-seg-opt${period === key ? " on" : ""}" data-qtp="${key}">${label}</button>`;
+		const periodBtns = [pbtn("all", "Hammasi")].concat(S.months.map((m) => pbtn(m, this.qtOy(m)))).join("");
+
+		let h = `<div class="qt-head">
+			<div>
+				<div class="qt-title">O'quvchilardan kassaga tushum <span class="qt-badge">ERP fakt · ${this.dmy(this.qt.meta.asof)}</span></div>
+				<div class="qt-sub">Naqd, terminal, Payme, Click, bank — barcha kassalarga o'quvchilardan kelgan pul</div>
+			</div>
+			<div class="tz-seg qt-seg">${periodBtns}</div>
+		</div>`;
+		h += this.quKpis(list, S, pn);
+		h += this.quChart(list, period);
+		h += `<div class="qt-grid2">${this.quBuckets(list, pn)}${this.quFlow(S, period, pn)}</div>`;
+		h += `<div class="qt-grid2">${this.quMonths(S, all)}${this.quNext(S, all)}</div>`;
+		return `<div class="qt-wrap">${h}</div>${this.note()}`;
+	}
+
+	quKpis(list, S, pn) {
+		const sum = (f) => list.reduce((a, x) => a + f(x), 0);
+		const inc = sum((x) => x.pay), cnt = sum((x) => x.pc);
+		const cs = { oquv: sum((x) => x.p.oquv), forma: sum((x) => x.p.forma),
+			kitob: sum((x) => x.p.kitob), yotoq: sum((x) => x.p.yotoq) };
+		const share = (v) => (inc > 0 ? this.qtPct(v / inc) : "—");
+		const card = (lab, val, sub, opt) => `<div class="card qt-kpi${opt && opt.dash ? " qt-dash" : ""}">
+			<div class="qt-kl">${lab}</div>
+			<div class="qt-kv num"${opt && opt.color ? ` style="color:${opt.color}"` : ""}>${val}</div>
+			<div class="qt-ks">${sub}</div></div>`;
+		let h = `<div class="qt-kpis">`;
+		h += card(`Jami tushum · ${pn}`, `${this.qtMln(inc)} <span class="qt-mln">mln</span>`, `${this.fmt(cnt)} ta to'lov`, { color: "var(--good-ink)" });
+		h += card(`<span class="qt-dot" style="background:var(--qt-oquv)"></span>O'quv to'lovi`, `${this.qtMln(cs.oquv)} <span class="qt-mln">mln</span>`, `Jamining ${share(cs.oquv)}`);
+		h += card(`<span class="qt-dot" style="background:var(--qt-forma)"></span>Forma`, `${this.qtMln(cs.forma)} <span class="qt-mln">mln</span>`, `Jamining ${share(cs.forma)}`);
+		h += card(`<span class="qt-dot" style="background:var(--qt-kitob)"></span>Kitob`, `${this.qtMln(cs.kitob)} <span class="qt-mln">mln</span>`, `Jamining ${share(cs.kitob)} · Yotoqxona ${this.qtMln(cs.yotoq)} mln`);
+		const est = this.quEst(S);
+		if (est && !est.complete && est.est !== null)
+			h += card(`${this.qtOy(S.curOy)} oxirigacha prognoz`, `≈ ${this.qtMln(est.est)} <span class="qt-mln">mln</span>`, "O'tgan oy sur'ati bo'yicha", { dash: true });
+		return h + `</div>`;
+	}
+
+	quChart(list, period) {
+		const n = list.length, H = 280;
+		const sorted = list.map((x) => x.pay).sort((a, b) => b - a);
+		const base = sorted[1] && sorted[0] > sorted[1] * 1.8 ? sorted[1] : sorted[0] || 1e6;
+		const step = ([5, 10, 20, 25, 50, 75, 100, 150, 200, 250, 500, 1000]
+			.find((s) => s * 4e6 >= base * 1.08) || 1000) * 1e6;
+		const top = step * 4;
+		const cmax = Math.max(1, ...list.map((x) => x.cum));
+		const cstep = ([50, 100, 150, 200, 250, 300, 400, 500, 600, 750, 1000, 1500, 2000, 3000]
+			.find((s) => s * 4e6 >= cmax * 1.04) || 3000) * 1e6;
+		const ctop = cstep * 4;
+		const maxIdx = list.reduce((bi, x, i) => (x.pay > list[bi].pay ? i : bi), 0);
+		this._quView = { list, n, top, ctop, maxIdx };
+
+		const bars = list.map((x, i) => {
+			const hh = x.pay > 0 ? Math.max(2, Math.round(Math.min(x.pay, top) / top * H)) : 0;
+			const clip = x.pay > top;
+			return `<button type="button" class="qu-bar" data-qui="${i}" style="height:${hh}px" aria-label="${this.dmy(x.s)}: tushum ${this.qtMln(x.pay)} mln">${clip ? `<span class="qu-clip">▲</span>` : ""}</button>`;
+		}).join("");
+		const pts = list.map((x, i) =>
+			`${((i + 0.5) / n * 1000).toFixed(1)},${(H - x.cum / ctop * H).toFixed(1)}`).join(" ");
+
+		let lt = "", rt = "", grid = "";
+		for (let i = 0; i <= 4; i++) {
+			const b = Math.round(i / 4 * H);
+			lt += `<div class="qt-tick" style="bottom:${b}px">${this.fmt(step * i / 1e6)}</div>`;
+			rt += `<div class="qu-rtick" style="bottom:${b}px">${this.fmt(cstep * i / 1e6)}</div>`;
+			grid += `<div class="qt-grid${i === 0 ? " qt-grid0" : ""}" style="bottom:${b}px"></div>`;
+		}
+		let seps = "", xlab = "";
+		list.forEach((x, i) => {
+			if (period === "all") {
+				if (x.d === 1 || i === 0) {
+					if (i > 0) seps += `<div class="qt-sep" style="left:${(i / n * 100).toFixed(2)}%"></div>`;
+					xlab += `<div class="qt-xl qt-xlm" style="left:calc(${(i / n * 100).toFixed(2)}% + 4px)">${this.qtOy(x.oy)}</div>`;
+				}
+			} else if (i === 0) {
+				xlab += `<div class="qt-xl qt-xlm" style="left:0">${this.qtOy(x.oy)} ${x.oy.slice(0, 4)}</div>`;
+			}
+		});
+		const dayRow = n <= 40 ? `<div class="qu-days">${list.map((x) =>
+			`<span class="${new Date(x.s + "T00:00:00").getDay() === 0 ? "qu-sun" : ""}${x.d === 1 ? " qu-d1" : ""}">${x.d}</span>`).join("")}</div>` : "";
+
+		return `<div class="card qt-chartcard">
+			<div class="qt-chart-hd">
+				<div><h3>Kunlik tushum</h3>
+				<div class="qt-ks">Ustun — kunlik tushum, chiziq — oy boshidan yig'ilgan tushum. Ustunga sichqonchani olib boring.</div></div>
+				<div class="qt-legend">
+					<span><i style="background:var(--qt-pay)"></i>Kunlik tushum</span>
+					<span><i class="qu-leg-line"></i>Oy boshidan yig'ma</span>
+					<span><b class="qu-leg-clip">▲</b>Shkaladan katta kun</span>
+				</div>
+			</div>
+			<div class="qt-scroll"><div class="qt-innerw">
+				<div class="qt-ylab" style="height:${H}px">${lt}</div>
+				<div class="qt-mainw">
+					<div class="qt-plot qu-plot" style="height:${H}px">${grid}${seps}
+						<div class="qt-bars">${bars}</div>
+						<svg viewBox="0 0 1000 ${H}" preserveAspectRatio="none" aria-hidden="true" class="qu-line"><polyline points="${pts}" vector-effect="non-scaling-stroke"></polyline></svg>
+						<div class="qt-tip qu-tip" hidden></div>
+					</div>
+					${dayRow}
+					<div class="qt-x">${xlab}</div>
+				</div>
+				<div class="qu-ylabr" style="height:${H}px">${rt}</div>
+			</div></div>
+			<div class="qt-foot"><span>Chap o'q — kunlik tushum, mln so'm</span>
+			<span>O'ng o'q — oy boshidan yig'ma, mln so'm · yig'ma har oy boshida noldan</span></div>
+		</div>`;
+	}
+
+	paintQuTip() {
+		const v = this._quView;
+		if (!v || this.active !== "tushum") return;
+		const main = this.page.main;
+		const hi = this.quHover == null || this.quHover >= v.n ? v.maxIdx : this.quHover;
+		main.find("[data-qui]").removeClass("on");
+		main.find(`[data-qui="${hi}"]`).addClass("on");
+		const tip = main.find(".qu-tip");
+		if (!tip.length || hi < 0) return;
+		const x = v.list[hi];
+		const wd = this.QT_WD[new Date(x.s + "T00:00:00").getDay()];
+		const rows = this.QT_CATS.map(([key, label, color]) =>
+			`<div class="qt-tr"><span><i style="background:${color}"></i>${label}</span><b class="num">${this.qtMln(x.p[key])} mln</b></div>`).join("");
+		tip.html(`<div class="qt-tip-t">${this.dmy(x.s)}</div>
+			<div class="qt-tip-s">${wd} · ${x.pc} ta to'lov${x.pay > v.top ? " · shkaladan katta" : ""}</div>
+			<div class="qt-tip-rows">${rows}
+				<div class="qt-tr qt-tr-sum"><span>Kun tushumi</span><b class="num" style="color:var(--good-ink)">${this.qtMln(x.pay)} mln</b></div>
+				<div class="qt-tr" style="color:var(--warn-ink)"><span>Oy boshidan yig'ma</span><b class="num">${this.qtMln(x.cum)} mln</b></div>
+			</div>`);
+		const xp = (hi + 0.5) / v.n * 100;
+		tip.css(xp < 58 ? { left: `calc(${xp.toFixed(2)}% + 14px)`, right: "auto" }
+			: { right: `calc(${(100 - xp).toFixed(2)}% + 14px)`, left: "auto" });
+		tip.prop("hidden", false);
+	}
+
+	quBuckets(list, pn) {
+		const BK = [[1, 5], [6, 10], [11, 15], [16, 20], [21, 25], [26, 31]];
+		const vals = BK.map(([a, b]) => list.reduce((s, x) => s + (x.d >= a && x.d <= b ? x.pay : 0), 0));
+		const inc = vals.reduce((a, b) => a + b, 0) || 1;
+		const bmax = Math.max(1, ...vals);
+		const rows = BK.map(([a, b], i) => `<div class="qt-arow">
+			<span class="qt-alab">${a}–${b} sana</span>
+			<div class="qt-hbar qt-hbar-lg"><div style="width:${(vals[i] / bmax * 100).toFixed(1)}%;background:var(--qt-pay);${vals[i] === bmax ? "" : "opacity:.45"}"></div></div>
+			<span class="qt-aval num"><b>${this.qtPct(vals[i] / inc)}</b> · ${this.qtMln(vals[i])} mln</span>
+		</div>`).join("");
+		return `<div class="card"><h3>Pul oyning qaysi kunlarida tushadi · ${pn}</h3>
+			<div class="qt-ks qt-mb">Budjetda katta to'lovlarni shu jadvalga moslab qo'ying</div>
+			<div class="qt-arows">${rows}</div></div>`;
+	}
+
+	quFlow(S, period, pn) {
+		const fk = period === "all" ? S.months : [period];
+		const F = this.qt.flow || {}, B = this.qt.boshqa_mijozlar || {};
+		const g = (k) => fk.reduce((a, oy) => a + ((F[oy] || {})[k] || 0), 0);
+		const fv = { eski: g("eski"), shu: g("shu_oy"), avans: g("avans"),
+			oth: fk.reduce((a, oy) => a + Math.max(0, B[oy] || 0), 0) };
+		const fT = fv.eski + fv.shu + fv.avans + fv.oth;
+		const FR = [
+			["eski", "O'tgan oylar qarzi yopildi", "Debitorkadagi eski qarzdan undirildi", "var(--qt-nach)"],
+			["shu", "Shu oy hisobi yopildi", "Shu oyning o'quv, forma, kitob, yotoqxona hisobidan", "var(--qt-kitob)"],
+			["avans", "Kelgusi oylarga avans", "Qarzdan ortib, oldindan to'langan pul", "var(--qt-yotoq)"],
+			["oth", "Boshqa mijozlar", "Investor guruhlari va o'quvchi bo'lmagan mijozlar", "var(--muted)"],
+		];
+		const seg = fT > 0 ? FR.map(([k, , , c]) =>
+			`<div style="width:${(fv[k] / fT * 100).toFixed(2)}%;background:${c}"></div>`).join("") : "";
+		const rows = FR.map(([k, label, hint, c]) => `<div class="qu-frow">
+			<span class="qt-dot" style="background:${c};margin-top:4px"></span>
+			<div><div class="qu-flab">${label}</div><div class="qt-ks" style="margin-top:1px">${hint}</div></div>
+			<span class="qt-aval num"><b>${this.qtMln(fv[k])}</b> mln · ${fT > 0 ? this.qtPct(fv[k] / fT) : "—"}</span>
+		</div>`).join("");
+		let note;
+		if (period !== "all") {
+			const mi = S.months.indexOf(period) - 1;
+			const prev = mi >= 0 ? S.days.filter((x) => x.oy === S.months[mi] && !x.fc) : [];
+			const oldD = prev.length ? prev[prev.length - 1].tot : 0;
+			const advN = (F[period] || {}).avans_soni || 0;
+			note = oldD > 0.01
+				? `Debitorka bilan bog'liqligi: oy boshida o'tgan oylardan ${this.qtMln(oldD)} mln qarz bor edi, shundan ${this.qtMln(fv.eski)} mln (${this.qtPct(fv.eski / oldD)}) yopildi. ${advN} o'quvchi qarzidan ortiq to'lab, kelgusi oylarga avans qoldirdi.`
+				: `Oy boshida o'tgan oylardan qarz yo'q edi. ${advN} o'quvchi qarzidan ortiq to'lab, kelgusi oylarga avans qoldirdi.`;
+		} else {
+			note = fT > 0
+				? `Davr ichida o'quvchilardan tushgan pulning ${this.qtPct((fv.eski + fv.shu) / fT)} i qarzni yopdi, ${this.qtPct(fv.avans / fT)} i kelgusi oylarga avans bo'ldi.`
+				: "";
+		}
+		return `<div class="card"><h3>Tushum qaysi to'lovlarni yopdi · ${pn}</h3>
+			<div class="qt-ks qt-mb">Faqat kirim: o'quvchidan kelgan pul uning qaysi hisobiga yozildi. Xarajatlar bu yerda yo'q</div>
+			${fT > 0 ? `<div class="qu-seg">${seg}</div>` : ""}
+			<div class="qu-frows">${rows}</div>
+			${note ? `<div class="qu-note">${note}</div>` : ""}</div>`;
+	}
+
+	quMonths(S, all) {
+		const rows = S.months.map((oy) => {
+			const md = all.filter((x) => x.oy === oy);
+			if (!md.length) return "";
+			const sum = (f) => md.reduce((a, x) => a + f(x), 0);
+			const nom = oy === S.curOy ? `${this.qtOy(oy)} (${md[md.length - 1].d}-gacha)` : this.qtOy(oy);
+			return `<tr>
+				<td class="qu-mname">${nom}</td>
+				<td class="num r">${this.qtMln(sum((x) => x.p.oquv))}</td>
+				<td class="num r">${this.qtMln(sum((x) => x.p.forma))}</td>
+				<td class="num r">${this.qtMln(sum((x) => x.p.kitob))}</td>
+				<td class="num r">${this.qtMln(sum((x) => x.p.yotoq))}</td>
+				<td class="num r"><b>${this.qtMln(sum((x) => x.pay))}</b></td>
+				<td class="num r">${this.fmt(sum((x) => x.pc))}</td>
+			</tr>`;
+		}).join("");
+		return `<div class="card"><h3 class="qt-mb">Oylar bo'yicha tushum</h3>
+			<div class="table-wrap"><table class="qt-table">
+				<thead><tr><th>Oy</th><th class="r">O'quv</th><th class="r">Forma</th><th class="r">Kitob</th><th class="r">Yotoq.</th><th class="r">Jami</th><th class="r">To'lovlar</th></tr></thead>
+				<tbody>${rows}</tbody>
+			</table></div>
+			<div class="qt-ks qt-mt">Summalar mln so'mda, kassaga tushgan real pul bo'yicha.</div></div>`;
+	}
+
+	quNext(S, all) {
+		const mi = S.months.indexOf(S.curOy);
+		if (mi < 1) return "";
+		const est = this.quEst(S);
+		const BK = [[1, 5], [6, 10], [11, 15], [16, 20], [21, 25], [26, 31]];
+		const bsum = (days) => BK.map(([a, b]) => days.reduce((s, x) => s + (x.d >= a && x.d <= b ? x.pay : 0), 0));
+		const bases = [];
+		// baza — joriy oydan oldingi, TUSHUMI BOR oxirgi oy (ma'lumot eskirgan bo'lsa ham ishlaydi)
+		let baseOy = null;
+		for (let i = mi - 1; i >= 0; i--) {
+			const dd = all.filter((x) => x.oy === S.months[i]);
+			const t = dd.reduce((a, x) => a + x.pay, 0);
+			if (t > 0) { baseOy = S.months[i]; bases.push({ b: bsum(dd), tot: t }); break; }
+		}
+		const cDays = all.filter((x) => x.oy === S.curOy);
+		if (est && est.est !== null && est.est > 0) {
+			const cb = bsum(cDays);
+			cb[5] += Math.max(0, est.est - est.curT);   // qolgan kunlar bahosi oxirgi bucketga
+			bases.push({ b: cb, tot: est.est });
+		} else if (est && est.complete && est.curT > 0) {
+			bases.push({ b: bsum(cDays), tot: est.curT });
+		}
+		if (!bases.length) return "";
+		const nextTot = bases.reduce((a, x) => a + x.tot, 0) / bases.length;
+		const y = +S.curOy.slice(0, 4), m = +S.curOy.slice(5, 7);
+		const nm = m === 12 ? 1 : m + 1, ny = m === 12 ? y + 1 : y;
+		const nextNom = `${this.months_uz[nm - 1]}${ny !== y ? " " + ny : ""}`;
+		const HINT = ["Oy boshi — tushum kam, faqat kundalik xarajat", "Asosiy to'lovlar boshlanadi",
+			"Eng kuchli davr — oylikni shundan keyin rejalashtiring", "Ijara, kommunal uchun qulay",
+			"Tushum sekinlashadi", "Oy oxiri — rejali xarajatlar"];
+		const rows = BK.map(([a, b], i) => {
+			const share = bases.reduce((s, x) => s + x.b[i] / x.tot, 0) / bases.length;
+			return `<div class="qu-nrow">
+				<span class="qu-nlab">${a}–${b} ${nextNom.split(" ")[0].toLowerCase()}</span>
+				<span class="qt-ks" style="margin:0">${HINT[i]}</span>
+				<span class="qu-nval num">≈ ${this.qtMln(nextTot * share)} mln</span>
+			</div>`;
+		}).join("");
+		const srcNom = bases.length > 1 ? `${this.qtOy(baseOy)} va ${this.qtOy(S.curOy)} o'rtachasi` : `${this.qtOy(baseOy)} bo'yicha`;
+		return `<div class="card"><h3>${nextNom} tushum prognozi</h3>
+			<div class="qt-ks qt-mb">${srcNom} ≈ <b class="num">${this.qtMln(nextTot)} mln</b>. Shu pul qachon kelishini kutish mumkin — chiqimlarni shunga moslang.</div>
+			<div class="qu-nrows">${rows}</div></div>`;
 	}
 
 	// ================= TAB: P&L =================

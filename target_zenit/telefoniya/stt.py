@@ -124,6 +124,76 @@ MIME = {
 	"webm": "audio/webm", "flac": "audio/flac",
 }
 
+
+# ------------------------------------------------------- token sarfi jurnali
+# (2026-12-04) Har muvaffaqiyatli Gemini so'rovining token hisobi «AI Sarf»
+# doctype'iga yoziladi — Moodle'dagi aiusage jadvalining egizagi. Pul faqat
+# 200 javobda ketadi, shuning uchun faqat shu holat yoziladi. Jurnalning
+# yiqilishi asosiy oqimni (transkripsiya/tahlil) HECH QACHON to'xtatmaydi.
+
+# Interactions API kalitlari (prodda tekshirilgan): total_input_tokens /
+# total_output_tokens / total_thought_tokens / total_tokens. Eski
+# generateContent kalitlari ham xaritada — API avlodi o'zgarsa ham ishlaydi.
+_USAGE_XARITA = {
+	"totalinputtokens": "kirish", "inputtokens": "kirish",
+	"prompttokencount": "kirish", "prompttokens": "kirish",
+	"totaloutputtokens": "chiqish", "outputtokens": "chiqish",
+	"candidatestokencount": "chiqish", "completiontokens": "chiqish",
+	"totalthoughttokens": "fikrlash", "thoughtstokencount": "fikrlash",
+	"thinkingtokens": "fikrlash", "reasoningtokens": "fikrlash",
+	"totaltokens": "jami", "totaltokencount": "jami",
+}
+
+
+def _usage_oqi(javob: dict) -> dict:
+	"""Javobdan token sonlarini ajratadi — kalitlar rekursiv qidiriladi.
+
+	Takror uchragan qiymatdan kattasi olinadi (ichma-ich takrorda ikki marta
+	qo'shilib ketmasin). `jami` kelmasa qismlardan yig'iladi.
+	"""
+	top = {"kirish": 0, "chiqish": 0, "fikrlash": 0, "jami": 0}
+
+	def yur(x):
+		if isinstance(x, dict):
+			for k, v in x.items():
+				if isinstance(v, (dict, list)):
+					yur(v)
+				elif isinstance(v, (int, float)):
+					kalit = _USAGE_XARITA.get(str(k).replace("_", "").lower())
+					if kalit:
+						top[kalit] = max(top[kalit], int(v))
+		elif isinstance(x, list):
+			for v in x:
+				yur(v)
+
+	yur(javob)
+	if not top["jami"]:
+		top["jami"] = top["kirish"] + top["chiqish"] + top["fikrlash"]
+	return top
+
+
+def _sarf_yoz(qongiroq: str | None, maqsad: str, model: str,
+              javob: dict, audio_sek: int = 0) -> None:
+	"""Bitta muvaffaqiyatli so'rov sarfini «AI Sarf» ga yozadi (xatosiz)."""
+	try:
+		u = _usage_oqi(javob)
+		frappe.get_doc({
+			"doctype": "AI Sarf",
+			"qongiroq": qongiroq,
+			"maqsad": maqsad,
+			"model": (model or "")[:140],
+			"audio_sek": int(audio_sek or 0),
+			"kirish": u["kirish"],
+			"chiqish": u["chiqish"],
+			"fikrlash": u["fikrlash"],
+			"jami": u["jami"],
+		}).insert(ignore_permissions=True)
+	except Exception:
+		# Jurnal — qulaylik; doctype hali migrate bo'lmagan yoki boshqa
+		# muammo bo'lsa ham transkripsiya davom etaveradi.
+		frappe.logger("telefoniya").warning(
+			f"AI Sarf yozilmadi ({maqsad}, {qongiroq})", exc_info=True)
+
 # Sotuv qo'ng'irog'i: o'zbekcha, ichida rus/ingliz so'zlari aralash.
 # Prompt ataylab "faqat matn" deb qattiq aytadi — xulosa 2-bosqichda.
 PROMPT = (
@@ -250,7 +320,8 @@ def transkripsiya_qil(qongiroq: str, majburiy: bool = False, qayta: bool = False
 
 	try:
 		if s["provayder"] == "gemini":
-			matn, model = _gemini(toliq, s)
+			matn, model = _gemini(toliq, s, qongiroq=doc.name,
+			                      audio_sek=int(davomiylik or 0))
 		elif s["provayder"] == "faster_whisper":
 			matn, model = _faster_whisper(toliq, s)
 		elif s["provayder"] == "mohir":
@@ -329,7 +400,8 @@ def _davomiylik(yol: str) -> float | None:
 
 
 # ---------------------------------------------------------------- provayderlar
-def _gemini(yol: str, s: dict) -> tuple[str, str]:
+def _gemini(yol: str, s: dict, qongiroq: str | None = None,
+            audio_sek: int = 0) -> tuple[str, str]:
 	"""Google Gemini — audioni to'g'ridan-to'g'ri oladi (STT+diarizatsiya bir so'rovda).
 
 	Modellar ro'yxati bo'yicha ketadi: asosiy model, keyin (sozlangan bo'lsa) zaxira.
@@ -348,7 +420,8 @@ def _gemini(yol: str, s: dict) -> tuple[str, str]:
 	kvota_hammasida = True
 	for model in modellar:
 		try:
-			return _gemini_soro(model, b64, kengaytma, s["kalit"]), model
+			return _gemini_soro(model, b64, kengaytma, s["kalit"],
+			                    qongiroq=qongiroq, audio_sek=audio_sek), model
 		except KvotaXato as e:
 			# Bu modelning kvotasi tugagan — zaxira modelning kvotasi ALOHIDA,
 			# shuning uchun unga o'tishning ma'nosi bor.
@@ -370,7 +443,8 @@ def _gemini(yol: str, s: dict) -> tuple[str, str]:
 	raise oxirgi or VaqtinchalikXato("Gemini javob bermadi")
 
 
-def _gemini_soro(model: str, b64: str, kengaytma: str, kalit: str) -> str:
+def _gemini_soro(model: str, b64: str, kengaytma: str, kalit: str,
+                 qongiroq: str | None = None, audio_sek: int = 0) -> str:
 	"""Bitta modelga so'rov — vaqtinchalik xatolarda qayta urinadi."""
 	import random
 	import time
@@ -396,7 +470,9 @@ def _gemini_soro(model: str, b64: str, kengaytma: str, kalit: str) -> str:
 			sabab = VaqtinchalikXato(f"tarmoq: {type(e).__name__}")
 		else:
 			if r.status_code == 200:
-				return _gemini_matn(r.json())
+				javob = r.json()
+				_sarf_yoz(qongiroq, "STT", model, javob, audio_sek)
+				return _gemini_matn(javob)
 			if r.status_code == 402:
 				# Prepaid kredit tugagan. Bu DOIMIY xato EMAS: 23.11 da 402
 				# "Xato" deb belgilanib, kredit to'ldirilgach ham 7 qo'ng'iroq
