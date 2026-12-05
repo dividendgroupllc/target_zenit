@@ -211,7 +211,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-05 10:00:00.000000",
+ "modified": "2026-12-05 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "target_zenit",
  "name": "Tolov Sorovi",
@@ -233,6 +233,10 @@
   {
    "create": 1, "delete": 1, "email": 1, "export": 1, "print": 1, "read": 1,
    "report": 1, "role": "Nigora_Moliya", "share": 1, "write": 1
+  },
+  {
+   "create": 1, "delete": 1, "email": 1, "export": 1, "print": 1, "read": 1,
+   "report": 1, "role": "Xojakbar_Operator", "share": 1, "write": 1
   },
   {
    "read": 1, "report": 1, "role": "Budjet ko'ruvchi"

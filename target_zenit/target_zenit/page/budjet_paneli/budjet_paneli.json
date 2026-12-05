@@ -4,7 +4,7 @@
  "docstatus": 0,
  "doctype": "Page",
  "idx": 0,
- "modified": "2026-12-05 10:00:00.000000",
+ "modified": "2026-12-05 13:46:20.571424",
  "modified_by": "Administrator",
  "module": "target_zenit",
  "name": "budjet-paneli",
@@ -25,6 +25,9 @@
   },
   {
    "role": "Budjet ko'ruvchi"
+  },
+  {
+   "role": "Xojakbar_Operator"
   }
  ],
  "script": null,
