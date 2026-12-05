@@ -22,6 +22,10 @@ from target_zenit.target_zenit.doctype.kassa.kassa import (
 DOCTYPE = "Kassa"
 FIELDNAME = "party_type"
 
+# Tolov Sorovi (budjet moduli) maydonlari Kassa'dagidek — party_type ro'yxati
+# ham xuddi shu Property Setter mexanizmi bilan sinxronlanadi
+QOSHIMCHA_DOCTYPELAR = ("Tolov Sorovi",)
+
 
 def build_options() -> str:
 	"""Barcha kompaniyalar bo'yicha to'liq ro'yxat (meta uchun superset).
@@ -46,18 +50,21 @@ def sync_party_type_options() -> str:
 	from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
 	options = build_options()
-	current = frappe.db.get_value(
-		"Property Setter",
-		{"doc_type": DOCTYPE, "field_name": FIELDNAME, "property": "options"},
-		"value",
-	)
-	if current == options:
-		return options
+	for doctype in (DOCTYPE, *QOSHIMCHA_DOCTYPELAR):
+		if not frappe.db.exists("DocType", doctype):
+			continue
+		current = frappe.db.get_value(
+			"Property Setter",
+			{"doc_type": doctype, "field_name": FIELDNAME, "property": "options"},
+			"value",
+		)
+		if current == options:
+			continue
 
-	make_property_setter(
-		DOCTYPE, FIELDNAME, "options", options, "Text", validate_fields_for_doctype=False
-	)
-	frappe.clear_cache(doctype=DOCTYPE)
+		make_property_setter(
+			doctype, FIELDNAME, "options", options, "Text", validate_fields_for_doctype=False
+		)
+		frappe.clear_cache(doctype=doctype)
 	return options
 
 

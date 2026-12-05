@@ -1,0 +1,190 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "format:BUD-{oy}",
+ "creation": "2026-12-05 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "oy",
+  "kurs",
+  "holat",
+  "column_break_1",
+  "boshlangich_qoldiq",
+  "boshlangich_sana",
+  "column_break_2",
+  "zaxira",
+  "yigish_foizi",
+  "section_break_moddalar",
+  "moddalar",
+  "section_break_jami",
+  "tushum_jami",
+  "chiqim_jami",
+  "column_break_3",
+  "yakuniy_qoldiq",
+  "section_break_izoh",
+  "izoh",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "description": "YYYY-MM ko'rinishida, masalan 2026-12. Oyga bitta hujjat.",
+   "fieldname": "oy",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Oy",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "description": "USD kursi — dollarli moddalar shu kurs bilan so'mga o'giriladi",
+   "fieldname": "kurs",
+   "fieldtype": "Float",
+   "label": "USD kursi",
+   "precision": "2",
+   "reqd": 1
+  },
+  {
+   "default": "Qoralama",
+   "fieldname": "holat",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Holat",
+   "options": "Qoralama\nTasdiqlangan\nQayta ko'rilgan",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "So'mda. \"ERP'dan olish\" tugmasi bilan to'ldiriladi, qo'lda to'g'rilash mumkin",
+   "fieldname": "boshlangich_qoldiq",
+   "fieldtype": "Float",
+   "label": "Boshlang'ich qoldiq (so'm)",
+   "precision": "2"
+  },
+  {
+   "description": "Qoldiq qaysi kunga — kalendar hisobi shu kundan boshlanadi",
+   "fieldname": "boshlangich_sana",
+   "fieldtype": "Date",
+   "label": "Boshlang'ich sana"
+  },
+  {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "15000000",
+   "description": "Kunlik navbat uchun: Majburiydan boshqa to'lovlar qoldiqni shu chegaradan pastga tushirmaydi",
+   "fieldname": "zaxira",
+   "fieldtype": "Float",
+   "label": "Minimal zaxira (so'm)",
+   "precision": "2"
+  },
+  {
+   "description": "Ixtiyoriy: oy hisob-fakturalaridan yig'ish foizi (ma'lumot uchun)",
+   "fieldname": "yigish_foizi",
+   "fieldtype": "Percent",
+   "label": "Yig'ish foizi"
+  },
+  {
+   "fieldname": "section_break_moddalar",
+   "fieldtype": "Section Break",
+   "label": "Moddalar"
+  },
+  {
+   "fieldname": "moddalar",
+   "fieldtype": "Table",
+   "label": "Budjet moddalari",
+   "options": "Budjet Moddasi",
+   "reqd": 1
+  },
+  {
+   "fieldname": "section_break_jami",
+   "fieldtype": "Section Break",
+   "label": "Jami"
+  },
+  {
+   "fieldname": "tushum_jami",
+   "fieldtype": "Float",
+   "label": "Tushum rejasi (so'm)",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "chiqim_jami",
+   "fieldtype": "Float",
+   "label": "Chiqim rejasi (so'm)",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_3",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Boshlang'ich qoldiq + tushum − chiqim",
+   "fieldname": "yakuniy_qoldiq",
+   "fieldtype": "Float",
+   "label": "Oy oxiri qoldiq (reja)",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_break_izoh",
+   "fieldtype": "Section Break",
+   "label": "Izoh"
+  },
+  {
+   "fieldname": "izoh",
+   "fieldtype": "Small Text",
+   "label": "Izoh"
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "no_copy": 1,
+   "options": "Oylik Budjet",
+   "print_hide": 1,
+   "read_only": 1
+  }
+ ],
+ "is_submittable": 1,
+ "links": [],
+ "modified": "2026-12-05 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "target_zenit",
+ "name": "Oylik Budjet",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "amend": 1, "cancel": 1, "create": 1, "delete": 1, "email": 1, "export": 1,
+   "print": 1, "read": 1, "report": 1, "role": "System Manager", "share": 1,
+   "submit": 1, "write": 1
+  },
+  {
+   "amend": 1, "cancel": 1, "create": 1, "delete": 1, "email": 1, "export": 1,
+   "print": 1, "read": 1, "report": 1, "role": "Accounts Manager", "share": 1,
+   "submit": 1, "write": 1
+  },
+  {
+   "create": 1, "email": 1, "export": 1, "print": 1, "read": 1, "report": 1,
+   "role": "Accounts User", "share": 1, "write": 1
+  },
+  {
+   "amend": 1, "cancel": 1, "create": 1, "email": 1, "export": 1, "print": 1,
+   "read": 1, "report": 1, "role": "Nigora_Moliya", "share": 1, "submit": 1,
+   "write": 1
+  },
+  {
+   "read": 1, "report": 1, "role": "Budjet ko'ruvchi"
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

@@ -1,0 +1,246 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "naming_series:",
+ "creation": "2026-12-05 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "naming_series",
+  "sana",
+  "transaction_type",
+  "company",
+  "column_break_1",
+  "mode_of_payment",
+  "summa",
+  "section_break_kontragent",
+  "party_type",
+  "party",
+  "column_break_2",
+  "expense_account",
+  "payment_category",
+  "section_break_navbat",
+  "muhimlik",
+  "muddat",
+  "column_break_3",
+  "qisman_mumkin",
+  "budjet_moddasi",
+  "section_break_holat",
+  "holat",
+  "tolangan_summa",
+  "column_break_4",
+  "linked_kassa",
+  "section_break_izoh",
+  "izoh"
+ ],
+ "fields": [
+  {
+   "default": "TS-.YYYY.-",
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "hidden": 1,
+   "label": "Series",
+   "options": "TS-.YYYY.-"
+  },
+  {
+   "default": "Today",
+   "description": "To'lov (yoki kirim) rejalashtirilgan kun",
+   "fieldname": "sana",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Sana",
+   "reqd": 1
+  },
+  {
+   "default": "Расход",
+   "fieldname": "transaction_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Tip operatsii",
+   "options": "Приход\nРасход",
+   "reqd": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Kompaniya",
+   "options": "Company"
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "mode_of_payment",
+   "fieldtype": "Link",
+   "label": "Kassa (способ оплаты)",
+   "options": "Mode of Payment",
+   "reqd": 1
+  },
+  {
+   "description": "So'mda; USD kassa tanlansa — dollarda",
+   "fieldname": "summa",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Summa",
+   "precision": "2",
+   "reqd": 1
+  },
+  {
+   "fieldname": "section_break_kontragent",
+   "fieldtype": "Section Break",
+   "label": "Kontragent"
+  },
+  {
+   "description": "Kassa'dagidek: Customer / Supplier / Shareholder / Employee yoki xarajat guruhi (5230 - Oshxona - TZ, Budget xarajati - TZ, Xarajatlar - TZ)",
+   "fieldname": "party_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Tip kontragenta",
+   "options": "\nCustomer\nSupplier\nShareholder\nEmployee",
+   "reqd": 1
+  },
+  {
+   "depends_on": "eval:in_list(['Customer','Supplier','Shareholder','Employee'], doc.party_type)",
+   "fieldname": "party",
+   "fieldtype": "Dynamic Link",
+   "label": "Kontragent",
+   "options": "party_type"
+  },
+  {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:doc.transaction_type=='Расход' && doc.party_type && doc.party_type!='Employee' && doc.party_type!='Customer'",
+   "fieldname": "expense_account",
+   "fieldtype": "Link",
+   "label": "Счет расходов",
+   "options": "Account"
+  },
+  {
+   "default": "O'quv to'lovi",
+   "depends_on": "eval:doc.transaction_type=='Приход' && doc.party_type=='Customer'",
+   "fieldname": "payment_category",
+   "fieldtype": "Select",
+   "label": "Kirim turi",
+   "options": "O'quv to'lovi\nKitob\nForma\nYotoqxona"
+  },
+  {
+   "fieldname": "section_break_navbat",
+   "fieldtype": "Section Break",
+   "label": "Navbat"
+  },
+  {
+   "default": "Suriladigan",
+   "description": "Majburiy — har qanday holatda to'lanadi (zaxiradan ham o'tadi). Muddatli — zaxira saqlangan holda; muddati kelganda Majburiyga aylanadi. Suriladigan — pul ortgandagina.",
+   "fieldname": "muhimlik",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Muhimlik",
+   "options": "Majburiy\nMuddatli\nSuriladigan"
+  },
+  {
+   "depends_on": "eval:doc.muhimlik=='Muddatli'",
+   "description": "Shu kundan kechiktirib bo'lmaydi — muddat kelganda avtomatik Majburiy bo'ladi",
+   "fieldname": "muddat",
+   "fieldtype": "Date",
+   "label": "Muddat",
+   "mandatory_depends_on": "eval:doc.muhimlik=='Muddatli'"
+  },
+  {
+   "fieldname": "column_break_3",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1",
+   "description": "Pul yetmasa — yetgani to'lanadi, qolgani keyingi kunga o'tadi",
+   "fieldname": "qisman_mumkin",
+   "fieldtype": "Check",
+   "label": "Qisman to'lash mumkin"
+  },
+  {
+   "description": "Avtomatik: schyot/kategoriya bo'yicha topiladi",
+   "fieldname": "budjet_moddasi",
+   "fieldtype": "Data",
+   "label": "Budjet moddasi",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_break_holat",
+   "fieldtype": "Section Break",
+   "label": "Holat"
+  },
+  {
+   "default": "Navbatda",
+   "fieldname": "holat",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Holat",
+   "options": "Navbatda\nQisman\nTo'landi\nSurildi\nBekor"
+  },
+  {
+   "default": "0",
+   "fieldname": "tolangan_summa",
+   "fieldtype": "Float",
+   "label": "To'langan summa",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_4",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Oxirgi yaratilgan Kassa yozuvi",
+   "fieldname": "linked_kassa",
+   "fieldtype": "Link",
+   "label": "Kassa yozuvi",
+   "options": "Kassa",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_break_izoh",
+   "fieldtype": "Section Break",
+   "label": "Izoh"
+  },
+  {
+   "fieldname": "izoh",
+   "fieldtype": "Small Text",
+   "label": "Izoh"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-05 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "target_zenit",
+ "name": "Tolov Sorovi",
+ "naming_rule": "By \"Naming Series\" field",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1, "delete": 1, "email": 1, "export": 1, "print": 1, "read": 1,
+   "report": 1, "role": "System Manager", "share": 1, "write": 1
+  },
+  {
+   "create": 1, "delete": 1, "email": 1, "export": 1, "print": 1, "read": 1,
+   "report": 1, "role": "Accounts Manager", "share": 1, "write": 1
+  },
+  {
+   "create": 1, "email": 1, "export": 1, "print": 1, "read": 1, "report": 1,
+   "role": "Accounts User", "share": 1, "write": 1
+  },
+  {
+   "create": 1, "delete": 1, "email": 1, "export": 1, "print": 1, "read": 1,
+   "report": 1, "role": "Nigora_Moliya", "share": 1, "write": 1
+  },
+  {
+   "read": 1, "report": 1, "role": "Budjet ko'ruvchi"
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "izoh",
+ "track_changes": 1
+}

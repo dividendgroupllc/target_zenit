@@ -327,6 +327,9 @@ before_migrate = [
 	# CEO / Direktor rollari — doctype JSON'laridagi ruxsat qatorlari
 	# migrate'dan OLDIN rol mavjud bo'lishini talab qiladi
 	"target_zenit.murojaat.setup.before_migrate",
+	# "Budjet ko'ruvchi" roli — Oylik Budjet/Tolov Sorovi JSON'lari va
+	# budjet-paneli sahifasi uchun
+	"target_zenit.setup.budjet_rol.before_migrate",
 ]
 
 after_migrate = [
@@ -350,6 +353,8 @@ after_migrate = [
 	"target_zenit.setup.tadbir_account.after_migrate",
 	# "Tadbirlar" workspace — Event Manager ish stoli (idempotent)
 	"target_zenit.setup.tadbir_workspace.after_migrate",
+	# "Budjet ko'ruvchi" roli (idempotent)
+	"target_zenit.setup.budjet_rol.after_migrate",
 ]
 
 # Scheduled Tasks

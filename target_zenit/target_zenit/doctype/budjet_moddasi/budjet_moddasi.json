@@ -1,0 +1,156 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-05 10:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "nomi",
+  "turi",
+  "reja",
+  "valyuta_summa",
+  "qolda",
+  "otgan_oy_fakt",
+  "column_break_1",
+  "taqsimot",
+  "sanalar",
+  "asos",
+  "section_break_boglash",
+  "schyotlar",
+  "party_turi",
+  "column_break_2",
+  "kirim_turi",
+  "kalit",
+  "kassalar"
+ ],
+ "fields": [
+  {
+   "fieldname": "nomi",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Modda nomi",
+   "reqd": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "turi",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Turi",
+   "options": "Tushum\nChiqim",
+   "reqd": 1,
+   "columns": 1
+  },
+  {
+   "description": "So'mda. Qo'lda kiritiladi — ERP faqat taklif beradi (o'tgan oy fakti yonda)",
+   "fieldname": "reja",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Reja (so'm)",
+   "precision": "2",
+   "columns": 2
+  },
+  {
+   "description": "Agar modda dollarda bo'lsa: reja = shu summa × kurs (hujjat sarlavhasidagi kurs)",
+   "fieldname": "valyuta_summa",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Summa ($)",
+   "precision": "2",
+   "columns": 1
+  },
+  {
+   "default": "0",
+   "description": "Belgilansa $ × kurs formulasi qo'llanmaydi — reja qo'lda yozilgan",
+   "fieldname": "qolda",
+   "fieldtype": "Check",
+   "label": "Formulasiz (qo'lda)"
+  },
+  {
+   "fieldname": "otgan_oy_fakt",
+   "fieldtype": "Float",
+   "label": "O'tgan oy fakti",
+   "precision": "2",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Ish kunlariga teng",
+   "fieldname": "taqsimot",
+   "fieldtype": "Select",
+   "label": "Kunlarga taqsimlash",
+   "options": "Aniq sana\nO'tgan oy profili\nIsh kunlariga teng\nBir martalik",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "description": "\"Aniq sana\" uchun: oy kunlari vergul bilan, masalan 14,16",
+   "fieldname": "sanalar",
+   "fieldtype": "Data",
+   "label": "Sanalar"
+  },
+  {
+   "fieldname": "asos",
+   "fieldtype": "Small Text",
+   "label": "Hisoblash asosi"
+  },
+  {
+   "fieldname": "section_break_boglash",
+   "fieldtype": "Section Break",
+   "label": "Fakt bilan bog'lash qoidasi"
+  },
+  {
+   "description": "Chiqim moddasi uchun: har qatorda bitta xarajat schyoti to'liq nomi (masalan: 5231 - Oziq-ovqat mahsulotlari - TZ). Kassa yozuvi shu schyotlardan biriga tushsa — fakt shu moddaga yoziladi.",
+   "fieldname": "schyotlar",
+   "fieldtype": "Small Text",
+   "label": "Xarajat schyotlari"
+  },
+  {
+   "description": "Schyot bo'yicha topilmasa: Kassa'dagi kontragent turi bo'yicha bog'lash (masalan Oylik = Employee, Vozvrat = Customer chiqimi)",
+   "fieldname": "party_turi",
+   "fieldtype": "Select",
+   "label": "Kontragent turi bo'yicha",
+   "options": "\nEmployee\nCustomer\nSupplier\nShareholder"
+  },
+  {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Tushum moddasi uchun: Kassa kirimining kategoriyasi. Investor = Shareholder kirimi, Boshqa = hech qaysi moddaga tushmagan kirimlar.",
+   "fieldname": "kirim_turi",
+   "fieldtype": "Select",
+   "label": "Kirim turi",
+   "options": "\nO'quv to'lovi\nO'quv to'lovi va Yotoqxona\nForma\nKitob\nYotoqxona\nElektr zaryad\nInvestor\nBoshqa"
+  },
+  {
+   "description": "Ixtiyoriy: Kassa izohida shu so'z uchrasa — shu moddaga bog'lanadi (schyot/kategoriya topilmaganda)",
+   "fieldname": "kalit",
+   "fieldtype": "Data",
+   "label": "Kalit so'z (izohda)"
+  },
+  {
+   "description": "Ixtiyoriy filtr: har qatorda bitta Mode of Payment nomi — faqat shu kassalardagi yozuvlar hisobga olinadi",
+   "fieldname": "kassalar",
+   "fieldtype": "Small Text",
+   "label": "Kassalar (filtr)"
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-05 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "target_zenit",
+ "name": "Budjet Moddasi",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
