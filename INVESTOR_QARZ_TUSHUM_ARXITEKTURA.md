@@ -1,6 +1,13 @@
 # Investor paneli: "O'quvchi qarzi va tushum" — arxitektura
 
-**Holat:** v1.2 (2026-12-04). Replay yadrosi (`qarz_tushum.py`), **Debitorka tabi** va
+**Holat:** v2.0 (2026-12-05). MUHIM BURILISH: foydalanuvchi birinchi Debitorka tabini rad etdi
+("hammasi xato") — etalon «Оплаты учеников» reporti bo'ldi. Yangi Debitorka tabi REPLAY'dan emas,
+**qarzdorlik engine'ning `Tolov Rejasi` jadvallaridan** o'qiydi (`debitorka.py`, formulalar
+tolov_dashboard'dan import) — raqamlar report bilan tiyinigacha mos (421 916 886,60 tekshirildi).
+Quyidagi replay-arxitektura endi FAQAT "Kassaga tushum" tabiga xizmat qiladi (kassaga kelgan real
+pul oqimi); Debitorka uchun amal qilmaydi.
+
+Eski holat (v1.2, 2026-12-04): Replay yadrosi (`qarz_tushum.py`), **Debitorka tabi** va
 **Kassaga tushum tabi QURILDI** — ikkala tab bitta `get_qarz_tushum` payload'idan (kesh v2),
 davr tanlovi umumiy (`qtPeriod`). Lokal testlar o'tdi (GL bilan farq 0,00%, tushum 0,0000).
 Bitta farq arxitekturadan: ikkala panel bitta tab ichida segment emas, IKKITA ALOHIDA TAB

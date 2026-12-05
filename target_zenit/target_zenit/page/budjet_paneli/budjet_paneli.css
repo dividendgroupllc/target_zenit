@@ -30,6 +30,10 @@
 .bp-btn.pri { background: var(--text-color, #1f272e); color: var(--card-bg, #fff);
 	border-color: var(--text-color, #1f272e); }
 .bp-btn.ok { background: #17632f; color: #fff; border-color: #17632f; }
+.bp-btn.bp-ikon { min-height: 26px; padding: 0 7px; border-color: transparent;
+	background: transparent; color: var(--text-muted, #5f6b76); }
+.bp-btn.bp-ikon:hover { border-color: var(--border-color, #d5dbe0);
+	background: var(--subtle-fg, #f3f5f7); }
 
 .bp-card { background: var(--card-bg, #fff); border: 1px solid var(--border-color, #e2e6ea);
 	border-radius: 10px; }

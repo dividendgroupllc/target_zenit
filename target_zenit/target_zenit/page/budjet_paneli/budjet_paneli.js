@@ -470,7 +470,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			: `<span class="bp-chipst c-gray">Surildi → ${d1}</span>`;
 		const d1 = kun.d >= (holat.data.kunlar || 31) ? "keyingi oy" : (kun.d + 1) + "-kun";
 		return `<table class="bp-table">
-			<thead><tr><th>To'lov</th><th style="text-align:left">Muhimlik</th><th>Summa</th><th style="text-align:left">Qaror</th></tr></thead>
+			<thead><tr><th>To'lov</th><th style="text-align:left">Muhimlik</th><th>Summa</th><th style="text-align:left">Qaror</th><th></th></tr></thead>
 			<tbody>${kun.rows.map((r) => `
 				<tr>
 					<td class="l"><div style="font-weight:500"><a href="/app/tolov-sorovi/${encodeURIComponent(r.sorov)}">${esc(r.nomi)}</a></div>
@@ -478,6 +478,10 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 					<td class="l">${chipM(r.muhimlik)}</td>
 					<td class="num">${mln(r.summa)}</td>
 					<td class="l">${chipSt(r, d1)}</td>
+					<td style="white-space:nowrap">
+						<button class="bp-btn bp-ikon" data-sorov-edit="${esc(r.sorov)}" title="${__("Tahrirlash")}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg></button>
+						<button class="bp-btn bp-ikon" data-sorov-del="${esc(r.sorov)}" data-sorov-nomi="${esc(r.nomi)}" title="${__("O'chirish")}" style="color:#b42318"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg></button>
+					</td>
 				</tr>`).join("")}
 			</tbody>
 		</table>`;
@@ -546,6 +550,34 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			$joy.find("[data-day-detail]").html(kunTafsilot(holat.kun));
 		});
 		$joy.find('[data-act="tasdiqla"]').on("click", tasdiqlaDialog);
+		$joy.find("[data-sorov-edit]").on("click", function () {
+			const nom = $(this).attr("data-sorov-edit");
+			frappe.call({
+				method: "frappe.client.get",
+				args: { doctype: "Tolov Sorovi", name: nom },
+				callback(r) {
+					if (r.message) sorovDialog(r.message);
+				},
+			});
+		});
+		$joy.find("[data-sorov-del]").on("click", function () {
+			const nom = $(this).attr("data-sorov-del");
+			const sarlavha = $(this).attr("data-sorov-nomi") || nom;
+			frappe.confirm(
+				__("«{0}» so'rovi o'chirilsinmi? U navbatdan va kalendardan chiqadi.", [esc(sarlavha)]),
+				() => {
+					frappe.call({
+						method: "frappe.client.delete",
+						args: { doctype: "Tolov Sorovi", name: nom },
+						freeze: true,
+						callback() {
+							frappe.show_alert({ message: __("So'rov o'chirildi"), indicator: "orange" });
+							yukla();
+						},
+					});
+				}
+			);
+		});
 		$joy.find('[data-act="sorovlar"]').on("click", () => {
 			frappe.set_route("List", "Tolov Sorovi", { holat: ["in", ["Navbatda", "Qisman", "Surildi"]] });
 		});
@@ -573,26 +605,32 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 
 	// ------------------------------------------------------- to'lov so'rovi dialogi
 
-	function sorovDialog() {
+	function sorovDialog(mavjud) {
+		// mavjud — tahrirlash rejimi: Tolov Sorovi hujjati (frappe.client.get natijasi)
 		const d = holat.data;
 		const kun = holat.kun || (d ? Math.min(d.bugun, d.kunlar) : new Date().getDate());
-		const sana = holat.oy + "-" + String(kun).padStart(2, "0");
+		const sana = mavjud ? mavjud.sana : holat.oy + "-" + String(kun).padStart(2, "0");
 
 		const dlg = new frappe.ui.Dialog({
-			title: __("Yangi to'lov so'rovi"),
+			title: mavjud ? __("So'rovni tahrirlash — {0}", [mavjud.name]) : __("Yangi to'lov so'rovi"),
 			fields: [
 				{ fieldname: "transaction_type", label: "Tip operatsii", fieldtype: "Select",
-					options: ["Расход", "Приход"], default: "Расход", reqd: 1,
+					options: ["Расход", "Приход"], default: (mavjud && mavjud.transaction_type) || "Расход", reqd: 1,
 					onchange() { partyTurlariniYukla(dlg); } },
 				{ fieldname: "sana", label: "Sana", fieldtype: "Date", default: sana, reqd: 1 },
 				{ fieldtype: "Column Break" },
 				{ fieldname: "mode_of_payment", label: "Kassa (способ оплаты)", fieldtype: "Link",
-					options: "Mode of Payment", reqd: 1 },
-				{ fieldname: "summa", label: "Summa (so'm; USD kassada — $)", fieldtype: "Float", reqd: 1 },
+					options: "Mode of Payment", reqd: 1, default: (mavjud && mavjud.mode_of_payment) || "" },
+				{ fieldname: "summa", label: "Summa (so'm; USD kassada — $)", fieldtype: "Float", reqd: 1,
+					default: (mavjud && mavjud.summa) || "",
+					description: mavjud && flt(mavjud.tolangan_summa) > 0
+						? __("Diqqat: {0} allaqachon to'langan (holat: {1})", [mavjud.tolangan_summa, mavjud.holat]) : "" },
 				{ fieldtype: "Section Break" },
 				{ fieldname: "party_type", label: "Tip kontragenta", fieldtype: "Select",
-					options: ["", "Customer", "Supplier", "Shareholder", "Employee"], reqd: 1,
+					options: ["", "Customer", "Supplier", "Shareholder", "Employee"],
+					default: (mavjud && mavjud.party_type) || "", reqd: 1,
 					onchange() {
+						if (dlg.__toldirilmoqda) return; // tahrir ochilishida tozalamaymiz
 						dlg.set_value("party", "");
 						dlg.set_value("expense_account", "");
 						dlg.refresh();
@@ -600,9 +638,11 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 				{ fieldname: "party", label: "Kontragent", fieldtype: "Dynamic Link", options: "party_type",
 					// dialogda frm yo'q — dynamic link doctype'ni shu orqali oladi
 					get_options: () => dlg.get_value("party_type"),
+					default: (mavjud && mavjud.party) || "",
 					depends_on: "eval:['Customer','Supplier','Shareholder','Employee'].includes(doc.party_type)" },
 				{ fieldtype: "Column Break" },
 				{ fieldname: "expense_account", label: "Счет расходов", fieldtype: "Link", options: "Account",
+					default: (mavjud && mavjud.expense_account) || "",
 					depends_on: "eval:doc.transaction_type=='Расход' && doc.party_type && !['Employee','Customer'].includes(doc.party_type)",
 					get_query() {
 						const pt = dlg.get_value("party_type");
@@ -613,23 +653,42 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 						return { query: "target_zenit.target_zenit.doctype.kassa.kassa.get_expense_accounts", filters };
 					} },
 				{ fieldname: "payment_category", label: "Kirim turi", fieldtype: "Select",
-					options: ["O'quv to'lovi", "Kitob", "Forma", "Yotoqxona"], default: "O'quv to'lovi",
+					options: ["O'quv to'lovi", "Kitob", "Forma", "Yotoqxona"],
+					default: (mavjud && mavjud.payment_category) || "O'quv to'lovi",
 					depends_on: "eval:doc.transaction_type=='Приход' && doc.party_type=='Customer'" },
 				{ fieldtype: "Section Break" },
 				{ fieldname: "muhimlik", label: "Muhimlik", fieldtype: "Select",
-					options: ["Majburiy", "Muddatli", "Suriladigan"], default: "Suriladigan",
+					options: ["Majburiy", "Muddatli", "Suriladigan"],
+					default: (mavjud && mavjud.muhimlik) || "Suriladigan",
 					description: "Majburiy — zaxiradan ham o'tadi · Muddatli — zaxira saqlanadi, muddati kelsa Majburiy · Suriladigan — pul ortsa",
 					depends_on: "eval:doc.transaction_type=='Расход'" },
 				{ fieldname: "muddat", label: "Muddat", fieldtype: "Date",
+					default: (mavjud && mavjud.muddat) || "",
 					depends_on: "eval:doc.muhimlik=='Muddatli' && doc.transaction_type=='Расход'" },
 				{ fieldtype: "Column Break" },
-				{ fieldname: "qisman_mumkin", label: "Qisman to'lash mumkin", fieldtype: "Check", default: 1,
+				{ fieldname: "qisman_mumkin", label: "Qisman to'lash mumkin", fieldtype: "Check",
+					default: mavjud ? mavjud.qisman_mumkin : 1,
 					description: "Pul yetmasa — yetgani to'lanadi, qolgani keyingi kunga o'tadi",
 					depends_on: "eval:doc.transaction_type=='Расход'" },
-				{ fieldname: "izoh", label: "Izoh", fieldtype: "Data" },
+				{ fieldname: "izoh", label: "Izoh", fieldtype: "Data",
+					default: (mavjud && mavjud.izoh) || "" },
 			],
-			primary_action_label: __("Qo'shish"),
+			primary_action_label: mavjud ? __("Saqlash") : __("Qo'shish"),
 			primary_action(qiymat) {
+				if (mavjud) {
+					// tahrirlash: hujjat saqlanadi (validate ishlaydi, modda qayta topiladi)
+					frappe.call({
+						method: "frappe.client.set_value",
+						args: { doctype: "Tolov Sorovi", name: mavjud.name, fieldname: qiymat },
+						freeze: true,
+						callback() {
+							dlg.hide();
+							frappe.show_alert({ message: __("So'rov yangilandi"), indicator: "green" });
+							yukla();
+						},
+					});
+					return;
+				}
 				frappe.call({
 					method: "frappe.client.insert",
 					args: {
@@ -652,7 +711,9 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 				});
 			},
 		});
+		dlg.__toldirilmoqda = true;
 		dlg.show();
+		setTimeout(() => { dlg.__toldirilmoqda = false; }, 400);
 		partyTurlariniYukla(dlg);
 	}
 
