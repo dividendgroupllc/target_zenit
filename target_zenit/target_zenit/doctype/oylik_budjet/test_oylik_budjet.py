@@ -15,6 +15,7 @@ from frappe.tests.utils import FrappeTestCase
 from frappe.utils import flt
 
 from target_zenit.target_zenit.api.budjet import (
+	OVERDRAFT_PARTIES,
 	_fakt_yigish,
 	_kassa_yozuvlari,
 	_kunlar_engine,
@@ -22,7 +23,6 @@ from target_zenit.target_zenit.api.budjet import (
 	_taqsimla,
 	_uzs,
 	_yozuv_moddasi,
-	OVERDRAFT_PARTIES,
 )
 
 MLN = 1_000_000.0
