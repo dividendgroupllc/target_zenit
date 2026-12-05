@@ -460,7 +460,8 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 
 	function navbatJadval(kun) {
 		if (!kun.rows.length) {
-			return `<div class="bp-empty">Bu kunda to'lov so'rovi yo'q. «+ To'lov so'rovi» bilan qo'shing.${kun.reja_chiqim.length ? `<div class="bp-note" style="margin-top:8px">Reja bo'yicha chiqim: ${kun.reja_chiqim.map((r) => esc(r.nomi) + " " + mln(r.summa)).join(" · ")} mln</div>` : ""}</div>`;
+			return `<div class="bp-empty">Bu kunda to'lov so'rovi yo'q. «+ To'lov so'rovi» bilan qo'shing —
+				har bir so'rov shu jadvalda tahrirlash (✎) va o'chirish tugmalari bilan chiqadi.${kun.reja_chiqim.length ? `<div class="bp-note" style="margin-top:8px">Reja bo'yicha chiqim (oylik budjetdan, «Tahrirlash» orqali o'zgaradi): ${kun.reja_chiqim.map((r) => esc(r.nomi) + " " + mln(r.summa)).join(" · ")} mln</div>` : ""}</div>`;
 		}
 		const chipM = (m) => m === "Majburiy" ? '<span class="bp-chipst c-red">Majburiy</span>'
 			: m === "Muddatli" ? '<span class="bp-chipst c-amb">Muddatli</span>'
