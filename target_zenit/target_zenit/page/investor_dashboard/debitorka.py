@@ -328,10 +328,17 @@ def _je_chiqimlar(rmap):
         import re
         return re.sub(r"\s*-\s*[A-Z]{1,5}$", "", leg.account or "")
 
-    # Guruhlar — qarshi tomondagi investor HISOBI (Customer) nomi bilan AYNAN:
-    # prod'da ular allaqachon aniq nomlangan ("Investor Jalilov B investor
-    # farzandlari", "Investor Jalilov B yordami", "...Svet jarimasi" va h.k.) —
-    # heuristika kerak emas, har hisob o'z qatori bo'ladi (foydalanuvchi talabi).
+    # Guruhlar — qarshi tomondagi investor HISOBI (Customer) nomi bilan.
+    # Jalilov B bo'yicha foydalanuvchi rasmda belgilagan IKKITA hisob ko'rinadi:
+    # "Investor Jalilov B investor farzandlari" va "Investor Jalilov B yordami" —
+    # barcha jalilov yozuvlari shu ikkisiga jamlanadi ("yordam" belgisi hisob
+    # nomida yoki JE izohida bo'lsa — yordami, aks holda farzandlari).
+    def _guruh(nom, izoh=""):
+        t = (nom or "").lower()
+        if "jalilov" in t:
+            yordam = "yordam" in t or "yordam" in (izoh or "").lower()
+            return "Investor Jalilov B yordami" if yordam else "Investor Jalilov B investor farzandlari"
+        return nom
 
     yon = defaultdict(lambda: {"jami": 0.0, "soni": 0})
     royxat = []
@@ -346,7 +353,7 @@ def _je_chiqimlar(rmap):
             if summa <= 0.01:
                 continue
             nom = _yonalish(leg)
-            kat = nom
+            kat = _guruh(nom, r.user_remark)
             yon[kat]["jami"] += summa
             yon[kat]["soni"] += 1
             royxat.append({"sana": str(r.posting_date), "oquvchi": inf["ism"], "sinf": inf["sinf"],
