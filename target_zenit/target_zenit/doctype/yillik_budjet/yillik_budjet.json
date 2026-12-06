@@ -1,0 +1,165 @@
+{
+ "actions": [],
+ "autoname": "format:YB-{yil}",
+ "creation": "2026-12-06 13:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "yil",
+  "davr",
+  "column_break_1",
+  "kurs",
+  "holat",
+  "section_break_farazlar",
+  "farazlar",
+  "section_break_qatorlar",
+  "qatorlar",
+  "section_break_jami",
+  "tushum_jami",
+  "chiqim_jami",
+  "column_break_2",
+  "saldo",
+  "section_break_matritsa",
+  "matritsa_html",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "description": "Moliya yili boshlanish yili: 2026 = 2026-sentabr … 2027-avgust (o'quv yili)",
+   "fieldname": "yil",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "O'quv yili boshi",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "davr",
+   "fieldtype": "Data",
+   "label": "Davr",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "USD kursi (yillik faraz) — dollarli qatorlar shu kurs bilan so'mga o'giriladi",
+   "fieldname": "kurs",
+   "fieldtype": "Float",
+   "label": "USD kursi",
+   "precision": "2",
+   "reqd": 1
+  },
+  {
+   "default": "Qoralama",
+   "fieldname": "holat",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Holat",
+   "options": "Qoralama\nKo'rikda\nTasdiqlangan\nQayta ko'rilgan",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "section_break_farazlar",
+   "fieldtype": "Section Break",
+   "label": "Farazlar (kurs, o'quvchi soni, inflyatsiya...)"
+  },
+  {
+   "fieldname": "farazlar",
+   "fieldtype": "Table",
+   "label": "Farazlar",
+   "options": "Budjet Farazi"
+  },
+  {
+   "fieldname": "section_break_qatorlar",
+   "fieldtype": "Section Break",
+   "label": "Moddalar (katalogdan)"
+  },
+  {
+   "fieldname": "qatorlar",
+   "fieldtype": "Table",
+   "label": "Qatorlar",
+   "options": "Yillik Budjet Qatori",
+   "reqd": 1
+  },
+  {
+   "fieldname": "section_break_jami",
+   "fieldtype": "Section Break",
+   "label": "Jami"
+  },
+  {
+   "fieldname": "tushum_jami",
+   "fieldtype": "Float",
+   "label": "Tushum jami (so'm)",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "chiqim_jami",
+   "fieldtype": "Float",
+   "label": "Chiqim jami (so'm)",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "saldo",
+   "fieldtype": "Float",
+   "label": "Saldo (tushum − chiqim)",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "section_break_matritsa",
+   "fieldtype": "Section Break",
+   "label": "12 oylik matritsa"
+  },
+  {
+   "fieldname": "matritsa_html",
+   "fieldtype": "HTML",
+   "label": "Matritsa"
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "no_copy": 1,
+   "options": "Yillik Budjet",
+   "print_hide": 1,
+   "read_only": 1
+  }
+ ],
+ "is_submittable": 1,
+ "links": [],
+ "modified": "2026-12-06 13:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "target_zenit",
+ "name": "Yillik Budjet",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {"amend": 1, "cancel": 1, "create": 1, "delete": 1, "email": 1, "export": 1,
+   "print": 1, "read": 1, "report": 1, "role": "System Manager", "share": 1,
+   "submit": 1, "write": 1},
+  {"amend": 1, "cancel": 1, "email": 1, "export": 1, "print": 1, "read": 1,
+   "report": 1, "role": "CEO", "share": 1, "submit": 1, "write": 1},
+  {"create": 1, "email": 1, "export": 1, "print": 1, "read": 1, "report": 1,
+   "role": "Nigora_Moliya", "share": 1, "write": 1},
+  {"create": 1, "email": 1, "export": 1, "print": 1, "read": 1, "report": 1,
+   "role": "Accounts Manager", "share": 1, "write": 1},
+  {"create": 1, "email": 1, "export": 1, "print": 1, "read": 1, "report": 1,
+   "role": "Accounts User", "share": 1, "write": 1},
+  {"read": 1, "report": 1, "role": "Xojakbar_Operator"},
+  {"read": 1, "report": 1, "role": "Budjet ko'ruvchi"}
+ ],
+ "sort_field": "yil",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

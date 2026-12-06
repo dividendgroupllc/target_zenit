@@ -1,0 +1,144 @@
+{
+ "actions": [],
+ "creation": "2026-12-06 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "kompaniya",
+  "moliya_yili_boshi",
+  "column_break_1",
+  "funds_check_rejimi",
+  "section_break_tasdiq",
+  "ceo_tasdiq_chegarasi",
+  "column_break_2",
+  "virement_chegarasi",
+  "section_break_zaxira",
+  "kunlik_zaxira",
+  "column_break_3",
+  "contingency_foizi",
+  "section_break_variance",
+  "variance_foiz",
+  "column_break_4",
+  "variance_summa"
+ ],
+ "fields": [
+  {
+   "fieldname": "kompaniya",
+   "fieldtype": "Link",
+   "label": "Kompaniya",
+   "options": "Company"
+  },
+  {
+   "default": "Sentabr",
+   "description": "QAROR: Sentabr — o'quv yili. Yillik budjet davri sentabr–avgust.",
+   "fieldname": "moliya_yili_boshi",
+   "fieldtype": "Select",
+   "label": "Moliya yili boshi",
+   "options": "Sentabr\nYanvar"
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Ogohlantirish",
+   "description": "So'rov budjet limitiga sig'masa: Ogohlantirish — kiritiladi, lekin «budjetdan tashqari» belgisi bilan; Qattiq — umuman kiritilmaydi",
+   "fieldname": "funds_check_rejimi",
+   "fieldtype": "Select",
+   "label": "Funds check rejimi",
+   "options": "Ogohlantirish\nQattiq"
+  },
+  {
+   "fieldname": "section_break_tasdiq",
+   "fieldtype": "Section Break",
+   "label": "Tasdiqlash chegaralari (DOA) — dinamik"
+  },
+  {
+   "default": "0",
+   "description": "QAROR: 0 = HAR BIR to'lov so'rovi CEO tasdig'iga boradi. Keyinchalik CEO xohlasa shu summagacha bo'lgan, budjet ichidagi so'rovlar avtomatik o'tadigan qilib ko'tariladi.",
+   "fieldname": "ceo_tasdiq_chegarasi",
+   "fieldtype": "Float",
+   "label": "CEO tasdig'isiz o'tadigan summa (so'm)",
+   "precision": "2"
+  },
+  {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "description": "0 = har bir virement (moddadan moddaga ko'chirish) ham CEO tasdig'i bilan",
+   "fieldname": "virement_chegarasi",
+   "fieldtype": "Float",
+   "label": "Moliyachi o'zi tasdiqlay oladigan virement (so'm)",
+   "precision": "2"
+  },
+  {
+   "fieldname": "section_break_zaxira",
+   "fieldtype": "Section Break",
+   "label": "Zaxiralar — dinamik"
+  },
+  {
+   "default": "15000000",
+   "description": "Kunlik to'lov navbati uchun: Majburiydan boshqa to'lovlar kassa qoldig'ini shu chegaradan pastga tushirmaydi",
+   "fieldname": "kunlik_zaxira",
+   "fieldtype": "Float",
+   "label": "Kunlik minimal kassa zaxirasi (so'm)",
+   "precision": "2"
+  },
+  {
+   "fieldname": "column_break_3",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "3",
+   "description": "Contingency — kutilmagan xarajatlar uchun yillik rejada ajratiladigan zaxira moddasi (favqulodda ta'mir va h.k.). Olish faqat virement hujjati bilan. Istalgan payt o'zgartiriladi.",
+   "fieldname": "contingency_foizi",
+   "fieldtype": "Percent",
+   "label": "Zaxira moddasi (contingency), yillik chiqimdan %"
+  },
+  {
+   "fieldname": "section_break_variance",
+   "fieldtype": "Section Break",
+   "label": "Og'ish (variance) izohi chegarasi — dinamik"
+  },
+  {
+   "default": "10",
+   "description": "Oy yopilishida reja↔fakt farqi shu foizdan VA quyidagi summadan katta bo'lsa — modda egasidan sabab/chora izohi talab qilinadi. Mayda og'ishlar byurokratiya tug'dirmaydi.",
+   "fieldname": "variance_foiz",
+   "fieldtype": "Percent",
+   "label": "Izoh majburiy — farq foizi"
+  },
+  {
+   "fieldname": "column_break_4",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "5000000",
+   "fieldname": "variance_summa",
+   "fieldtype": "Float",
+   "label": "Izoh majburiy — farq summasi (so'm)",
+   "precision": "2"
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-06 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "target_zenit",
+ "name": "Budjet Sozlamalari",
+ "owner": "Administrator",
+ "permissions": [
+  {"email": 1, "print": 1, "read": 1, "role": "System Manager", "share": 1, "write": 1},
+  {"email": 1, "print": 1, "read": 1, "role": "Accounts Manager", "share": 1, "write": 1},
+  {"email": 1, "print": 1, "read": 1, "role": "Nigora_Moliya", "share": 1, "write": 1},
+  {"email": 1, "print": 1, "read": 1, "role": "CEO", "share": 1, "write": 1},
+  {"read": 1, "role": "Accounts User"},
+  {"read": 1, "role": "Budjet ko'ruvchi"},
+  {"read": 1, "role": "Xojakbar_Operator"}
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

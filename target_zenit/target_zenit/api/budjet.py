@@ -557,9 +557,20 @@ def get_panel(oy=None, kun=None):
 		"Oylik Budjet", filters={"docstatus": ("<", 2)}, pluck="oy", order_by="oy"
 	)
 
+	from target_zenit.target_zenit.doctype.budjet_oy_limiti.budjet_oy_limiti import (
+		oy_limitlari,
+	)
+
+	limitlar = oy_limitlari(oy)
+
 	budjet = _budjetni_top(oy)
 	if not budjet:
-		return {"oy": oy, "budjet": None, "oylar": sorted(set(oylar))}
+		return {
+			"oy": oy,
+			"budjet": None,
+			"oylar": sorted(set(oylar)),
+			"yillik_bor": bool(limitlar),
+		}
 
 	yil, oy_raqam, kunlar = _oy_chegara(oy)
 	bugun, oy_ichida = _bugun_kuni(oy)
@@ -596,7 +607,11 @@ def get_panel(oy=None, kun=None):
 			keyingi = min(kelajak) if kelajak else None
 		moddalar.append(
 			{
-				"name": m.name, "nomi": m.nomi, "turi": m.turi, "asos": m.asos or "",
+				"name": m.name, "nomi": m.nomi, "turi": m.turi,
+				"kategoriya": m.kategoriya or "Operatsion",
+				"katalog": m.katalog or "",
+				"yillik_limit": limitlar.get(m.katalog) if m.katalog else None,
+				"asos": m.asos or "",
 				"taqsimot": m.taqsimot, "sanalar": m.sanalar or "",
 				"valyuta_summa": flt(m.valyuta_summa),
 				"reja": reja, "fakt": f, "farq": reja - f,
@@ -608,6 +623,15 @@ def get_panel(oy=None, kun=None):
 
 	tushum_fakt = sum(x["fakt"] for x in moddalar if x["turi"] == "Tushum") + fakt["taqsimlanmagan"]["kirim"]
 	chiqim_fakt = sum(x["fakt"] for x in moddalar if x["turi"] == "Chiqim") + fakt["taqsimlanmagan"]["chiqim"]
+
+	# DDS kategoriyalari bo'yicha jami (Operatsion / Moliyaviy / Investitsion)
+	kategoriya_jami = {"Tushum": {}, "Chiqim": {}}
+	for x in moddalar:
+		kj = kategoriya_jami[x["turi"]].setdefault(
+			x["kategoriya"], {"reja": 0.0, "fakt": 0.0}
+		)
+		kj["reja"] += x["reja"]
+		kj["fakt"] += x["fakt"]
 
 	# qolgan reja (modda bo'yicha 0 dan kesiladi) — prognoz formulasi
 	tushum_qolgan = sum(max(0.0, x["reja"] - x["fakt"]) for x in moddalar if x["turi"] == "Tushum")
@@ -714,6 +738,8 @@ def get_panel(oy=None, kun=None):
 			"yakuniy_qoldiq": flt(budjet.yakuniy_qoldiq),
 		},
 		"moddalar": moddalar,
+		"yillik_bor": bool(limitlar),
+		"kategoriya_jami": kategoriya_jami,
 		"tushum_fakt": tushum_fakt,
 		"chiqim_fakt": chiqim_fakt,
 		"tushum_qolgan": tushum_qolgan,
@@ -864,6 +890,70 @@ def yangi_oy_rejasi(manba):
 		m.otgan_oy_fakt = fakt["modda_jami"].get(eski.moddalar[i].name, 0)
 	yangi.insert()
 	return yangi.name
+
+
+@frappe.whitelist()
+def oylik_rejani_yillikdan_toldir(oy):
+	"""Tasdiqlangan Yillik Budjet limitlaridan oylik reja QORALAMASINI yaratish.
+
+	Modda tarkibi va bog'lash qoidalari katalogdan, summalar oy limitlaridan
+	olinadi. Hujjat QORALAMA bo'lib ochiladi — buxgalter ko'rib to'g'rilaydi,
+	tasdiqlash odatdagidek (yo'nalish bir tomonlama: yillik -> oylik).
+	"""
+	if not frappe.has_permission("Oylik Budjet", "create"):
+		frappe.throw(_("Oylik Budjet yaratish huquqi yo'q"), frappe.PermissionError)
+	_oy_chegara(oy)
+
+	if _budjetni_top(oy):
+		frappe.throw(_("{0} uchun oylik budjet allaqachon bor").format(oy))
+
+	limit_rows = frappe.get_all(
+		"Budjet Oy Limiti",
+		filters={"oy": oy},
+		fields=["modda", "limit", "yillik_budjet"],
+	)
+	if not limit_rows:
+		frappe.throw(
+			_("{0} uchun yillik budjet limiti topilmadi — avval Yillik Budjet tasdiqlansin").format(oy)
+		)
+
+	yillik = frappe.get_doc("Yillik Budjet", limit_rows[0].yillik_budjet)
+	kunlik_zaxira = flt(
+		frappe.db.get_single_value("Budjet Sozlamalari", "kunlik_zaxira")
+	) or 15_000_000
+
+	doc = frappe.get_doc(
+		{
+			"doctype": "Oylik Budjet",
+			"oy": oy,
+			"kurs": flt(yillik.kurs),
+			"zaxira": kunlik_zaxira,
+			"boshlangich_sana": getdate(f"{oy}-01"),
+			"izoh": _("Yillik budjetdan yaratilgan: {0}").format(yillik.name),
+		}
+	)
+	for r in limit_rows:
+		k = frappe.get_doc("Budjet Modda Katalogi", r.modda)
+		doc.append(
+			"moddalar",
+			{
+				"katalog": k.name,
+				"nomi": k.nomi,
+				"turi": k.turi,
+				"kategoriya": k.dds_kategoriya,
+				"reja": flt(r.limit),
+				"taqsimot": k.taqsimot_default or "Ish kunlariga teng",
+				"sanalar": k.sanalar,
+				"schyotlar": k.schyotlar,
+				"kirim_turi": k.kirim_turi,
+				"party_turi": k.party_turi,
+				"kalit": k.kalit,
+				"kassalar": k.kassalar,
+				"asos": k.izoh,
+			},
+		)
+	doc.insert()
+	return doc.name
 
 
 # ---------------------------------------------------------------- tasdiqlash

@@ -21,7 +21,12 @@ Panel: **/app/budjet-paneli** — uchta ko'rinish: *Reja* · *Reja · Fakt* · *
    (standart 15 mln). «Boshlang'ich qoldiqni ERP'dan olish» tugmasi barcha
    kassa/bank schyotlari qoldig'ini `boshlang'ich sana` boshiga yig'ib beradi
    (USD schyotlar kurs bilan so'mga o'giriladi); qo'lda to'g'rilash mumkin.
-3. **Moddalar** jadvalini to'ldiring. ENG MUHIM QOIDA: har bir `Reja (so'm)`
+3. **Moddalar** jadvalini to'ldiring. Har moddaga **Kategoriya** (DDS
+   klassifikatsiyasi) qo'yiladi: **Operatsion** (asosiy faoliyat),
+   **Moliyaviy** (kredit, foiz, investor/ta'sischi), **Investitsion**
+   (jihoz, qurilish, kapital xarid). Bo'sh qoldirilsa nomidan avtomatik
+   taxmin qilinadi; submit'dan keyin ham o'zgartirsa bo'ladi. Panel reja va
+   fakt ko'rinishlarida shu kategoriyalar bo'yicha guruhlab ko'rsatadi. ENG MUHIM QOIDA: har bir `Reja (so'm)`
    summasi **qo'lda** yoziladi — ERP faqat taklif beradi («O'tgan oy faktini
    yangilash» tugmasi `O'tgan oy fakti` ustunini to'ldiradi, reja ustuniga
    hech qachon yozmaydi).

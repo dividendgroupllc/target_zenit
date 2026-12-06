@@ -1,0 +1,126 @@
+{
+ "actions": [],
+ "creation": "2026-12-06 13:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "katalog",
+  "nomi",
+  "turi",
+  "dds_kategoriya",
+  "yillik_summa",
+  "valyuta_summa",
+  "qolda",
+  "phasing",
+  "section_break_oylar",
+  "oy_01", "oy_02", "oy_03", "oy_04",
+  "column_break_a",
+  "oy_05", "oy_06", "oy_07", "oy_08",
+  "column_break_b",
+  "oy_09", "oy_10", "oy_11", "oy_12",
+  "section_break_izoh",
+  "izoh"
+ ],
+ "fields": [
+  {
+   "fieldname": "katalog",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Modda",
+   "options": "Budjet Modda Katalogi",
+   "reqd": 1,
+   "columns": 3
+  },
+  {
+   "fetch_from": "katalog.nomi",
+   "fieldname": "nomi",
+   "fieldtype": "Data",
+   "label": "Nomi",
+   "read_only": 1
+  },
+  {
+   "fetch_from": "katalog.turi",
+   "fieldname": "turi",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Turi",
+   "read_only": 1,
+   "columns": 1
+  },
+  {
+   "fetch_from": "katalog.dds_kategoriya",
+   "fieldname": "dds_kategoriya",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Kategoriya",
+   "read_only": 1,
+   "columns": 1
+  },
+  {
+   "description": "So'mda. Phasing «Qo'lda» bo'lsa oylar yig'indisidan o'zi hisoblanadi",
+   "fieldname": "yillik_summa",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Yillik summa",
+   "precision": "2",
+   "columns": 2
+  },
+  {
+   "description": "Dollarli modda: yillik = $ × kurs",
+   "fieldname": "valyuta_summa",
+   "fieldtype": "Float",
+   "label": "Yillik summa ($)",
+   "precision": "2"
+  },
+  {
+   "default": "0",
+   "fieldname": "qolda",
+   "fieldtype": "Check",
+   "label": "Formulasiz (qo'lda)"
+  },
+  {
+   "default": "Teng taqsim",
+   "description": "Teng taqsim — yillik 12 ga bo'linadi; Qo'lda — har oyni o'zingiz yozasiz (yillik = yig'indi)",
+   "fieldname": "phasing",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Oylarga taqsimot",
+   "options": "Teng taqsim\nQo'lda",
+   "columns": 2
+  },
+  {
+   "description": "Oylar moliya yili tartibida: 1-oy = Sentabr … 12-oy = Avgust",
+   "fieldname": "section_break_oylar",
+   "fieldtype": "Section Break",
+   "label": "Oylar bo'yicha (so'm)"
+  },
+  {"fieldname": "oy_01", "fieldtype": "Float", "label": "1-oy (Sen)", "precision": "2"},
+  {"fieldname": "oy_02", "fieldtype": "Float", "label": "2-oy (Okt)", "precision": "2"},
+  {"fieldname": "oy_03", "fieldtype": "Float", "label": "3-oy (Noy)", "precision": "2"},
+  {"fieldname": "oy_04", "fieldtype": "Float", "label": "4-oy (Dek)", "precision": "2"},
+  {"fieldname": "column_break_a", "fieldtype": "Column Break"},
+  {"fieldname": "oy_05", "fieldtype": "Float", "label": "5-oy (Yan)", "precision": "2"},
+  {"fieldname": "oy_06", "fieldtype": "Float", "label": "6-oy (Fev)", "precision": "2"},
+  {"fieldname": "oy_07", "fieldtype": "Float", "label": "7-oy (Mar)", "precision": "2"},
+  {"fieldname": "oy_08", "fieldtype": "Float", "label": "8-oy (Apr)", "precision": "2"},
+  {"fieldname": "column_break_b", "fieldtype": "Column Break"},
+  {"fieldname": "oy_09", "fieldtype": "Float", "label": "9-oy (May)", "precision": "2"},
+  {"fieldname": "oy_10", "fieldtype": "Float", "label": "10-oy (Iyun)", "precision": "2"},
+  {"fieldname": "oy_11", "fieldtype": "Float", "label": "11-oy (Iyul)", "precision": "2"},
+  {"fieldname": "oy_12", "fieldtype": "Float", "label": "12-oy (Avg)", "precision": "2"},
+  {"fieldname": "section_break_izoh", "fieldtype": "Section Break"},
+  {"fieldname": "izoh", "fieldtype": "Small Text", "label": "Hisoblash asosi / izoh"}
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-06 13:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "target_zenit",
+ "name": "Yillik Budjet Qatori",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

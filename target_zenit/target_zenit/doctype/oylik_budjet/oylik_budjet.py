@@ -51,6 +51,8 @@ class OylikBudjet(Document):
 				m.reja = flt(m.valyuta_summa) * flt(self.kurs)
 			if m.taqsimot == "Aniq sana" and m.sanalar:
 				self.sanalarni_tekshir(m)
+			if not m.kategoriya:
+				m.kategoriya = kategoriya_taxmini(m)
 
 	def sanalarni_tekshir(self, m):
 		for qism in str(m.sanalar).split(","):
@@ -78,3 +80,25 @@ class OylikBudjet(Document):
 
 	def on_cancel(self):
 		self.db_set("holat", "Qoralama")
+
+
+# DDS klassifikatsiyasi bo'yicha avtomatik taklif: nomi/schyoti/kontragent turidan.
+# Buxgalter har doim qo'lda o'zgartira oladi (maydon submit'dan keyin ham ochiq).
+MOLIYAVIY_KALITLAR = ("kredit", "foiz", "overdraft", "investor", "ta'sischi",
+					  "tasischi", "dividend", "zayom", "qarz foizi")
+INVESTITSION_KALITLAR = ("jihoz", "texnika", "qurilish", "kapital", "invest",
+						 "mebel", "uskuna")
+
+
+def kategoriya_taxmini(m):
+	"""Modda uchun DDS kategoriyasini taxmin qilish (bo'sh qoldirilganda).
+
+	Faqat modda NOMI va kontragent turiga qaraladi — schyotlar ro'yxati emas
+	(aralash ro'yxatda "Oshxona jihozlari" kabi nomlar chalg'itadi).
+	"""
+	matn = (m.nomi or "").lower()
+	if m.party_turi == "Shareholder" or any(k in matn for k in MOLIYAVIY_KALITLAR):
+		return "Moliyaviy"
+	if any(k in matn for k in INVESTITSION_KALITLAR):
+		return "Investitsion"
+	return "Operatsion"

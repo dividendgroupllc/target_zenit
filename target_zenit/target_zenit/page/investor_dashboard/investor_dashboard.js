@@ -66,7 +66,12 @@ class TZInvestorDashboard {
 		this.qd = null;             // get_debitorka natijasi (kesh)
 		this.qdCat = "all";         // sinflar kesimi kategoriya filtri
 		this.qdOpen = new Set();    // ochilgan sinflar ("kim qarz" ro'yxati)
-		this.qdHover = null;        // oylik grafik hover indeksi
+		this.qdHover = null;        // grafik hover indeksi (oylik/kunlik)
+		this.qdView = "oy";         // grafik rejimi: "oy" | "kun"
+		this.qdOyCat = "all";       // kategoriya filtri (tepadagi karta bosiladi): "all" | KATLAR
+		this.qdOylar = [];          // oy filtri (ko'p tanlov, label'lar; bo'sh = hammasi)
+		this.qdAvOpen = false;      // avanslar ro'yxati ochiq/yopiq
+		this.qdJeOpen = false;      // investorlarga chiqqanlar ro'yxati ochiq/yopiq
 		// kassa hisob kartalari uchun rang palitrasi (har shot alohida rang)
 		this.acctColors = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c6)", "var(--good)", "var(--warn)", "var(--c5)"];
 		this.make_skeleton();
@@ -223,6 +228,7 @@ class TZInvestorDashboard {
 			const k = String($(e.currentTarget).attr("data-mselbtn"));
 			this.mselOpen = (this.mselOpen === k) ? null : k;
 			if (k === "acc" || k === "op") this.paintCashFilter();
+			else if (k === "qdoy") this.paintQdOyFilter();
 			else this.paintPersonalFilter();
 		});
 		body.on("click", ".tz-msel-menu", (e) => e.stopPropagation());
@@ -302,6 +308,30 @@ class TZInvestorDashboard {
 		});
 		body.on("mouseleave", ".qd-chartbox", () => { this.qdHover = null; this.paintQdTip(); });
 		body.on("input", ".qd-search", (e) => this.qdFilter(String(e.target.value || "")));
+		body.on("click", "[data-qdv]", (e) => {
+			this.qdView = String($(e.currentTarget).attr("data-qdv"));
+			this.qdHover = null;
+			this.renderTab();
+		});
+		// kategoriya filtri — tepadagi guruh kartasi bosiladi (toggle)
+		body.on("click", "[data-qdkat]", (e) => {
+			const k = String($(e.currentTarget).attr("data-qdkat"));
+			this.qdOyCat = this.qdOyCat === k ? "all" : k;
+			this.qdHover = null;
+			this.renderTab();
+		});
+		body.on("click", "[data-qdje]", () => {
+			this.qdJeOpen = !this.qdJeOpen;
+			this.renderTab();
+		});
+		body.on("click", "[data-qdav]", (e) => {
+			this.qdAvOpen = !this.qdAvOpen;
+			this.renderTab();
+			if (this.qdAvOpen) {
+				const el = this.page.main.find(".qd-avlist")[0];
+				if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+			}
+		});
 		// Balans (balance sheet) — davr/checkbox'lar va daraxtni ochish/yopish
 		body.on("change", ".tz-bs-per", (e) => { this.bsOpt.per = e.target.value || ""; this.bs = null; this.bsCat = null; this.loadBs(); });
 		body.on("change", ".tz-bs-acc", (e) => { this.bsOpt.acc = e.target.checked ? 1 : 0; this.bs = null; this.bsCat = null; this.loadBs(); });
@@ -354,7 +384,7 @@ class TZInvestorDashboard {
 		this.persMonths = {};
 		this._ovBsAuto = null;
 		this.qt = null; this._qtS = null; this.quHover = null;
-		this.qd = null; this.qdHover = null; this.qdOpen = new Set();
+		this.qd = null; this.qdHover = null; this.qdOpen = new Set(); this.qdAvOpen = false; this.qdJeOpen = false;
 		this.page.main.find(".tz-body").html(`<div class="tz-loader">Ma'lumot yuklanyapti…</div>`);
 		frappe.call({
 			method: "target_zenit.target_zenit.page.investor_dashboard.investor_dashboard.get_dashboard_data",
@@ -807,13 +837,14 @@ class TZInvestorDashboard {
 	// Bo'sh tanlov = "hammasi". Menyu ochiq turganda ham qayta chizilaveradi, shuning uchun
 	// ochiq menyu kaliti (ovCashMenu) alohida saqlanadi va chizishda tiklanadi.
 	// Ko'p tanlovli filtrlar reestri: kalit -> holat massivi nomi va qayta chizish
-	MSEL = { acc: "ovCashAccs", op: "ovCashOps",
+	MSEL = { acc: "ovCashAccs", op: "ovCashOps", qdoy: "qdOylar",
 		perscat: "personalCats", persmonth: "personalMonths", persnach: "personalNach" };
 
 	mselList(key) { return this[this.MSEL[key]] || []; }
 
 	mselApply(key) {
 		if (key === "acc" || key === "op") { this.paintCashFilter(); this.loadOvCash(true); }
+		else if (key === "qdoy") { this.qdHover = null; this.renderTab(); }
 		else if (key === "perscat") { this.paintPersonal(); }
 		else { this.loadPersonal(); }
 	}
@@ -821,6 +852,7 @@ class TZInvestorDashboard {
 	repaintMsel() {
 		this.paintCashFilter();
 		this.paintPersonalFilter();
+		this.paintQdOyFilter();
 	}
 
 	mselHtml(key, label, options, selected) {
@@ -1453,15 +1485,27 @@ class TZInvestorDashboard {
 		const d = this.qd;
 		if (!d.meta || !d.meta.faol)
 			return `<div class="empty-hint">Faol to'lov rejalari topilmadi — avval Qarzdorlik CRM ishga tushgan bo'lishi kerak.</div>`;
+		// Oy tanlovi (ko'p tanlovli) — KARTALARGA HAM, grafikka ham ta'sir qiladi
+		const OKm = d.oylar_kat || {};
+		const aktiv = (OKm.all || []).filter((o) => o.nach > 0.005);
+		const oyLabels = new Set(aktiv.map((o) => o.label));
+		this.qdOylar = (this.qdOylar || []).filter((l) => oyLabels.has(l));
+		const selOy = this.qdOylar;
+		const selKalit = new Set(aktiv.filter((o) => selOy.indexOf(o.label) !== -1).map((o) => o.kalit));
+		this._qdOyOpts = aktiv.map((o) => ({ value: o.label, label: o.label }));
+		this._qdSel = { selOy, selKalit };
 		let h = `<div class="qt-head">
 			<div>
 				<div class="qt-title">Debitorka — o'quvchilar qarzi
 					<span class="qt-badge">«Оплаты учеников» bilan bir manba · jonli</span></div>
-				<div class="qt-sub">Nachisleniya (SI) va kassa to'lovlari asosida · ${this.esc(d.meta.asof)} holatiga</div>
+				<div class="qt-sub">Nachisleniya (SI) va kassa to'lovlari asosida · ${this.esc(d.meta.asof)} holatiga${selOy.length ? ` · <b>filtr: ${this.esc(selOy.join(", "))}</b>` : ""}</div>
 			</div>
+			<span class="qd-oymsel">${this.mselHtml("qdoy", "Oylar", this._qdOyOpts, selOy)}</span>
 		</div>`;
-		h += this.qdHero(d);
-		h += this.qdMonths(d);
+		h += this.qdHero(d, this._qdSel);
+		if (this.qdAvOpen) h += this.qdAvansList(d);
+		h += this.qdChartSec(d);
+		h += this.qdJeSec(d);
 		h += `<div class="qt-grid2">${this.qdSinflar(d)}${this.qdTop(d)}</div>`;
 		h += this.qdStudents(d);
 		return `<div class="qt-wrap">${h}</div>
@@ -1471,12 +1515,12 @@ class TZInvestorDashboard {
 	}
 
 	// ---- yuqori blok: jami + donut + 4 guruh kartasi + avans ----
-	qdDonut(d) {
-		const total = d.meta.jami_ost || 1;
+	qdDonut(vals) {
+		const total = vals.total || 1;
 		const R = 52, C = 2 * Math.PI * R;
 		let off = 0, segs = "";
 		for (const [k, , color] of this.QD_CATS) {
-			const len = (d.jami[k].ost / total) * C;
+			const len = (vals.cats[k].ost / total) * C;
 			if (len > 0.5)
 				segs += `<circle r="${R}" cx="70" cy="70" fill="none" stroke="${color}" stroke-width="22"
 					stroke-dasharray="${len.toFixed(1)} ${(C - len).toFixed(1)}" stroke-dashoffset="${(-off).toFixed(1)}"
@@ -1484,57 +1528,146 @@ class TZInvestorDashboard {
 			off += len;
 		}
 		return `<svg viewBox="0 0 140 140" class="qd-donut" aria-hidden="true">${segs}
-			<text x="70" y="66" text-anchor="middle" class="qd-donut-t">${this.qtMln(total)}</text>
+			<text x="70" y="66" text-anchor="middle" class="qd-donut-t">${this.qtMln(vals.total)}</text>
 			<text x="70" y="83" text-anchor="middle" class="qd-donut-s">mln qarz</text></svg>`;
 	}
 
-	qdHero(d) {
-		const total = d.meta.jami_ost || 0;
-		// kategoriya bo'yicha qarzdor o'quvchilar soni
+	// tanlangan oylar bo'yicha hero qiymatlari (tanlov bo'sh = umumiy holat)
+	qdHeroVals(d, sel) {
+		if (!sel || !sel.selKalit.size) {
+			const cats = {};
+			for (const [k] of this.QD_CATS) cats[k] = { nach: d.jami[k].nach, ost: d.jami[k].ost };
+			return { cats, total: d.meta.jami_ost || 0, qarzdor: d.meta.qarzdor_soni, filtered: false };
+		}
+		const cats = {};
+		let total = 0;
+		for (const [k] of this.QD_CATS) {
+			let nach = 0, ost = 0;
+			for (const o of ((d.oylar_kat || {})[k] || []))
+				if (sel.selKalit.has(o.kalit)) { nach += o.nach; ost += o.ost; }
+			cats[k] = { nach, ost };
+			total += ost;
+		}
+		const ids = new Set();
+		for (const kal of sel.selKalit)
+			for (const id of ((d.oy_qarzdor || {})[kal] || [])) ids.add(id);
+		return { cats, total, qarzdor: ids.size, filtered: true };
+	}
+
+	qdHero(d, sel) {
+		const V = this.qdHeroVals(d, sel);
+		const total = V.total;
+		// kategoriya bo'yicha qarzdor o'quvchilar soni (umumiy holat uchun)
 		const soni = {};
 		for (const [k] of this.QD_CATS)
 			soni[k] = (d.guruhlar || []).reduce((a, g) => a + g.qarzdorlar.filter((q) => q[k] > 0.01).length, 0);
 		const legend = this.QD_CATS.map(([k, label, color]) => `<div class="qd-leg">
 			<span><i style="background:${color}"></i>${label}</span>
-			<b class="num">${this.qtMln(d.jami[k].ost)} <small>mln · ${total > 0 ? this.qtPct(d.jami[k].ost / total) : "—"}</small></b>
+			<b class="num">${this.qtMln(V.cats[k].ost)} <small>mln · ${total > 0 ? this.qtPct(V.cats[k].ost / total) : "—"}</small></b>
 		</div>`).join("");
 		const cats = this.QD_CATS.map(([k, label, color]) => {
-			const j = d.jami[k];
+			const j = V.cats[k];
 			const pct = j.nach > 0 ? (j.nach - j.ost) / j.nach : 0;
-			return `<div class="card qd-cat" style="border-top:3px solid ${color}">
+			const on = this.qdOyCat === k;
+			return `<div class="card qd-cat qd-click${on ? " active" : ""}" data-qdkat="${k}" role="button" tabindex="0" style="border-top:3px solid ${color}">
 				<div class="qt-kl"><span class="qt-dot" style="background:${color}"></span>${label}</div>
 				<div class="qt-kv num">${this.qtMln(j.ost)} <span class="qt-mln">mln qarz</span></div>
 				<div class="qd-prog"><div style="width:${Math.min(100, pct * 100).toFixed(1)}%;background:${color}"></div></div>
-				<div class="qt-ks">Hisoblandi ${this.qtMln(j.nach)} · to'landi ${this.qtMln(j.nach - j.ost)} (${this.qtPct(pct)})</div>
-				<div class="qt-ks">${soni[k]} o'quvchida qarz bor</div>
+				<div class="qt-ks">Hisoblandi ${this.qtMln(j.nach)} · to'landi ${this.qtMln(j.nach - j.ost)} (${j.nach > 0 ? this.qtPct(pct) : "—"})</div>
+				<div class="qt-ks">${V.filtered ? "tanlangan oylar bo'yicha" : `${soni[k]} o'quvchida qarz bor`}</div>
+				<div class="qd-avhint">${on ? "Grafik filtri faol ✓ — yana bosing: bekor" : "Bosing — grafikda shu guruh"}</div>
 			</div>`;
 		}).join("");
-		const avans = `<div class="card qd-cat" style="border-top:3px solid var(--good)">
+		const avans = `<div class="card qd-cat qd-click${this.qdAvOpen ? " active" : ""}" data-qdav="1" role="button" tabindex="0" style="border-top:3px solid var(--good)">
 			<div class="qt-kl"><span class="qt-dot" style="background:var(--good)"></span>Avansda turgan pul</div>
 			<div class="qt-kv num" style="color:var(--good-ink)">${this.qtMln(d.meta.avans)} <span class="qt-mln">mln</span></div>
-			<div class="qt-ks" style="margin-top:10px">${d.meta.avans_soni} o'quvchi kelgusi oylar uchun oldindan to'lagan — bu pul qarzga aralashmaydi</div>
+			<div class="qt-ks" style="margin-top:10px">${d.meta.avans_soni} o'quvchi kelgusi oylar uchun oldindan to'lagan — qarzga aralashmaydi</div>
+			<div class="qd-avhint">${this.qdAvOpen ? "Ro'yxatni yopish ▴" : "Kim to'lagan — ro'yxatni ochish ▾"}</div>
 		</div>`;
 		return `<div class="qd-hero">
-			<div class="card qd-main">
-				<div class="qt-kl">Jami debitorka</div>
+			<div class="card qd-main qd-click${this.qdOyCat === "all" ? " active" : ""}" data-qdkat="all" role="button" tabindex="0">
+				<div class="qt-kl">Jami debitorka${V.filtered ? " · tanlangan oylar" : ""}</div>
 				<div class="qd-big num">${this.qtMln(total)} <span class="qt-mln">mln so'm</span></div>
-				<div class="qt-ks">${d.meta.qarzdor_soni} qarzdor o'quvchi · ${d.meta.faol} faol o'quvchidan</div>
-				<div class="qd-donutrow">${this.qdDonut(d)}<div class="qd-legs">${legend}</div></div>
+				<div class="qt-ks">${V.qarzdor} qarzdor o'quvchi${V.filtered ? " (tanlangan oylarda)" : ` · ${d.meta.faol} faol o'quvchidan`}</div>
+				<div class="qd-donutrow">${this.qdDonut(V)}<div class="qd-legs">${legend}</div></div>
+				<div class="qd-avhint">${this.qdOyCat === "all" ? "Grafikda barcha kategoriyalar ✓" : "Bosing — barcha kategoriyalar grafikda"}</div>
 			</div>
 			<div class="qd-cats">${cats}${avans}</div>
 		</div>`;
 	}
 
-	// ---- o'quv to'lovi oyma-oy: har oy O'Z nachisleniyasi ----
-	qdMonths(d) {
-		const oys = d.oylar || [];
-		if (!oys.length) return "";
+	// ---- grafik: Oy (ko'p tanlovli dropdown) × Kategoriya (tepadagi kartalar) × Rejim ----
+	qdChartSec(d) {
+		const OK = d.oylar_kat || {};
+		const kun = this.qdView === "kun";
+		const kat = this.qdOyCat || "all";
+		// oy tanlovi renderQarz'da hisoblangan (tepadagi dropdown — kartalarga ham ta'sir qiladi)
+		const { selOy, selKalit } = this._qdSel || { selOy: [], selKalit: new Set() };
+		const vbtn = (key, label) => `<button class="tz-seg-opt${this.qdView === key ? " on" : ""}" data-qdv="${key}">${label}</button>`;
+		const segView = `<div class="tz-seg">${vbtn("oy", "Oylik")}${vbtn("kun", "Kunlik")}</div>`;
+
+		const katNomi = kat === "all" ? "Barcha kategoriyalar" : this.QD_CATS.find((c) => c[0] === kat)[1];
+		const oyNomi = !selOy.length ? "" : " · " + (selOy.length <= 2 ? selOy.join(", ") : `${selOy.length} oy tanlandi`);
+		let title, sub, legend, body, foot;
+		if (!kun) {
+			let oys = OK[kat] || [];
+			if (selKalit.size) oys = oys.filter((o) => selKalit.has(o.kalit));
+			title = `${katNomi} — oyma-oy${oyNomi}`;
+			sub = `Har oy faqat O'Z nachisleniyasi: <b style="color:var(--good-ink)">yashil — to'langan</b>, <b style="color:var(--bad-ink)">qizil — qoldiq</b>. Kategoriya — tepadagi kartani bosib tanlanadi.`;
+			legend = `<span><i style="background:var(--good)"></i>To'langan</span><span><i style="background:var(--bad)"></i>Qoldiq (qarz)</span>`;
+			body = oys.length ? this.qdMonthsBody(oys) : `<div class="empty-hint">Bu tanlov bo'yicha nachisleniya yo'q.</div>`;
+			foot = `<span>Mln so'mda${!selKalit.size && (kat === "oquv" || kat === "all") ? " · butun o'quv yili (shtrixli oylar — nachisleniya hali qilinmagan)" : ""}</span><span>Qoldiq = o'sha oy hisobidan hali to'lanmagani («Оплаты учеников» ostatkasi)</span>`;
+		} else {
+			const rows = selKalit.size ? this.qdKunlikMerge(d, selKalit) : (d.kunlik || []);
+			title = `${kat === "all" ? "Jami qarz" : katNomi} — kunlik${oyNomi}`;
+			sub = !selKalit.size
+				? `Har kun oxiridagi qarz qoldig'i${kat === "all" ? ", 4 guruh rangida ustma-ust" : ""}. Kategoriya — tepadagi kartani bosib tanlanadi.`
+				: `Tanlangan oy(lar) nachisleniyasining kun-bakun yopilib borishi${kat === "all" ? " (kategoriya ranglarida)" : ""}.`;
+			legend = kat === "all"
+				? this.QD_CATS.map(([k, label, color]) => `<span><i style="background:${color}"></i>${label}</span>`).join("")
+				: `<span><i style="background:${this.QD_CATS.find((c) => c[0] === kat)[2]}"></i>${katNomi}</span>`;
+			body = rows.length ? this.qdDailyBody(rows, kat) : `<div class="empty-hint">Bu tanlov bo'yicha kunlik seriya yo'q.</div>`;
+			foot = `<span>Mln so'mda</span><span>Bugungi qiymat «Оплаты учеников» bilan aynan mos; kun ichidagi taqsimot to'lov sanalari bo'yicha</span>`;
+		}
+		return `<div class="card qt-chartcard">
+			<div class="qt-chart-hd">
+				<div><h3>${title}</h3><div class="qt-ks">${sub}</div></div>
+				<div class="qd-segs"><div class="qt-legend">${legend}</div>${segView}</div>
+			</div>
+			${body}
+			<div class="qt-foot">${foot}</div>
+		</div>`;
+	}
+
+	// tanlangan oylarning kunlik seriyalarini birlashtirish (sana bo'yicha yig'indi)
+	qdKunlikMerge(d, selKalit) {
+		const map = new Map();
+		for (const oy of selKalit) {
+			for (const r of (d.kunlik_oy || {})[oy] || []) {
+				let m = map.get(r.s);
+				if (!m) { m = { s: r.s, oquv: 0, kitob: 0, forma: 0, yotoqxona: 0 }; map.set(r.s, m); }
+				m.oquv += r.oquv; m.kitob += r.kitob; m.forma += r.forma; m.yotoqxona += r.yotoqxona;
+			}
+		}
+		return Array.from(map.values()).sort((a, b) => (a.s < b.s ? -1 : 1));
+	}
+
+	paintQdOyFilter() { // oy dropdown'ini joyida qayta chizish (menyu ochiq holati bilan)
+		const box = this.page.main.find(".qd-oymsel");
+		if (box.length) box.html(this.mselHtml("qdoy", "Oylar", this._qdOyOpts || [], this.qdOylar || []));
+	}
+
+	qdMonthsBody(oys) {
 		const H = 230;
 		const max = Math.max(1, ...oys.map((o) => o.nach));
-		const step = ([100, 250, 500, 1000, 2000].map((s) => s * 1e6).find((s) => s * 4 >= max * 1.05)) || 4000e6;
+		const step = ([5, 10, 25, 50, 100, 250, 500, 1000, 2000].map((s) => s * 1e6)
+			.find((s) => s * 4 >= max * 1.05)) || 4000e6;
 		const top = step * 4;
 		const yillar = new Set(oys.map((o) => String(o.label).split(" ")[1]));
+		this._qdMode = "oy";
 		this._qdOys = oys;
+		// default tooltip — nachisleniyasi bor OXIRGI oy (bo'sh kelgusi oylar emas)
+		this._qdDefIdx = oys.reduce((a, o, i) => (o.nach > 0.005 ? i : a), oys.length - 1);
 		let ticks = "", grid = "";
 		for (let i = 0; i <= 4; i++) {
 			const b = Math.round(i / 4 * H);
@@ -1542,6 +1675,16 @@ class TZInvestorDashboard {
 			grid += `<div class="qt-grid${i === 0 ? " qt-grid0" : ""}" style="bottom:${b}px"></div>`;
 		}
 		const cols = oys.map((o, i) => {
+			if (o.nach <= 0.005) {
+				// nachisleniya hali qilinmagan oy — bo'sh shtrixli ustun
+				return `<div class="qd-col" data-qdi="${i}" tabindex="0" role="button"
+						aria-label="${this.esc(o.label)}: nachisleniya hali qilinmagan">
+					<div class="qd-barzone" style="height:${H}px"><div class="qd-bar qd-bar-bosh" style="height:26px"></div></div>
+					<div class="qd-mon" style="color:var(--muted)">${this.qdOyNomi(o.label, yillar)}</div>
+					<div class="qd-pct num" style="color:var(--muted)">hali hisoblanmagan</div>
+					<div class="qd-ostlab num" style="visibility:hidden">.</div>
+				</div>`;
+			}
 			const hT = Math.max(6, Math.round(o.nach / top * H));
 			const paidNet = Math.max(0, o.nach - o.ost);
 			const hP = Math.min(hT, Math.round(hT * (o.nach > 0 ? paidNet / o.nach : 0)));
@@ -1560,52 +1703,159 @@ class TZInvestorDashboard {
 				<div class="qd-ostlab num" style="${o.ost > 0.01 ? "" : "visibility:hidden"}">qoldiq ${this.qtMln(o.ost)}</div>
 			</div>`;
 		}).join("");
-		return `<div class="card qt-chartcard">
-			<div class="qt-chart-hd">
-				<div><h3>O'quv to'lovi — oyma-oy</h3>
-				<div class="qt-ks">Har oy faqat O'Z nachisleniyasi: <b style="color:var(--good-ink)">yashil — to'langan</b>, <b style="color:var(--bad-ink)">qizil — qoldiq</b>. Ustunga sichqonchani olib boring.</div></div>
-				<div class="qt-legend">
-					<span><i style="background:var(--good)"></i>To'langan</span>
-					<span><i style="background:var(--bad)"></i>Qoldiq (qarz)</span>
-				</div>
+		return `<div class="qd-chartbox">
+			<div class="qt-ylab" style="height:${H}px">${ticks}</div>
+			<div class="qd-gridarea">
+				<div class="qd-gridlines" style="height:${H}px">${grid}</div>
+				<div class="qd-cols">${cols}</div>
+				<div class="qt-tip qd-tip" hidden></div>
 			</div>
-			<div class="qd-chartbox">
-				<div class="qt-ylab" style="height:${H}px">${ticks}</div>
-				<div class="qd-gridarea">
-					<div class="qd-gridlines" style="height:${H}px">${grid}</div>
-					<div class="qd-cols">${cols}</div>
-					<div class="qt-tip qd-tip" hidden></div>
-				</div>
+		</div>`;
+	}
+
+	qdDailyBody(rows, kat) {
+		const days = rows, n = days.length, H = 240;
+		const val = (x) => (kat === "all" ? x.oquv + x.kitob + x.forma + x.yotoqxona : x[kat]);
+		const max = Math.max(1, ...days.map(val));
+		const step = ([10, 25, 50, 100, 250, 500, 1000, 2000].map((s) => s * 1e6)
+			.find((s) => s * 4 >= max * 1.02)) || 4000e6;
+		const top = step * 4;
+		this._qdMode = "kun";
+		this._qdDays = days;
+		let ticks = "", grid = "";
+		for (let i = 0; i <= 4; i++) {
+			const b = Math.round(i / 4 * H);
+			ticks += `<div class="qt-tick" style="bottom:${b}px">${this.fmt(step * i / 1e6)}</div>`;
+			grid += `<div class="qt-grid${i === 0 ? " qt-grid0" : ""}" style="bottom:${b}px"></div>`;
+		}
+		let seps = "", xlab = "";
+		days.forEach((x, i) => {
+			if (x.s.slice(8) === "01" || i === 0) {
+				if (i > 0) seps += `<div class="qt-sep" style="left:${(i / n * 100).toFixed(2)}%"></div>`;
+				xlab += `<div class="qt-xl qt-xlm" style="left:calc(${(i / n * 100).toFixed(2)}% + 4px)">${this.months_uz[+x.s.slice(5, 7) - 1]}</div>`;
+			}
+		});
+		// ustma-ust segmentlar: o'quv pastda; bitta kategoriya tanlansa — yakka rang
+		const bars = days.map((x, i) => {
+			const t = val(x);
+			const hh = t > 0 ? Math.max(1, Math.round(Math.min(t, top) / top * H)) : 0;
+			const seg = (v, color) => {
+				const h2 = Math.round(v / top * H);
+				return h2 >= 1 ? `<i style="height:${h2}px;background:${color}"></i>` : "";
+			};
+			const ich = kat === "all"
+				? seg(x.yotoqxona, "var(--qt-yotoq)") + seg(x.forma, "var(--qt-forma)")
+					+ seg(x.kitob, "var(--qt-kitob)") + seg(x.oquv, "var(--qt-oquv)")
+				: seg(t, this.QD_CATS.find((c) => c[0] === kat)[2]);
+			return `<button type="button" class="qdk-bar" data-qdi="${i}" style="height:${hh}px"
+				aria-label="${this.dmy(x.s)}: ${this.qtMln(t)} mln">${ich}</button>`;
+		}).join("");
+		return `<div class="qd-chartbox">
+			<div class="qt-ylab" style="height:${H}px">${ticks}</div>
+			<div class="qd-gridarea">
+				<div class="qd-gridlines" style="height:${H}px">${grid}${seps}</div>
+				<div class="qdk-bars" style="height:${H}px">${bars}</div>
+				<div class="qt-x">${xlab}</div>
+				<div class="qt-tip qd-tip" hidden></div>
 			</div>
-			<div class="qt-foot"><span>Mln so'mda · faqat nachisleniya qilingan oylar</span>
-			<span>Qoldiq = o'sha oy hisobidan hali to'lanmagani («Оплаты учеников» ostatkasi)</span></div>
 		</div>`;
 	}
 
 	paintQdTip() {
-		const oys = this._qdOys;
-		if (!oys || this.active !== "qarz") return;
+		if (this.active !== "qarz") return;
+		const mode = this._qdMode;
+		const list = mode === "kun" ? this._qdDays : this._qdOys;
+		if (!list || !list.length) return;
 		const main = this.page.main;
-		const hi = this.qdHover == null || this.qdHover >= oys.length ? oys.length - 1 : this.qdHover;
+		const def = mode === "oy" && this._qdDefIdx != null ? this._qdDefIdx : list.length - 1;
+		const hi = this.qdHover == null || this.qdHover >= list.length ? def : this.qdHover;
 		main.find("[data-qdi]").removeClass("on");
 		main.find(`[data-qdi="${hi}"]`).addClass("on");
 		const tip = main.find(".qd-tip");
 		if (!tip.length || hi < 0) return;
-		const o = oys[hi];
-		const paidNet = Math.max(0, o.nach - o.ost);
-		tip.html(`<div class="qt-tip-t">${this.esc(o.label)}</div>
-			<div class="qt-tip-s">${o.qarzdor} o'quvchida qoldiq bor</div>
-			<div class="qt-tip-rows">
-				<div class="qt-tr"><span>Hisoblandi (nachisleniya)</span><b class="num">${this.qtMln(o.nach)} mln</b></div>
-				<div class="qt-tr" style="color:var(--good-ink)"><span>To'landi</span><b class="num">${this.qtMln(paidNet)} mln</b></div>
-				${o.qaytim > 0.01 ? `<div class="qt-tr"><span>shundan qaytim</span><b class="num">${this.qtMln(o.qaytim)} mln</b></div>` : ""}
-				<div class="qt-tr qt-tr-sum" style="color:var(--bad-ink)"><span>Qoldiq (qarz)</span><b class="num">${this.qtMln(o.ost)} mln</b></div>
-				<div class="qt-tr"><span>Undirilgani</span><b class="num">${o.nach > 0 ? this.qtPct(paidNet / o.nach) : "—"}</b></div>
-			</div>`);
-		const xp = (hi + 0.5) / oys.length * 100;
+		if (mode === "kun") {
+			const x = list[hi];
+			const t = x.oquv + x.kitob + x.forma + x.yotoqxona;
+			const rows = this.QD_CATS.map(([k, label, color]) =>
+				`<div class="qt-tr"><span><i style="background:${color}"></i>${label}</span><b class="num">${this.qtMln(x[k])} mln</b></div>`).join("");
+			tip.html(`<div class="qt-tip-t">${this.dmy(x.s)}</div>
+				<div class="qt-tip-rows">${rows}
+					<div class="qt-tr qt-tr-sum"><span>Jami qarz</span><b class="num">${this.qtMln(t)} mln</b></div>
+				</div>`);
+		} else if (list[hi].nach <= 0.005) {
+			tip.html(`<div class="qt-tip-t">${this.esc(list[hi].label)}</div>
+				<div class="qt-tip-s">Nachisleniya hali qilinmagan — oy kelganda bu yerda hisoblandi/to'landi/qoldiq ko'rinadi</div>`);
+		} else {
+			const o = list[hi];
+			const paidNet = Math.max(0, o.nach - o.ost);
+			tip.html(`<div class="qt-tip-t">${this.esc(o.label)}</div>
+				<div class="qt-tip-s">${o.qarzdor} o'quvchida qoldiq bor</div>
+				<div class="qt-tip-rows">
+					<div class="qt-tr"><span>Hisoblandi (nachisleniya)</span><b class="num">${this.qtMln(o.nach)} mln</b></div>
+					<div class="qt-tr" style="color:var(--good-ink)"><span>To'landi</span><b class="num">${this.qtMln(paidNet)} mln</b></div>
+					${o.qaytim > 0.01 ? `<div class="qt-tr"><span>shundan qaytim</span><b class="num">${this.qtMln(o.qaytim)} mln</b></div>` : ""}
+					<div class="qt-tr qt-tr-sum" style="color:var(--bad-ink)"><span>Qoldiq (qarz)</span><b class="num">${this.qtMln(o.ost)} mln</b></div>
+					<div class="qt-tr"><span>Undirilgani</span><b class="num">${o.nach > 0 ? this.qtPct(paidNet / o.nach) : "—"}</b></div>
+					${o.cats ? this.QD_CATS.filter(([k]) => o.cats[k]).map(([k, label, color]) =>
+						`<div class="qt-tr"><span><i style="background:${color}"></i>${label} qoldig'i</span><b class="num">${this.qtMln(o.cats[k].ost)} mln</b></div>`).join("") : ""}
+				</div>`);
+		}
+		const xp = (hi + 0.5) / list.length * 100;
 		tip.css(xp < 58 ? { left: `calc(${xp.toFixed(2)}% + 10px)`, right: "auto" }
 			: { right: `calc(${(100 - xp).toFixed(2)}% + 10px)`, left: "auto" });
 		tip.prop("hidden", false);
+	}
+
+	// ---- investorlarga chiqqan to'lovlar (kassasiz, JE orqali) ----
+	qdJeSec(d) {
+		const je = d.je_chiqim || { jami: 0, soni: 0, yonalishlar: [], royxat: [] };
+		if (!je.yonalishlar.length) return "";
+		const max = Math.max(1, ...je.yonalishlar.map((y) => y.jami));
+		const rows = je.yonalishlar.map((y) => `<div class="qt-arow qd-jerow">
+			<span class="qd-jelab" title="${this.esc(y.nom)} — ${this.fmt(y.jami)} so'm">${this.esc(y.nom)}</span>
+			<div class="qt-hbar qt-hbar-lg"><div style="width:${(y.jami / max * 100).toFixed(1)}%;background:var(--qt-yotoq)"></div></div>
+			<span class="qt-aval num"><b>${this.qtMln(y.jami)}</b> mln · ${y.soni} ta</span>
+		</div>`).join("");
+		const det = !this.qdJeOpen ? "" : `<div class="table-wrap qd-jetable"><table class="qt-table">
+			<thead><tr><th>Sana</th><th>O'quvchi</th><th>Sinf</th><th>Kimga chiqdi</th><th>Izoh</th><th class="r">Summa (so'm)</th></tr></thead>
+			<tbody>${je.royxat.map((r) => `<tr>
+				<td class="num" style="white-space:nowrap">${this.dmy(r.sana)}</td>
+				<td style="font-weight:600">${this.esc(r.oquvchi)}</td>
+				<td style="white-space:nowrap">${this.esc(r.sinf)}</td>
+				<td>${this.esc(r.yonalish)}</td>
+				<td class="qd-jeizoh">${this.esc(r.izoh)}</td>
+				<td class="num r"><b>${this.fmt(r.summa)}</b></td>
+			</tr>`).join("")}</tbody>
+		</table></div>`;
+		return `<div class="card">
+			<div class="qt-chart-hd">
+				<div><h3>Investorlarga chiqqan to'lovlar <span class="qt-badge qd-jebadge">kassasiz · Journal Entry</span></h3>
+				<div class="qt-ks">Nachisleniyadan keyin JE bilan investor hisobiga o'tkazilganlar — investor farzandlari, yordam pullari va h.k. O'quvchi qarzi yopiladi, kassaga pul tushmaydi.</div></div>
+				<div class="qd-jetot">
+					<div class="qt-kv num" title="${this.fmt(je.jami)} so'm">${this.qtMln(je.jami)} <span class="qt-mln">mln</span></div>
+					<button type="button" class="qd-jebtn" data-qdje="1">${this.qdJeOpen ? "Ro'yxatni yopish ▴" : `To'liq ro'yxat (${je.soni} ta) ▾`}</button>
+				</div>
+			</div>
+			<div class="qt-arows qt-mt">${rows}</div>
+			${det}
+		</div>`;
+	}
+
+	// ---- avanslar ro'yxati: kim kelasi oylar uchun oldindan to'lagan ----
+	qdAvansList(d) {
+		const rows = (d.avanslar || []).map((a, i) => `<div class="qd-avrow">
+			<span class="qd-avn num">${i + 1}</span>
+			<span class="qd-avism">${this.esc(a.ism)}</span>
+			<span class="qd-avsinf">${this.esc(a.sinf)}</span>
+			<span class="qd-avsum num"><b>${this.qtMln(a.summa)}</b> mln</span>
+		</div>`).join("");
+		return `<div class="card qd-avlist">
+			<div class="qt-chart-hd">
+				<div><h3>Avansda turganlar — kim qancha oldindan to'lagan</h3>
+				<div class="qt-ks">${d.meta.avans_soni} o'quvchi · jami <b class="num">${this.qtMln(d.meta.avans)} mln so'm</b>. Bu pul kelgusi oylar nachisleniyasini avtomatik yopadi.</div></div>
+			</div>
+			<div class="qd-avrows">${rows || `<div class="empty-hint">Avans yo'q.</div>`}</div>
+		</div>`;
 	}
 
 	// ---- sinflar kesimida qarz (stacked, kategoriya filtri) ----

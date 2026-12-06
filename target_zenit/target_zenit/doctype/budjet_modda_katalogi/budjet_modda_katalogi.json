@@ -1,0 +1,189 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "field:kod",
+ "creation": "2026-12-06 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "kod",
+  "nomi",
+  "column_break_1",
+  "turi",
+  "dds_kategoriya",
+  "column_break_2",
+  "egasi",
+  "faol",
+  "contingency",
+  "section_break_boglash",
+  "schyotlar",
+  "party_turi",
+  "column_break_3",
+  "kirim_turi",
+  "kalit",
+  "kassalar",
+  "section_break_taqsimot",
+  "taqsimot_default",
+  "column_break_4",
+  "sanalar",
+  "section_break_izoh",
+  "izoh"
+ ],
+ "fields": [
+  {
+   "description": "Qisqa unikal kod: OP-01 (operatsion chiqim), INV-01 (investitsion), FIN-01 (moliyaviy), TU-01 (tushum)",
+   "fieldname": "kod",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Kod",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "nomi",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Modda nomi",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "turi",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Turi",
+   "options": "Tushum\nChiqim",
+   "reqd": 1
+  },
+  {
+   "default": "Operatsion",
+   "fieldname": "dds_kategoriya",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "DDS kategoriya",
+   "options": "Operatsion\nInvestitsion\nMoliyaviy",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Budjet egasi: taklifni shu odam beradi, og'ishga izohni shu odam yozadi",
+   "fieldname": "egasi",
+   "fieldtype": "Link",
+   "label": "Modda egasi",
+   "options": "User"
+  },
+  {
+   "default": "1",
+   "description": "O'chirish YO'Q — ishlatilmaydigan modda nofaol qilinadi (tarix saqlanadi)",
+   "fieldname": "faol",
+   "fieldtype": "Check",
+   "label": "Faol"
+  },
+  {
+   "default": "0",
+   "description": "Zaxira (contingency) moddasi — undan olish faqat virement bilan",
+   "fieldname": "contingency",
+   "fieldtype": "Check",
+   "label": "Zaxira moddasi"
+  },
+  {
+   "description": "Fakt Kassa'dan shu qoidalar bilan yig'iladi (tartib: schyot → kirim turi → kontragent turi → kalit so'z)",
+   "fieldname": "section_break_boglash",
+   "fieldtype": "Section Break",
+   "label": "Fakt bilan bog'lash qoidasi"
+  },
+  {
+   "description": "Chiqim uchun: har qatorda bitta xarajat schyoti to'liq nomi",
+   "fieldname": "schyotlar",
+   "fieldtype": "Small Text",
+   "label": "Xarajat schyotlari"
+  },
+  {
+   "fieldname": "party_turi",
+   "fieldtype": "Select",
+   "label": "Kontragent turi bo'yicha",
+   "options": "\nEmployee\nCustomer\nSupplier\nShareholder"
+  },
+  {
+   "fieldname": "column_break_3",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "kirim_turi",
+   "fieldtype": "Select",
+   "label": "Kirim turi",
+   "options": "\nO'quv to'lovi\nO'quv to'lovi va Yotoqxona\nForma\nKitob\nYotoqxona\nElektr zaryad\nInvestor\nBoshqa"
+  },
+  {
+   "fieldname": "kalit",
+   "fieldtype": "Data",
+   "label": "Kalit so'z (izohda)"
+  },
+  {
+   "fieldname": "kassalar",
+   "fieldtype": "Small Text",
+   "label": "Kassalar (filtr)"
+  },
+  {
+   "fieldname": "section_break_taqsimot",
+   "fieldtype": "Section Break",
+   "label": "Kunlarga taqsimlash (standart)"
+  },
+  {
+   "default": "Ish kunlariga teng",
+   "fieldname": "taqsimot_default",
+   "fieldtype": "Select",
+   "label": "Taqsimot",
+   "options": "Aniq sana\nO'tgan oy profili\nIsh kunlariga teng\nBir martalik"
+  },
+  {
+   "fieldname": "column_break_4",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "sanalar",
+   "fieldtype": "Data",
+   "label": "Sanalar (Aniq sana uchun)"
+  },
+  {
+   "fieldname": "section_break_izoh",
+   "fieldtype": "Section Break",
+   "label": "Izoh"
+  },
+  {
+   "fieldname": "izoh",
+   "fieldtype": "Small Text",
+   "label": "Izoh"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-06 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "target_zenit",
+ "name": "Budjet Modda Katalogi",
+ "owner": "Administrator",
+ "permissions": [
+  {"create": 1, "delete": 1, "email": 1, "export": 1, "print": 1, "read": 1,
+   "report": 1, "role": "System Manager", "share": 1, "write": 1},
+  {"create": 1, "email": 1, "export": 1, "print": 1, "read": 1, "report": 1,
+   "role": "Accounts Manager", "share": 1, "write": 1},
+  {"create": 1, "email": 1, "export": 1, "print": 1, "read": 1, "report": 1,
+   "role": "Nigora_Moliya", "share": 1, "write": 1},
+  {"email": 1, "export": 1, "print": 1, "read": 1, "report": 1, "role": "CEO",
+   "share": 1, "write": 1},
+  {"read": 1, "report": 1, "role": "Accounts User"},
+  {"read": 1, "report": 1, "role": "Xojakbar_Operator"},
+  {"read": 1, "report": 1, "role": "Budjet ko'ruvchi"}
+ ],
+ "sort_field": "kod",
+ "sort_order": "ASC",
+ "states": [],
+ "title_field": "nomi",
+ "track_changes": 1
+}

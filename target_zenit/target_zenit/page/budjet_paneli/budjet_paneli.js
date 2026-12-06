@@ -21,6 +21,15 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 	const WD = ["Ya", "Du", "Se", "Ch", "Pa", "Ju", "Sh"];
 	const OYLAR = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun",
 		"Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"];
+	// DDS kategoriyalari — ko'rsatish tartibi
+	const KATLAR = ["Operatsion", "Investitsion", "Moliyaviy"];
+
+	// moddalarni kategoriya bo'yicha guruhlash: [{kat, rows}] (faqat bo'sh bo'lmaganlari)
+	function katGuruhla(rows) {
+		return KATLAR
+			.map((k) => ({ kat: k, rows: rows.filter((m) => (m.kategoriya || "Operatsion") === k) }))
+			.filter((g) => g.rows.length);
+	}
 
 	// mln so'mda, 1 kasr, vergul bilan: 1 531,9
 	function mln(v) {
@@ -136,15 +145,28 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 				`<div class="bp-card bp-pad" style="text-align:center;padding:48px 20px">
 					<div style="font-size:16px;font-weight:600">${esc(oyNomi(holat.oy))} uchun budjet hali tuzilmagan</div>
 					<div class="bp-note" style="margin-top:8px">Oy boshida buxgalter rejani bir marta tuzadi va tasdiqlaydi.</div>
-					<div style="margin-top:16px">
-						<button class="bp-btn pri" data-act="yangi">${__("Yangi Oylik Budjet")}</button>
-						${(d.oylar || []).length ? `<div class="bp-note" style="margin-top:12px">Mavjud oylar: ${d.oylar.map(esc).join(", ")}</div>` : ""}
+					<div style="margin-top:16px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+						${d.yillik_bor ? `<button class="bp-btn pri" data-act="yillikdan">${__("Yillik budjetdan yaratish")}</button>` : ""}
+						<button class="bp-btn ${d.yillik_bor ? "" : "pri"}" data-act="yangi">${__("Bo'sh Oylik Budjet")}</button>
 					</div>
+					${d.yillik_bor ? `<div class="bp-note" style="margin-top:10px">Yillik budjet tasdiqlangan — oylik reja limitlardan QORALAMA bo'lib yaratiladi, ko'rib to'g'rilaysiz.</div>` : ""}
+					${(d.oylar || []).length ? `<div class="bp-note" style="margin-top:8px">Mavjud oylar: ${d.oylar.map(esc).join(", ")}</div>` : ""}
 				</div>`
 			);
 			sarlavhaUla();
 			$joy.find('[data-act="yangi"]').on("click", () => {
 				frappe.new_doc("Oylik Budjet", { oy: holat.oy });
+			});
+			$joy.find('[data-act="yillikdan"]').on("click", () => {
+				frappe.call({
+					method: "target_zenit.target_zenit.api.budjet.oylik_rejani_yillikdan_toldir",
+					args: { oy: holat.oy },
+					freeze: true,
+					freeze_message: __("Yillik limitlardan yaratilmoqda…"),
+					callback(r) {
+						if (r.message) frappe.set_route("Form", "Oylik Budjet", r.message);
+					},
+				});
 			});
 			return;
 		}
@@ -166,16 +188,35 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		const maxT = Math.max(...tushum.map((m) => m.reja), 1);
 		const maxC = Math.max(...chiqim.map((m) => m.reja), 1);
 
+		// yillik limitdan sezilarli farq bo'lsa ogohlantirish (0,5% dan katta)
+		const limitFarqi = (m) =>
+			m.yillik_limit != null && Math.abs(m.reja - m.yillik_limit) > Math.max(m.yillik_limit * 0.005, 10000)
+				? `<div style="font-size:11px;color:#9a5b00;font-weight:600">Yillik limit: ${mln(m.yillik_limit)} mln (farq ${mlnS(m.reja - m.yillik_limit)})</div>`
+				: "";
+
 		const qator = (m, rang, mx) => `
 			<div class="bp-row">
 				<div>
 					<div style="font-size:13px;font-weight:500${m.reja ? "" : ";color:#5f6b76"}">${esc(m.nomi)}</div>
 					${m.asos ? `<div style="font-size:11px;color:#5f6b76">${esc(m.asos)}</div>` : ""}
 					${m.valyuta_summa ? `<div style="font-size:11px;color:#5f6b76">${m.valyuta_summa.toLocaleString("ru-RU")} $ × kurs</div>` : ""}
+					${limitFarqi(m)}
 					${m.reja ? `<div class="bp-bar" style="margin-top:6px"><div style="width:${Math.min(100, m.reja / mx * 100)}%;background:${rang}"></div></div>` : ""}
 				</div>
 				<div class="num" style="text-align:right;font-size:14px;font-weight:600${m.reja ? "" : ";color:#5f6b76"}">${m.reja ? mln(m.reja) : "0"}</div>
 			</div>`;
+
+		// kategoriya guruhi sarlavhasi + qatorlar (bitta guruh bo'lsa sarlavhasiz)
+		const guruhBlok = (rows, rang, mx) => {
+			const guruhlar = katGuruhla(rows);
+			if (guruhlar.length <= 1) return rows.map((m) => qator(m, rang, mx)).join("");
+			return guruhlar.map((g) => `
+				<div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;padding:7px 0 4px;border-bottom:2px solid var(--border-color,#e2e6ea)">
+					<span style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#5f6b76">${esc(g.kat)}</span>
+					<span class="num" style="font-size:12.5px;font-weight:700">${mln(g.rows.reduce((a, m) => a + m.reja, 0))}</span>
+				</div>
+				${g.rows.map((m) => qator(m, rang, mx)).join("")}`).join("");
+		};
 
 		return `
 		${kpi4([
@@ -197,14 +238,14 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 					<div class="bp-h3" style="color:#1366AE">Tushum · ${mln(b.tushum_jami)} mln</div>
 					<div class="bp-note">mln so'm</div>
 				</div>
-				<div style="margin-top:8px">${tushum.map((m) => qator(m, "#1366AE", maxT)).join("")}</div>
+				<div style="margin-top:8px">${guruhBlok(tushum, "#1366AE", maxT)}</div>
 			</div>
 			<div class="bp-card" style="padding:20px 24px">
 				<div style="display:flex;justify-content:space-between;align-items:baseline">
 					<div class="bp-h3" style="color:#C2410C">Chiqim · ${mln(b.chiqim_jami)} mln</div>
 					<div class="bp-note">mln so'm</div>
 				</div>
-				<div style="margin-top:8px">${chiqim.map((m) => qator(m, "#C2410C", maxC)).join("")}</div>
+				<div style="margin-top:8px">${guruhBlok(chiqim, "#C2410C", maxC)}</div>
 			</div>
 		</div>
 		<div class="bp-card" style="padding:16px 24px;display:flex;flex-wrap:wrap;gap:24px;align-items:center">
@@ -290,6 +331,21 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		const etibor = d.moddalar.filter((m) =>
 			["Tez sarflanmoqda", "Rejadan oshdi", "Reja yo'q"].includes(m.holat));
 
+		// kategoriya ostki-sarlavhali qatorlar (bitta kategoriya bo'lsa tekis ro'yxat)
+		const katQatorlar = (rows) => {
+			const guruhlar = katGuruhla(rows);
+			if (guruhlar.length <= 1) return rows.map(qator).join("");
+			return guruhlar.map((g) => {
+				const reja = g.rows.reduce((a, m) => a + m.reja, 0);
+				const faktJ = g.rows.reduce((a, m) => a + m.fakt, 0);
+				return `<tr><td class="l" style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#5f6b76;background:var(--subtle-fg,#fbfbfc)">${esc(g.kat)}</td>
+					<td class="num" style="font-size:12px;font-weight:700;background:var(--subtle-fg,#fbfbfc)">${mln(reja)}</td>
+					<td class="num" style="font-size:12px;font-weight:700;background:var(--subtle-fg,#fbfbfc)">${mln(faktJ)}</td>
+					<td colspan="4" style="background:var(--subtle-fg,#fbfbfc)"></td></tr>`
+					+ g.rows.map(qator).join("");
+			}).join("");
+		};
+
 		return `
 		<div class="bp-card" style="padding:14px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:20px">
 			<div class="bp-lbl" style="white-space:nowrap">Oy o'tishi</div>
@@ -309,9 +365,9 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 					<thead><tr><th>Modda</th><th>Reja</th><th>Fakt</th><th>Farq</th><th>%</th><th style="text-align:right">Bajarilish</th><th style="text-align:left">Holat</th></tr></thead>
 					<tbody>
 						${secQator("TUSHUM", b.tushum_jami, d.tushum_fakt, "#1366AE")}
-						${tushum.map(qator).join("")}
+						${katQatorlar(tushum)}
 						${secQator("CHIQIM", b.chiqim_jami, d.chiqim_fakt, "#C2410C")}
-						${chiqim.map(qator).join("")}
+						${katQatorlar(chiqim)}
 						${taqsimlanmaganQator()}
 						<tr class="sec"><td class="l">SOF OQIM</td>
 							<td class="num" style="color:${b.tushum_jami - b.chiqim_jami < 0 ? "#B42318" : "#17632F"}">${mln(b.tushum_jami - b.chiqim_jami)}</td>
