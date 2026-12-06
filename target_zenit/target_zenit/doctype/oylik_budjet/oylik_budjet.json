@@ -153,7 +153,7 @@
  ],
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-05 14:00:00.000000",
+ "modified": "2026-12-06 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "target_zenit",
  "name": "Oylik Budjet",
@@ -166,23 +166,24 @@
    "submit": 1, "write": 1
   },
   {
-   "amend": 1, "cancel": 1, "create": 1, "delete": 1, "email": 1, "export": 1,
-   "print": 1, "read": 1, "report": 1, "role": "Accounts Manager", "share": 1,
-   "submit": 1, "write": 1
+   "create": 1, "delete": 1, "email": 1, "export": 1, "print": 1, "read": 1,
+   "report": 1, "role": "Accounts Manager", "share": 1, "write": 1
   },
   {
    "create": 1, "email": 1, "export": 1, "print": 1, "read": 1, "report": 1,
    "role": "Accounts User", "share": 1, "write": 1
   },
   {
-   "amend": 1, "cancel": 1, "create": 1, "email": 1, "export": 1, "print": 1,
-   "read": 1, "report": 1, "role": "Nigora_Moliya", "share": 1, "submit": 1,
-   "write": 1
+   "create": 1, "email": 1, "export": 1, "print": 1, "read": 1, "report": 1,
+   "role": "Nigora_Moliya", "share": 1, "write": 1
   },
   {
-   "amend": 1, "cancel": 1, "create": 1, "delete": 1, "email": 1, "export": 1,
-   "print": 1, "read": 1, "report": 1, "role": "Xojakbar_Operator", "share": 1,
-   "submit": 1, "write": 1
+   "amend": 1, "cancel": 1, "email": 1, "export": 1, "print": 1, "read": 1,
+   "report": 1, "role": "CEO", "share": 1, "submit": 1, "write": 1
+  },
+  {
+   "email": 1, "export": 1, "print": 1, "read": 1, "report": 1,
+   "role": "Xojakbar_Operator", "share": 1
   },
   {
    "read": 1, "report": 1, "role": "Budjet ko'ruvchi"

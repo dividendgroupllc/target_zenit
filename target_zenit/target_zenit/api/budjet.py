@@ -283,13 +283,18 @@ def _fakt_yigish(oy, qoidalar, kurs):
 # ----------------------------------------------------------------- so'rovlar
 
 def _sorovlar(oy, mop_valyuta, kurs):
-	"""Oyning ochiq to'lov so'rovlari (Navbatda/Qisman/Surildi) — so'mda."""
+	"""Oyning ochiq va CEO TASDIQLAGAN so'rovlari — so'mda.
+
+	Maker-checker: tasdiqlanmagan (Kutilmoqda/Rad) so'rov navbatga tushmaydi
+	va kassirga ko'rinmaydi — faqat panelning «tasdiq kutilmoqda» bo'limida turadi.
+	"""
 	yil, oy_raqam, kunlar = _oy_chegara(oy)
 	rows = frappe.get_all(
 		"Tolov Sorovi",
 		filters={
 			"sana": ("between", [date(yil, oy_raqam, 1), date(yil, oy_raqam, kunlar)]),
 			"holat": ("in", ["Navbatda", "Qisman", "Surildi"]),
+			"tasdiq_holati": "Tasdiqlandi",
 		},
 		fields=[
 			"name", "sana", "transaction_type", "party_type", "party",
@@ -717,6 +722,22 @@ def get_panel(oy=None, kun=None):
 					}
 				)
 
+	# ---- CEO tasdig'i kutilayotgan so'rovlar (oyidan qat'i nazar) ----
+	tasdiq_kutilmoqda = frappe.get_all(
+		"Tolov Sorovi",
+		filters={
+			"holat": ("in", ["Navbatda", "Qisman", "Surildi"]),
+			"tasdiq_holati": ("in", ["Kutilmoqda", "Rad etildi"]),
+		},
+		fields=["name", "sana", "transaction_type", "party_type", "party",
+				"expense_account", "mode_of_payment", "summa", "muhimlik",
+				"izoh", "budjet_moddasi", "tasdiq_holati", "rad_sababi", "owner"],
+		order_by="sana asc, creation asc",
+		limit=100,
+	)
+	for s in tasdiq_kutilmoqda:
+		s.sana = str(s.sana)
+
 	# ---- ma'lumot uchun qarzlar ----
 	qarzlar = _qarzlar(company, kurs)
 
@@ -750,6 +771,8 @@ def get_panel(oy=None, kun=None):
 		"kpi": kpi,
 		"alerts": alerts,
 		"qarzlar": qarzlar,
+		"tasdiq_kutilmoqda": tasdiq_kutilmoqda,
+		"ceo_mi": _ceo_mi(),
 	}
 
 
@@ -890,6 +913,62 @@ def yangi_oy_rejasi(manba):
 		m.otgan_oy_fakt = fakt["modda_jami"].get(eski.moddalar[i].name, 0)
 	yangi.insert()
 	return yangi.name
+
+
+# ------------------------------------------------------------- CEO tasdig'i
+
+def _ceo_mi():
+	rollar = frappe.get_roles()
+	return "CEO" in rollar or "System Manager" in rollar
+
+
+def _tasdiq_guard():
+	if not _ceo_mi():
+		frappe.throw(
+			_("To'lov so'rovini tasdiqlash/rad etish faqat CEO vakolatida"),
+			frappe.PermissionError,
+		)
+
+
+@frappe.whitelist()
+def sorovni_tasdiqla(name):
+	"""CEO: so'rovni tasdiqlash — shundan keyin navbatga tushadi (band bo'ladi)."""
+	_tasdiq_guard()
+	sorov = frappe.get_doc("Tolov Sorovi", name)
+	if sorov.holat in ("To'landi", "Bekor"):
+		frappe.throw(_("So'rov allaqachon yakunlangan: {0}").format(sorov.holat))
+	sorov.db_set(
+		{
+			"tasdiq_holati": "Tasdiqlandi",
+			"tasdiqlagan": frappe.session.user,
+			"tasdiq_vaqti": frappe.utils.now_datetime(),
+			"rad_sababi": None,
+		}
+	)
+	sorov.add_comment("Comment", _("CEO tasdiqladi"))
+	return {"tasdiq_holati": "Tasdiqlandi"}
+
+
+@frappe.whitelist()
+def sorovni_rad_et(name, sabab):
+	"""CEO: so'rovni rad etish (sabab majburiy). Rad etilgan so'rov navbatga kirmaydi;
+	moliyachi uni o'zgartirsa — qayta tasdiqqa keladi."""
+	_tasdiq_guard()
+	if not (sabab or "").strip():
+		frappe.throw(_("Rad sababi yozilishi shart"))
+	sorov = frappe.get_doc("Tolov Sorovi", name)
+	if sorov.holat in ("To'landi", "Bekor"):
+		frappe.throw(_("So'rov allaqachon yakunlangan: {0}").format(sorov.holat))
+	sorov.db_set(
+		{
+			"tasdiq_holati": "Rad etildi",
+			"tasdiqlagan": frappe.session.user,
+			"tasdiq_vaqti": frappe.utils.now_datetime(),
+			"rad_sababi": sabab.strip(),
+		}
+	)
+	sorov.add_comment("Comment", _("CEO rad etdi: {0}").format(sabab.strip()))
+	return {"tasdiq_holati": "Rad etildi"}
 
 
 @frappe.whitelist()

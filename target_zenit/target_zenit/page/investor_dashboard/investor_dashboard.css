@@ -705,3 +705,14 @@
 .tz-inv .qd-bar-bosh { border:1.5px dashed var(--line-strong); background:transparent; border-bottom:0; border-radius:6px 6px 0 0; }
 .tz-inv .qd-oymsel { display:inline-block; }
 .tz-inv .qd-oymsel .tz-msel-btn { min-width:160px; }
+
+/* Debitorka: JE kategoriya akkordeonlari */
+.tz-inv .qd-jebloks { display:flex; flex-direction:column; gap:6px; margin-top:10px; }
+.tz-inv .qd-jeblok { border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+.tz-inv .qd-jeblok.open { border-color:var(--line-strong); }
+.tz-inv .qd-jerow2 { display:grid; grid-template-columns:18px minmax(170px, 300px) minmax(0,1fr) 170px; align-items:center; gap:10px; width:100%; border:0; background:var(--card-2); padding:9px 12px; cursor:pointer; font:inherit; color:var(--ink); text-align:left; }
+.tz-inv .qd-jerow2:hover { background:var(--brand-wash); }
+.tz-inv .qd-jebar { display:block; height:13px; background:var(--card); border:1px solid var(--line); border-radius:5px; overflow:hidden; }
+.tz-inv .qd-jebar i { display:block; height:100%; background:var(--qt-yotoq); border-radius:4px; }
+.tz-inv .qd-jeblok .qd-jetable { margin:0; border-top:1px solid var(--line); max-height:380px; }
+@media (max-width:760px) { .tz-inv .qd-jerow2 { grid-template-columns:18px minmax(0,1fr) 120px; } .tz-inv .qd-jerow2 .qd-jebar { display:none; } }

@@ -98,9 +98,9 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 					<button data-v="fakt" class="${holat.view === "fakt" ? "on" : ""}">Reja · Fakt</button>
 					<button data-v="kunlik" class="${holat.view === "kunlik" ? "on" : ""}">Kunlik</button>
 				</div>
-				${b ? `<button class="bp-btn" data-act="tahrir">${__("Tahrirlash")}</button>` : ""}
-				${b && b.docstatus === 1 ? `<button class="bp-btn" data-act="yangi-oy">${__("Yangi oy rejasi")}</button>` : ""}
-				<button class="bp-btn pri" data-act="sorov">+ ${__("To'lov so'rovi")}</button>
+				${b && frappe.model.can_write("Oylik Budjet") ? `<button class="bp-btn" data-act="tahrir">${__("Tahrirlash")}</button>` : ""}
+				${b && b.docstatus === 1 && frappe.model.can_create("Oylik Budjet") ? `<button class="bp-btn" data-act="yangi-oy">${__("Yangi oy rejasi")}</button>` : ""}
+				${frappe.model.can_create("Tolov Sorovi") ? `<button class="bp-btn pri" data-act="sorov">+ ${__("To'lov so'rovi")}</button>` : ""}
 			</div>
 		</div>`;
 	}
@@ -426,6 +426,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		const qizil = d.kpi.birinchi_qizil_kun;
 
 		return `
+		${tasdiqBolimi()}
 		${kpi4([
 			{ l: `Mavjud pul · ${bugunKun}-kun`, v: mln(bugun.open + bugun.inc), s: `Kun boshi ${mln(bugun.open)} + kirim ${mln(bugun.inc)}${d.kpi.yolda > 0.01e6 ? ` · yo'lda (Payme, Click, terminal) ${mln(d.kpi.yolda)}` : ""}` },
 			{ l: "Bugun to'lanadi", v: mln(d.kpi.bugun_tolanadi), rang: "#17632F", top: "#17632F", s: `${bugun.rows.filter((r) => r.st !== "surildi").length} ta to'lov${bugun.rows.some((r) => r.st === "qisman") ? ", qismani bor" : ""}` },
@@ -485,6 +486,39 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		</div>`;
 	}
 
+	// «CEO tasdig'i kutilmoqda» — maker-checker bosqichi: tasdiqlanmagan so'rov
+	// navbatga tushmaydi. Tugmalar faqat CEO/System Manager'ga ko'rinadi.
+	function tasdiqBolimi() {
+		const d = holat.data;
+		const rows = d.tasdiq_kutilmoqda || [];
+		if (!rows.length) return "";
+		return `<div class="bp-card" style="margin-bottom:20px;border-top:3px solid #9A5B00">
+			<div class="bp-pad" style="padding-bottom:4px;display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px">
+				<div class="bp-h3">CEO tasdig'i kutilmoqda · ${rows.length} ta so'rov</div>
+				<div class="bp-note">${d.ceo_mi ? "Tasdiqlangani navbatga tushadi, rad etilgani moliyachiga qaytadi" : "Tasdiqlash — CEO vakolatida"}</div>
+			</div>
+			<div class="bp-scroll"><table class="bp-table">
+				<thead><tr><th style="text-align:left">Sana</th><th style="text-align:left">To'lov</th><th style="text-align:left">Kassa</th><th>Summa</th><th style="text-align:left">Holat</th>${d.ceo_mi ? "<th></th>" : ""}</tr></thead>
+				<tbody>${rows.map((s) => `
+					<tr>
+						<td class="l num">${esc((s.sana || "").slice(5))}</td>
+						<td class="l"><div style="font-weight:500"><a href="/app/tolov-sorovi/${encodeURIComponent(s.name)}">${esc(s.izoh || s.budjet_moddasi || s.party || s.expense_account || s.name)}</a></div>
+							<div class="bp-note">${esc(s.budjet_moddasi || "")}${s.muhimlik ? " · " + esc(s.muhimlik) : ""}${s.transaction_type === "Приход" ? " · kirim" : ""}</div></td>
+						<td class="l bp-note">${esc(s.mode_of_payment || "")}</td>
+						<td class="num">${mln(s.summa)}</td>
+						<td class="l">${s.tasdiq_holati === "Rad etildi"
+							? `<span class="bp-chipst c-red">Rad etildi</span>${s.rad_sababi ? `<div class="bp-note">${esc(s.rad_sababi)}</div>` : ""}`
+							: '<span class="bp-chipst c-amb">Kutilmoqda</span>'}</td>
+						${d.ceo_mi ? `<td style="white-space:nowrap">
+							<button class="bp-btn ok" style="min-height:28px;padding:0 10px;font-size:12px" data-ceo-ok="${esc(s.name)}">${__("Tasdiqlash")}</button>
+							<button class="bp-btn" style="min-height:28px;padding:0 10px;font-size:12px;color:#b42318" data-ceo-rad="${esc(s.name)}">${__("Rad")}</button>
+						</td>` : ""}
+					</tr>`).join("")}
+				</tbody>
+			</table></div>
+		</div>`;
+	}
+
 	function kpi4(items) {
 		return `<div class="bp-g4">${items.map((k) => `
 			<div class="bp-card bp-pad bp-kpi ${k.neg ? "neg" : ""}" ${k.top ? `style="border-top:3px solid ${k.top}"` : ""}>
@@ -535,9 +569,9 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 					<td class="l">${chipM(r.muhimlik)}</td>
 					<td class="num">${mln(r.summa)}</td>
 					<td class="l">${chipSt(r, d1)}</td>
-					<td style="white-space:nowrap">
+					<td style="white-space:nowrap">${frappe.model.can_write("Tolov Sorovi") ? `
 						<button class="bp-btn bp-ikon" data-sorov-edit="${esc(r.sorov)}" title="${__("Tahrirlash")}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg></button>
-						<button class="bp-btn bp-ikon" data-sorov-del="${esc(r.sorov)}" data-sorov-nomi="${esc(r.nomi)}" title="${__("O'chirish")}" style="color:#b42318"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg></button>
+						<button class="bp-btn bp-ikon" data-sorov-del="${esc(r.sorov)}" data-sorov-nomi="${esc(r.nomi)}" title="${__("O'chirish")}" style="color:#b42318"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg></button>` : ""}
 					</td>
 				</tr>`).join("")}
 			</tbody>
@@ -607,6 +641,35 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			$joy.find("[data-day-detail]").html(kunTafsilot(holat.kun));
 		});
 		$joy.find('[data-act="tasdiqla"]').on("click", tasdiqlaDialog);
+		$joy.find("[data-ceo-ok]").on("click", function () {
+			frappe.call({
+				method: "target_zenit.target_zenit.api.budjet.sorovni_tasdiqla",
+				args: { name: $(this).attr("data-ceo-ok") },
+				freeze: true,
+				callback() {
+					frappe.show_alert({ message: __("Tasdiqlandi — navbatga tushdi"), indicator: "green" });
+					yukla();
+				},
+			});
+		});
+		$joy.find("[data-ceo-rad]").on("click", function () {
+			const nom = $(this).attr("data-ceo-rad");
+			frappe.prompt(
+				{ fieldname: "sabab", label: __("Rad sababi"), fieldtype: "Small Text", reqd: 1 },
+				(q) => {
+					frappe.call({
+						method: "target_zenit.target_zenit.api.budjet.sorovni_rad_et",
+						args: { name: nom, sabab: q.sabab },
+						freeze: true,
+						callback() {
+							frappe.show_alert({ message: __("Rad etildi"), indicator: "orange" });
+							yukla();
+						},
+					});
+				},
+				__("So'rovni rad etish"), __("Rad etish")
+			);
+		});
 		$joy.find("[data-sorov-edit]").on("click", function () {
 			const nom = $(this).attr("data-sorov-edit");
 			frappe.call({

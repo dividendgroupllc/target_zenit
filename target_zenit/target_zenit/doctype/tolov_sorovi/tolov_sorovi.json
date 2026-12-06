@@ -25,6 +25,12 @@
   "column_break_3",
   "qisman_mumkin",
   "budjet_moddasi",
+  "section_break_tasdiq",
+  "tasdiq_holati",
+  "tasdiqlagan",
+  "column_break_5",
+  "tasdiq_vaqti",
+  "rad_sababi",
   "section_break_holat",
   "holat",
   "tolangan_summa",
@@ -167,6 +173,46 @@
    "read_only": 1
   },
   {
+   "fieldname": "section_break_tasdiq",
+   "fieldtype": "Section Break",
+   "label": "CEO tasdig'i"
+  },
+  {
+   "default": "Kutilmoqda",
+   "description": "QAROR: har bir chiqim so'rovini CEO tasdiqlaydi (chegara sozlamada, hozir 0). Tasdiqlangan so'rov o'zgartirilsa — qayta tasdiqqa qaytadi. Navbat faqat tasdiqlanganlarni to'laydi.",
+   "fieldname": "tasdiq_holati",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Tasdiq holati",
+   "options": "Kutilmoqda\nTasdiqlandi\nRad etildi",
+   "read_only": 1
+  },
+  {
+   "fieldname": "tasdiqlagan",
+   "fieldtype": "Link",
+   "label": "Tasdiqlagan",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_5",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "tasdiq_vaqti",
+   "fieldtype": "Datetime",
+   "label": "Tasdiq vaqti",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.tasdiq_holati=='Rad etildi'",
+   "fieldname": "rad_sababi",
+   "fieldtype": "Small Text",
+   "label": "Rad sababi",
+   "read_only": 1
+  },
+  {
    "fieldname": "section_break_holat",
    "fieldtype": "Section Break",
    "label": "Holat"
@@ -211,7 +257,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-05 14:00:00.000000",
+ "modified": "2026-12-06 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "target_zenit",
  "name": "Tolov Sorovi",
@@ -235,8 +281,12 @@
    "report": 1, "role": "Nigora_Moliya", "share": 1, "write": 1
   },
   {
-   "create": 1, "delete": 1, "email": 1, "export": 1, "print": 1, "read": 1,
-   "report": 1, "role": "Xojakbar_Operator", "share": 1, "write": 1
+   "email": 1, "export": 1, "print": 1, "read": 1, "report": 1,
+   "role": "Xojakbar_Operator", "share": 1
+  },
+  {
+   "email": 1, "export": 1, "print": 1, "read": 1, "report": 1,
+   "role": "CEO", "share": 1, "write": 1
   },
   {
    "read": 1, "report": 1, "role": "Budjet ko'ruvchi"

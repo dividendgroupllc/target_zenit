@@ -9,9 +9,14 @@ Panel: **/app/budjet-paneli** — uchta ko'rinish: *Reja* · *Reja · Fakt* · *
 
 | Rol | Nima qiladi |
 | --- | --- |
-| Accounts User / Nigora_Moliya | Reja tuzadi, to'lov so'rovi kiritadi |
-| Accounts Manager / Nigora_Moliya | Oylik Budjetni submit qiladi, navbatni **Tasdiqlaydi** |
-| Budjet ko'ruvchi | Faqat ko'radi (investor, rahbar) — rol User'ga qo'lda tayinlanadi |
+| Moliyachi (Nigora_Moliya / Accounts User) | Yillik va oylik rejani TUZADI, to'lov so'rovi kiritadi — tasdiqlay olmaydi |
+| **CEO** | Yillik/oylik budjetni submit qiladi; HAR BIR chiqim so'rovini paneldagi «CEO tasdig'i kutilmoqda» bo'limida tasdiqlaydi yoki rad etadi (chegara Budjet Sozlamalarida, hozir 0) |
+| Kassir (Xojakbar_Operator) | FAQAT ijro: tasdiqlangan navbatni «Tasdiqlash → Kassa» qiladi; reja/so'rov tahriri yopiq |
+| Budjet ko'ruvchi | Faqat ko'radi (investor, audit) |
+
+Maker-checker zanjiri: moliyachi kiritadi → CEO tasdiqlaydi → kassir to'laydi.
+Tasdiqlanmagan so'rov navbatga TUSHMAYDI; tasdiqlangan so'rov o'zgartirilsa —
+avtomatik qayta tasdiqqa qaytadi.
 
 ## Birinchi oy rejasini tuzish
 

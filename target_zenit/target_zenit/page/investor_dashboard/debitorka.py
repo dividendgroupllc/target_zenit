@@ -223,27 +223,37 @@ def get_debitorka():
     bo["meta"]["qarzdor_soni"] = len(hamma)
     bo["meta"]["jami_ost"] = round(sum(jami[k]["ost"] for k in KATLAR), 2)
 
-    # ---- avanslar: kim kelasi oylar uchun oldindan to'lagan ----
-    av = sorted((r for r in rejalar if flt(r.avans_summa) > 0.01),
-                key=lambda r: -flt(r.avans_summa))
-    bo["avanslar"] = [{"ism": r.student_name or r.student, "sinf": (r.sinf or "").strip() or "Sinfsiz",
-                       "summa": round(flt(r.avans_summa), 2)} for r in av]
-    bo["meta"]["avans"] = round(sum(a["summa"] for a in bo["avanslar"]), 2)
-    bo["meta"]["avans_soni"] = len(bo["avanslar"])
-
-    # ---- kunlik seriya (umumiy + har oy o'z nachisleniyasi kesimida) ----
+    # ---- kunlik seriya + AVANS (faqat real oldindan to'lovlar, investor JE kirmaydi) ----
+    av = None
     try:
-        bo["kunlik"], bo["kunlik_oy"] = _kunlik_seriya(rmap, rows, si_itemlar, si_sana)
+        bo["kunlik"], bo["kunlik_oy"], av = _kunlik_seriya(rmap, rows, si_itemlar, si_sana)
     except Exception:
         frappe.log_error(frappe.get_traceback(), "debitorka: kunlik seriya")
         bo["kunlik"], bo["kunlik_oy"] = [], {}
+    if av:
+        bo["avanslar"] = av["royxat"]
+        bo["avanslar_oy"] = av["oy_royxat"]
+        bo["avans_oy"] = av["oylar"]
+        bo["meta"]["avans"] = av["hozir"]
+        bo["meta"]["avans_soni"] = av["hozir_soni"]
+    else:
+        # zaxira: engine qiymatlari (investor mablag'lari ham ichida bo'ladi)
+        avv = sorted((r for r in rejalar if flt(r.avans_summa) > 0.01),
+                     key=lambda r: -flt(r.avans_summa))
+        bo["avanslar"] = [{"ism": r.student_name or r.student,
+                           "sinf": (r.sinf or "").strip() or "Sinfsiz",
+                           "summa": round(flt(r.avans_summa), 2)} for r in avv]
+        bo["avanslar_oy"] = {}
+        bo["avans_oy"] = {}
+        bo["meta"]["avans"] = round(sum(a["summa"] for a in bo["avanslar"]), 2)
+        bo["meta"]["avans_soni"] = len(bo["avanslar"])
 
     # ---- investorlarga chiqqan to'lovlar (kassasiz, JE orqali) ----
     try:
         bo["je_chiqim"] = _je_chiqimlar(rmap)
     except Exception:
         frappe.log_error(frappe.get_traceback(), "debitorka: je chiqimlar")
-        bo["je_chiqim"] = {"jami": 0.0, "soni": 0, "yonalishlar": [], "royxat": []}
+        bo["je_chiqim"] = {"jami": 0.0, "soni": 0, "kategoriyalar": [], "royxat": []}
     return bo
 
 
@@ -258,7 +268,7 @@ def _je_chiqimlar(rmap):
     tushmaydi) va qarshi DEBET investor mijoz hisobiga tushadi. Yo'nalish =
     qarshi oyoqning kontragenti (yoki hisobi); bir JE'da bir nechta qarshi oyoq
     bo'lsa, summa debet ulushiga proportsional bo'linadi."""
-    bosh = {"jami": 0.0, "soni": 0, "yonalishlar": [], "royxat": []}
+    bosh = {"jami": 0.0, "soni": 0, "kategoriyalar": [], "royxat": []}
     kredit = frappe.db.sql(
         """SELECT je.name, je.posting_date, je.user_remark, jea.party,
                   SUM(jea.credit_in_account_currency - jea.debit_in_account_currency) net
@@ -305,6 +315,19 @@ def _je_chiqimlar(rmap):
         import re
         return re.sub(r"\s*-\s*[A-Z]{1,5}$", "", leg.account or "")
 
+    def _kategoriya(nom):
+        """Yo'nalishni investor guruhiga keltirish (foydalanuvchi belgilagan 4 guruh)."""
+        t = (nom or "").lower()
+        if "kamoliddin" in t:
+            return "Investor Kamoliddin o'quvchilari"
+        if "xusniddin" in t or "husniddin" in t:
+            return "Investor Xusniddin o'quvchilari"
+        if "yordam" in t:
+            return "Jalilov B yordam"
+        if "jalilov" in t:
+            return "Jalilov B o'quvchilari"
+        return "Boshqa"
+
     yon = defaultdict(lambda: {"jami": 0.0, "soni": 0})
     royxat = []
     for r in kredit:
@@ -318,14 +341,16 @@ def _je_chiqimlar(rmap):
             if summa <= 0.01:
                 continue
             nom = _yonalish(leg)
-            yon[nom]["jami"] += summa
-            yon[nom]["soni"] += 1
+            kat = _kategoriya(nom)
+            yon[kat]["jami"] += summa
+            yon[kat]["soni"] += 1
             royxat.append({"sana": str(r.posting_date), "oquvchi": inf["ism"], "sinf": inf["sinf"],
-                           "yonalish": nom, "izoh": (r.user_remark or "").strip()[:140],
+                           "kategoriya": kat, "yonalish": nom,
+                           "izoh": (r.user_remark or "").strip()[:140],
                            "summa": round(summa, 2), "je": r.name})
     royxat.sort(key=lambda x: (x["sana"], x["je"]), reverse=True)
-    bosh["royxat"] = royxat[:500]
-    bosh["yonalishlar"] = sorted(
+    bosh["royxat"] = royxat[:800]
+    bosh["kategoriyalar"] = sorted(
         ({"nom": n, "jami": round(v["jami"], 2), "soni": v["soni"]} for n, v in yon.items()),
         key=lambda x: -x["jami"])
     bosh["jami"] = round(sum(v["jami"] for v in yon.values()), 2)
@@ -337,8 +362,9 @@ def _je_chiqimlar(rmap):
 # Kunlik seriya — reja qatorlari + real to'lov sanalari
 # ===========================================================================
 def _tolovlar(customers):
-    """customer -> [(sana, summa UZS, kategoriya|None)] — PE (Receive) + JE kredit.
-    Qaytimlar kiritilmaydi: yakuniy moslik baribir reja qatoriga qotiriladi."""
+    """customer -> [(sana, summa UZS, kategoriya|None, 'pe'|'je')] — PE (naqd) + JE
+    (investor o'tkazmasi). Qaytimlar kiritilmaydi: yakuniy moslik baribir reja
+    qatoriga qotiriladi."""
     out = defaultdict(list)
     if not customers:
         return out
@@ -354,7 +380,8 @@ def _tolovlar(customers):
     ):
         uzs = flt(r.paid_amount) if r.f == "UZS" else flt(r.received_amount)
         if uzs > 0.005:
-            out[r.party].append((str(r.posting_date), uzs, KASSA_KAT.get(r.payment_category or "")))
+            out[r.party].append((str(r.posting_date), uzs,
+                                 KASSA_KAT.get(r.payment_category or ""), "pe"))
     for r in frappe.db.sql(
         """SELECT jea.party, je.posting_date,
                   SUM(jea.credit_in_account_currency - jea.debit_in_account_currency) net
@@ -367,34 +394,40 @@ def _tolovlar(customers):
         (tuple(customers),), as_dict=True,
     ):
         if flt(r.net) > 0.005:
-            out[r.party].append((str(r.posting_date), flt(r.net), None))
+            out[r.party].append((str(r.posting_date), flt(r.net), None, "je"))
     for v in out.values():
         v.sort(key=lambda x: x[0])
     return out
 
 
 def _kunlik_seriya(rmap, rows, si_itemlar, si_sana):
-    """Har kun uchun kategoriya kesimida qarz qoldig'i.
+    """Har kun uchun kategoriya kesimida qarz qoldig'i + AVANS hisobi.
 
-    Har reja qatorining bugungi (engine) holati qat'iy: target = amount − outstanding.
-    To'lovlar xronologik taqsimlanadi (kassa kategoriyasi bo'lsa — o'sha turga,
-    aks holda o'quv qatorlariga, eskisi birinchi), har qator o'z targetidan
-    oshmaydi; yetmay qolgani oxirgi to'lov sanasiga yoziladi — shunda seriya
-    oxiri report bilan aynan tenglashadi."""
+    Har reja qatorining bugungi (engine) holati qat'iy nishon: target = amount −
+    outstanding. O'quvchining to'lovlari (PE=naqd, JE=investor o'tkazmasi)
+    XRONOLOGIK qayta o'ynaladi:
+      * to'lov BOSHLANGAN qatorlarni yopadi (avval o'z turi, keyin o'quv);
+      * ortgani NAVBATGA (avans) tushadi — PE ortig'i = ota-onaning REAL
+        oldindan to'lovi (oy bo'yicha qayd etiladi: "Sentabrda avansga tushdi"),
+        JE ortig'i = investor mablag'i (avans kartasiga KIRMAYDI);
+      * yangi oy nachisleniyasi kelganda navbatdagi avans FIFO ishlatiladi;
+      * yetmay qolgani oxirgi hodisa sanasiga yoziladi — seriya oxiri va har
+        qator «Оплаты учеников» bilan AYNAN tenglashadi.
+    """
     cust_of = {nom: r.customer for nom, r in rmap.items() if r.customer}
     tolovlar = _tolovlar(set(cust_of.values()))
 
-    # reja -> kategoriya bo'yicha qatorlar: [start, amount, target, alloc, events]
-    qatorlar = defaultdict(lambda: {k: [] for k in KATLAR})
+    # reja -> qatorlar (hamma kategoriya bitta ro'yxatda, start bo'yicha)
+    qatorlar = defaultdict(list)
     for r in rows:
         if not r.manba_hujjat:
             k = _oy_kalit(r.oy_label)
             if not k or flt(r.amount) <= 0.005:
                 continue
             target = max(0.0, min(flt(r.amount), flt(r.amount) - flt(r.outstanding)))
-            qatorlar[r.parent]["oquv"].append(
-                {"start": f"{k[0]}-01", "oy": k[0], "amount": flt(r.amount), "target": target,
-                 "alloc": 0.0, "events": []})
+            qatorlar[r.parent].append(
+                {"start": f"{k[0]}-01", "oy": k[0], "cat": "oquv", "amount": flt(r.amount),
+                 "target": target, "alloc": 0.0, "events": []})
             continue
         lst = si_itemlar.get(r.manba_hujjat) or []
         tot = sum(a for _, a in lst)
@@ -410,64 +443,106 @@ def _kunlik_seriya(rmap, rows, si_itemlar, si_sana):
             if amount <= 0.005:
                 continue
             target = max(0.0, min(amount, amount - flt(r.outstanding) * u))
-            qatorlar[r.parent][kal].append(
-                {"start": start, "oy": start[:7], "amount": amount, "target": target,
-                 "alloc": 0.0, "events": []})
+            qatorlar[r.parent].append(
+                {"start": start, "oy": start[:7], "cat": kal, "amount": amount,
+                 "target": target, "alloc": 0.0, "events": []})
 
-    delta = {k: defaultdict(float) for k in KATLAR}   # kategoriya -> sana -> o'zgarish
-    # oy kesimi: oy -> kategoriya -> sana -> o'zgarish ("Sentabr qarzi kunma-kun")
+    delta = {k: defaultdict(float) for k in KATLAR}
     delta_oy = defaultdict(lambda: {k: defaultdict(float) for k in KATLAR})
-    oy_boshi = {}                                      # oy -> eng birinchi hodisa sanasi
+    oy_boshi = {}
     min_sana = None
+    # avans hisobi (faqat PE — real oldindan to'lovlar)
+    avans_oy = defaultdict(float)
+    avans_oy_studs = defaultdict(set)
+    avans_detail = defaultdict(float)   # (reja, oy) -> summa
+    avans_now = defaultdict(float)      # reja -> bugungi real avans
 
-    def _yut(qlist, sana, summa):
-        for q in qlist:
-            if summa <= 0.005:
-                break
-            cap = q["target"] - q["alloc"]
-            if cap <= 0.005 or sana < q["start"]:
-                continue
-            take = min(cap, summa)
+    for reja, rlist in qatorlar.items():
+        rlist.sort(key=lambda q: q["start"])
+        for q in rlist:
+            delta[q["cat"]][q["start"]] += q["amount"]
+            delta_oy[q["oy"]][q["cat"]][q["start"]] += q["amount"]
+            if q["oy"] not in oy_boshi or q["start"] < oy_boshi[q["oy"]]:
+                oy_boshi[q["oy"]] = q["start"]
+            if min_sana is None or q["start"] < min_sana:
+                min_sana = q["start"]
+
+        evs = [(q["start"], 0, "acc", q) for q in rlist]
+        for sana, summa, kat, kind in tolovlar.get(cust_of.get(reja), ()):
+            evs.append((sana, 1, "pay", (summa, kat, kind)))
+        evs.sort(key=lambda e: (e[0], e[1]))
+
+        navbat = []   # [{kind, amt}] — FIFO avans navbati
+        oxirgi = None
+
+        def _ol(q, sana, take):
             q["alloc"] += take
             q["events"].append((sana, take))
-            summa -= take
-        return summa
 
-    for reja, cats in qatorlar.items():
-        for k in KATLAR:
-            cats[k].sort(key=lambda q: q["start"])
-            for q in cats[k]:
-                delta[k][q["start"]] += q["amount"]
-                delta_oy[q["oy"]][k][q["start"]] += q["amount"]
-                if q["oy"] not in oy_boshi or q["start"] < oy_boshi[q["oy"]]:
-                    oy_boshi[q["oy"]] = q["start"]
-        cust = cust_of.get(reja)
-        pays = tolovlar.get(cust, ()) if cust else ()
-        oxirgi = pays[-1][0] if pays else None
-        for sana, summa, kat in pays:
+        def _navbatdan(q, sana):
+            need = q["target"] - q["alloc"]
+            while need > 0.005 and navbat:
+                e = navbat[0]
+                take = min(e["amt"], need)
+                e["amt"] -= take
+                need -= take
+                _ol(q, sana, take)
+                if e["amt"] <= 0.005:
+                    navbat.pop(0)
+
+        for sana, _tr, tur, data in evs:
+            oxirgi = sana
+            if tur == "acc":
+                _navbatdan(data, sana)
+                continue
+            summa, kat, kind = data
             rem = summa
+
+            def _yop(cats, rem, sana=sana):
+                for q in rlist:
+                    if rem <= 0.005:
+                        break
+                    if q["cat"] not in cats or q["start"] > sana:
+                        continue
+                    cap = q["target"] - q["alloc"]
+                    if cap <= 0.005:
+                        continue
+                    take = min(cap, rem)
+                    _ol(q, sana, take)
+                    rem -= take
+                return rem
+
             if kat:
-                rem = _yut(cats[kat], sana, rem)
-            rem = _yut(cats["oquv"], sana, rem)
-            # ortgani — avans (seriyada ko'rinmaydi)
-        # yetmay qolganini yopish: seriya oxiri engine bilan aynan tenglashsin
-        for k in KATLAR:
-            for q in cats[k]:
+                rem = _yop((kat,), rem)
+            rem = _yop(("oquv",), rem)
+            if rem > 0.005:
+                navbat.append({"kind": kind, "amt": rem})
+                if kind == "pe":
+                    oy = sana[:7]
+                    avans_oy[oy] += rem
+                    avans_oy_studs[oy].add(reja)
+                    avans_detail[(reja, oy)] += rem
+
+        # yakuniy moslashtirish: avval navbatdagi avansdan, so'ng qat'iy
+        for q in rlist:
+            if q["target"] - q["alloc"] > 0.005:
+                sana = max(oxirgi or q["start"], q["start"])
+                _navbatdan(q, sana)
                 farq = q["target"] - q["alloc"]
                 if farq > 0.005:
-                    sana = max(oxirgi or q["start"], q["start"])
-                    q["events"].append((sana, farq))
-                    q["alloc"] += farq
-        for k in KATLAR:
-            for q in cats[k]:
-                if min_sana is None or q["start"] < min_sana:
-                    min_sana = q["start"]
-                for sana, take in q["events"]:
-                    delta[k][sana] -= take
-                    delta_oy[q["oy"]][k][sana] -= take
+                    _ol(q, sana, farq)
+
+        pe_left = sum(e["amt"] for e in navbat if e["kind"] == "pe")
+        if pe_left > 0.01:
+            avans_now[reja] = pe_left
+
+        for q in rlist:
+            for sana, take in q["events"]:
+                delta[q["cat"]][sana] -= take
+                delta_oy[q["oy"]][q["cat"]][sana] -= take
 
     if not min_sana:
-        return [], {}
+        return [], {}, None
     oxir = getdate(nowdate())
 
     def _qur(dl, boshlanish):
@@ -485,4 +560,24 @@ def _kunlik_seriya(rmap, rows, si_itemlar, si_sana):
     kunlik = _qur(delta, min_sana)
     kunlik_oy = {oy: _qur(delta_oy[oy], oy_boshi[oy])
                  for oy in delta_oy if oy in oy_boshi}
-    return kunlik, kunlik_oy
+
+    def _inf(reja):
+        r = rmap.get(reja)
+        return {"ism": (r.student_name or r.student) if r else reja,
+                "sinf": ((r.sinf or "").strip() or "Sinfsiz") if r else "—"}
+
+    oy_royxat = defaultdict(list)
+    for (reja, oy), v in avans_detail.items():
+        oy_royxat[oy].append({**_inf(reja), "summa": round(v, 2)})
+    for lst in oy_royxat.values():
+        lst.sort(key=lambda x: -x["summa"])
+    avans = {
+        "hozir": round(sum(avans_now.values()), 2),
+        "hozir_soni": len(avans_now),
+        "oylar": {oy: {"jami": round(v, 2), "soni": len(avans_oy_studs[oy])}
+                  for oy, v in avans_oy.items()},
+        "royxat": sorted(({**_inf(reja), "summa": round(v, 2)}
+                          for reja, v in avans_now.items()), key=lambda x: -x["summa"]),
+        "oy_royxat": dict(oy_royxat),
+    }
+    return kunlik, kunlik_oy, avans

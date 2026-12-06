@@ -14,12 +14,16 @@ validate'da qulflanadi.
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import flt
+from frappe.utils import flt, now_datetime
 
 from target_zenit.target_zenit.doctype.kassa.kassa import (
 	BASE_PARTY_TYPES,
 	is_expense_party_type,
 )
+
+# Tahriri so'rovni qayta CEO ko'rigiga qaytaradigan maydonlar
+TASDIQ_MAYDONLARI = ("summa", "sana", "transaction_type", "party_type", "party",
+					 "expense_account", "mode_of_payment", "muhimlik")
 
 
 class TolovSorovi(Document):
@@ -30,6 +34,7 @@ class TolovSorovi(Document):
 		self.tolanganini_qulfla()
 		self.kontragentni_tekshir()
 		self.moddaga_bogla()
+		self.tasdiqni_boshqar()
 
 	def tolanganini_qulfla(self):
 		"""To'langan so'rovning asosiy maydonlarini o'zgartirib bo'lmaydi."""
@@ -80,6 +85,71 @@ class TolovSorovi(Document):
 			self.budjet_moddasi = sorov_moddasini_top(self) or ""
 		except Exception:
 			frappe.log_error(frappe.get_traceback(), "Tolov Sorovi moddaga_bogla")
+
+	def tasdiqni_boshqar(self):
+		"""CEO tasdig'i holatini yuritish (maker-checker).
+
+		QAROR: har bir CHIQIM so'rovini CEO ko'radi (chegara sozlamada, hozir 0).
+		  - yangi chiqim so'rovi: chegaradan kichik UZS so'rov -> avto Tasdiqlandi,
+		    aks holda Kutilmoqda;
+		  - Приход (kutilayotgan kirim) tasdiq talab qilmaydi — prognoz xolos;
+		  - TASDIQLANGAN so'rovning muhim maydoni o'zgarsa -> qayta Kutilmoqda;
+		  - RAD etilgani o'zgartirilsa -> qayta Kutilmoqda (qayta topshirildi).
+		"""
+		if frappe.flags.in_budjet_tasdiqlash:
+			return
+
+		if self.transaction_type == "Приход":
+			if self.tasdiq_holati != "Tasdiqlandi":
+				self.tasdiq_holati = "Tasdiqlandi"
+				self.tasdiq_vaqti = now_datetime()
+			return
+
+		if self.is_new():
+			self._avto_tasdiq()
+			return
+
+		eski = self.get_doc_before_save()
+		if not eski:
+			return
+		ozgardi = any(
+			str(self.get(m) or "") != str(eski.get(m) or "") for m in TASDIQ_MAYDONLARI
+		)
+		if not ozgardi:
+			return
+		if eski.tasdiq_holati == "Tasdiqlandi":
+			self.tasdiq_holati = "Kutilmoqda"
+			self.tasdiqlagan = None
+			self.tasdiq_vaqti = None
+			frappe.msgprint(
+				_("So'rov o'zgartirildi — qayta CEO tasdig'iga yuborildi"),
+				indicator="orange",
+			)
+		elif eski.tasdiq_holati == "Rad etildi":
+			self.rad_sababi = None
+			self._avto_tasdiq()
+
+	def _uzs_kassami(self):
+		acc = frappe.db.get_value(
+			"Mode of Payment Account", {"parent": self.mode_of_payment}, "default_account"
+		)
+		valyuta = frappe.db.get_value("Account", acc, "account_currency") if acc else "UZS"
+		return valyuta != "USD"
+
+	def _avto_tasdiq(self):
+		chegara = flt(
+			frappe.db.get_single_value("Budjet Sozlamalari", "ceo_tasdiq_chegarasi")
+		)
+		# USD so'rov summasi valyutada — chegara (so'mda) bilan solishtirilmaydi,
+		# bunday so'rov har doim CEO'ga boradi
+		if chegara and flt(self.summa) <= chegara and self._uzs_kassami():
+			self.tasdiq_holati = "Tasdiqlandi"
+			self.tasdiqlagan = None  # avto (DOA chegarasi ichida)
+			self.tasdiq_vaqti = now_datetime()
+		else:
+			self.tasdiq_holati = "Kutilmoqda"
+			self.tasdiqlagan = None
+			self.tasdiq_vaqti = None
 
 	@property
 	def qolgan_summa(self):

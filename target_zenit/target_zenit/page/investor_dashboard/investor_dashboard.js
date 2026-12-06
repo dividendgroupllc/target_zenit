@@ -71,7 +71,7 @@ class TZInvestorDashboard {
 		this.qdOyCat = "all";       // kategoriya filtri (tepadagi karta bosiladi): "all" | KATLAR
 		this.qdOylar = [];          // oy filtri (ko'p tanlov, label'lar; bo'sh = hammasi)
 		this.qdAvOpen = false;      // avanslar ro'yxati ochiq/yopiq
-		this.qdJeOpen = false;      // investorlarga chiqqanlar ro'yxati ochiq/yopiq
+		this.qdJeCats = new Set();  // investorlarga chiqqanlar: ochilgan kategoriyalar
 		// kassa hisob kartalari uchun rang palitrasi (har shot alohida rang)
 		this.acctColors = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c6)", "var(--good)", "var(--warn)", "var(--c5)"];
 		this.make_skeleton();
@@ -320,8 +320,9 @@ class TZInvestorDashboard {
 			this.qdHover = null;
 			this.renderTab();
 		});
-		body.on("click", "[data-qdje]", () => {
-			this.qdJeOpen = !this.qdJeOpen;
+		body.on("click", "[data-qdjec]", (e) => {
+			const n = String($(e.currentTarget).attr("data-qdjec"));
+			if (this.qdJeCats.has(n)) this.qdJeCats.delete(n); else this.qdJeCats.add(n);
 			this.renderTab();
 		});
 		body.on("click", "[data-qdav]", (e) => {
@@ -384,7 +385,7 @@ class TZInvestorDashboard {
 		this.persMonths = {};
 		this._ovBsAuto = null;
 		this.qt = null; this._qtS = null; this.quHover = null;
-		this.qd = null; this.qdHover = null; this.qdOpen = new Set(); this.qdAvOpen = false; this.qdJeOpen = false;
+		this.qd = null; this.qdHover = null; this.qdOpen = new Set(); this.qdAvOpen = false; this.qdJeCats = new Set();
 		this.page.main.find(".tz-body").html(`<div class="tz-loader">Ma'lumot yuklanyapti…</div>`);
 		frappe.call({
 			method: "target_zenit.target_zenit.page.investor_dashboard.investor_dashboard.get_dashboard_data",
@@ -1578,10 +1579,13 @@ class TZInvestorDashboard {
 				<div class="qd-avhint">${on ? "Grafik filtri faol ✓ — yana bosing: bekor" : "Bosing — grafikda shu guruh"}</div>
 			</div>`;
 		}).join("");
+		const avansSel = this.qdAvansSel(d, sel);
 		const avans = `<div class="card qd-cat qd-click${this.qdAvOpen ? " active" : ""}" data-qdav="1" role="button" tabindex="0" style="border-top:3px solid var(--good)">
-			<div class="qt-kl"><span class="qt-dot" style="background:var(--good)"></span>Avansda turgan pul</div>
-			<div class="qt-kv num" style="color:var(--good-ink)">${this.qtMln(d.meta.avans)} <span class="qt-mln">mln</span></div>
-			<div class="qt-ks" style="margin-top:10px">${d.meta.avans_soni} o'quvchi kelgusi oylar uchun oldindan to'lagan — qarzga aralashmaydi</div>
+			<div class="qt-kl"><span class="qt-dot" style="background:var(--good)"></span>${avansSel ? "Avansga tushgan · tanlangan oylar" : "Avansda turgan pul"}</div>
+			<div class="qt-kv num" style="color:var(--good-ink)">${this.qtMln(avansSel ? avansSel.jami : d.meta.avans)} <span class="qt-mln">mln</span></div>
+			<div class="qt-ks" style="margin-top:10px">${avansSel
+				? `${avansSel.soni} o'quvchi shu oy(lar)da KELGUSI oylar uchun oldindan to'lagan`
+				: `${d.meta.avans_soni} o'quvchi — faqat ota-onaning real oldindan to'lovlari (investor mablag'lari kirmaydi)`}</div>
 			<div class="qd-avhint">${this.qdAvOpen ? "Ro'yxatni yopish ▴" : "Kim to'lagan — ro'yxatni ochish ▾"}</div>
 		</div>`;
 		return `<div class="qd-hero">
@@ -1806,44 +1810,68 @@ class TZInvestorDashboard {
 		tip.prop("hidden", false);
 	}
 
-	// ---- investorlarga chiqqan to'lovlar (kassasiz, JE orqali) ----
+	// ---- investorlarga chiqqan to'lovlar (kassasiz, JE) — 4 guruh akkordeon ----
 	qdJeSec(d) {
-		const je = d.je_chiqim || { jami: 0, soni: 0, yonalishlar: [], royxat: [] };
-		if (!je.yonalishlar.length) return "";
-		const max = Math.max(1, ...je.yonalishlar.map((y) => y.jami));
-		const rows = je.yonalishlar.map((y) => `<div class="qt-arow qd-jerow">
-			<span class="qd-jelab" title="${this.esc(y.nom)} — ${this.fmt(y.jami)} so'm">${this.esc(y.nom)}</span>
-			<div class="qt-hbar qt-hbar-lg"><div style="width:${(y.jami / max * 100).toFixed(1)}%;background:var(--qt-yotoq)"></div></div>
-			<span class="qt-aval num"><b>${this.qtMln(y.jami)}</b> mln · ${y.soni} ta</span>
-		</div>`).join("");
-		const det = !this.qdJeOpen ? "" : `<div class="table-wrap qd-jetable"><table class="qt-table">
-			<thead><tr><th>Sana</th><th>O'quvchi</th><th>Sinf</th><th>Kimga chiqdi</th><th>Izoh</th><th class="r">Summa (so'm)</th></tr></thead>
-			<tbody>${je.royxat.map((r) => `<tr>
-				<td class="num" style="white-space:nowrap">${this.dmy(r.sana)}</td>
-				<td style="font-weight:600">${this.esc(r.oquvchi)}</td>
-				<td style="white-space:nowrap">${this.esc(r.sinf)}</td>
-				<td>${this.esc(r.yonalish)}</td>
-				<td class="qd-jeizoh">${this.esc(r.izoh)}</td>
-				<td class="num r"><b>${this.fmt(r.summa)}</b></td>
-			</tr>`).join("")}</tbody>
-		</table></div>`;
+		const je = d.je_chiqim || { jami: 0, soni: 0, kategoriyalar: [], royxat: [] };
+		if (!je.kategoriyalar.length) return "";
+		const max = Math.max(1, ...je.kategoriyalar.map((y) => y.jami));
+		const blocks = je.kategoriyalar.map((y) => {
+			const open = this.qdJeCats.has(y.nom);
+			const rows = !open ? "" : `<div class="table-wrap qd-jetable"><table class="qt-table">
+				<thead><tr><th>Sana</th><th>O'quvchi</th><th>Sinf</th><th>Qayerdan (hisob)</th><th>Izoh</th><th class="r">Summa (so'm)</th></tr></thead>
+				<tbody>${je.royxat.filter((r) => r.kategoriya === y.nom).map((r) => `<tr>
+					<td class="num" style="white-space:nowrap">${this.dmy(r.sana)}</td>
+					<td style="font-weight:600">${this.esc(r.oquvchi)}</td>
+					<td style="white-space:nowrap">${this.esc(r.sinf)}</td>
+					<td class="qd-jeizoh">${this.esc(r.yonalish)}</td>
+					<td class="qd-jeizoh">${this.esc(r.izoh)}</td>
+					<td class="num r"><b>${this.fmt(r.summa)}</b></td>
+				</tr>`).join("")}</tbody>
+			</table></div>`;
+			return `<div class="qd-jeblok${open ? " open" : ""}">
+				<button type="button" class="qd-jerow2" data-qdjec="${this.esc(y.nom)}" title="${this.fmt(y.jami)} so'm — bosing, ro'yxat ochiladi">
+					<span class="qd-chev">${open ? "▾" : "▸"}</span>
+					<span class="qd-jelab">${this.esc(y.nom)}</span>
+					<span class="qd-jebar"><i style="width:${(y.jami / max * 100).toFixed(1)}%"></i></span>
+					<span class="qt-aval num"><b>${this.qtMln(y.jami)}</b> mln · ${y.soni} ta</span>
+				</button>
+				${rows}
+			</div>`;
+		}).join("");
 		return `<div class="card">
 			<div class="qt-chart-hd">
 				<div><h3>Investorlarga chiqqan to'lovlar <span class="qt-badge qd-jebadge">kassasiz · Journal Entry</span></h3>
-				<div class="qt-ks">Nachisleniyadan keyin JE bilan investor hisobiga o'tkazilganlar — investor farzandlari, yordam pullari va h.k. O'quvchi qarzi yopiladi, kassaga pul tushmaydi.</div></div>
-				<div class="qd-jetot">
-					<div class="qt-kv num" title="${this.fmt(je.jami)} so'm">${this.qtMln(je.jami)} <span class="qt-mln">mln</span></div>
-					<button type="button" class="qd-jebtn" data-qdje="1">${this.qdJeOpen ? "Ro'yxatni yopish ▴" : `To'liq ro'yxat (${je.soni} ta) ▾`}</button>
-				</div>
+				<div class="qt-ks">Nachisleniyadan keyin JE bilan investor hisobiga o'tkazilganlar. Guruhni bosing — qayerdan yig'ilgani (o'quvchi, sana, hisob, izoh) ochiladi.</div></div>
+				<div class="qd-jetot"><div class="qt-kv num" title="${this.fmt(je.jami)} so'm">${this.qtMln(je.jami)} <span class="qt-mln">mln</span></div></div>
 			</div>
-			<div class="qt-arows qt-mt">${rows}</div>
-			${det}
+			<div class="qd-jebloks">${blocks}</div>
 		</div>`;
 	}
 
-	// ---- avanslar ro'yxati: kim kelasi oylar uchun oldindan to'lagan ----
+	// ---- avanslar ro'yxati (oy tanlovi bo'lsa — o'sha oylarda tushganlar) ----
+	qdAvansSel(d, sel) {
+		if (!sel || !sel.selKalit.size) return null;
+		let jami = 0;
+		const kishi = new Map();
+		for (const kal of sel.selKalit) {
+			const o = (d.avans_oy || {})[kal];
+			if (o) jami += o.jami;
+			for (const a of ((d.avanslar_oy || {})[kal] || [])) {
+				const key = a.ism + "|" + a.sinf;
+				const cur = kishi.get(key) || { ism: a.ism, sinf: a.sinf, summa: 0 };
+				cur.summa += a.summa;
+				kishi.set(key, cur);
+			}
+		}
+		return { jami, soni: kishi.size,
+			royxat: Array.from(kishi.values()).sort((a, b) => b.summa - a.summa) };
+	}
+
 	qdAvansList(d) {
-		const rows = (d.avanslar || []).map((a, i) => `<div class="qd-avrow">
+		const avansSel = this.qdAvansSel(d, this._qdSel);
+		const list = avansSel ? avansSel.royxat : (d.avanslar || []);
+		const jami = avansSel ? avansSel.jami : d.meta.avans;
+		const rows = list.map((a, i) => `<div class="qd-avrow">
 			<span class="qd-avn num">${i + 1}</span>
 			<span class="qd-avism">${this.esc(a.ism)}</span>
 			<span class="qd-avsinf">${this.esc(a.sinf)}</span>
@@ -1851,8 +1879,10 @@ class TZInvestorDashboard {
 		</div>`).join("");
 		return `<div class="card qd-avlist">
 			<div class="qt-chart-hd">
-				<div><h3>Avansda turganlar — kim qancha oldindan to'lagan</h3>
-				<div class="qt-ks">${d.meta.avans_soni} o'quvchi · jami <b class="num">${this.qtMln(d.meta.avans)} mln so'm</b>. Bu pul kelgusi oylar nachisleniyasini avtomatik yopadi.</div></div>
+				<div><h3>${avansSel ? "Avansga tushganlar — tanlangan oy(lar)" : "Avansda turganlar (hozirgi holat)"}</h3>
+				<div class="qt-ks">${list.length} o'quvchi · jami <b class="num">${this.qtMln(jami)} mln so'm</b>. ${avansSel
+					? "Shu oy(lar)da to'lanib, KELGUSI oylar nachisleniyasini kutgan pul — masalan sentabrda noyabr uchun to'langan summa sentabr avansida turadi."
+					: "Faqat ota-onaning real oldindan to'lovlari (investor o'tkazmalari kirmaydi); kelgusi nachisleniyani avtomatik yopadi."}</div></div>
 			</div>
 			<div class="qd-avrows">${rows || `<div class="empty-hint">Avans yo'q.</div>`}</div>
 		</div>`;
