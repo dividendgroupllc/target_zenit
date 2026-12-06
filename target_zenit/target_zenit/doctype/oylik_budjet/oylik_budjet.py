@@ -34,11 +34,15 @@ class OylikBudjet(Document):
 			frappe.throw(_("Oy YYYY-MM ko'rinishida bo'lsin, masalan 2026-12"))
 
 	def dublikat_oyni_tekshir(self):
-		"""Oyga bitta amaldagi hujjat (bekor qilinganlar hisobga olinmaydi)."""
-		boshqa = frappe.db.exists(
-			"Oylik Budjet",
-			{"oy": self.oy, "name": ("!=", self.name), "docstatus": ("<", 2)},
-		)
+		"""Oyga bitta amaldagi hujjat (bekor qilinganlar hisobga olinmaydi).
+
+		is_new'da nom bo'yicha istisno qilinmaydi — autoname mavjud hujjat
+		bilan bir xil nom berib, tekshiruvni chetlab o'tardi.
+		"""
+		filtr = {"oy": self.oy, "docstatus": ("<", 2)}
+		if not self.is_new():
+			filtr["name"] = ("!=", self.name)
+		boshqa = frappe.db.exists("Oylik Budjet", filtr)
 		if boshqa:
 			frappe.throw(
 				_("{0} oyi uchun budjet allaqachon bor: {1}").format(self.oy, boshqa)

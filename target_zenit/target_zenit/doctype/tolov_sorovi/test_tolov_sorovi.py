@@ -40,15 +40,51 @@ class TestTolovSorovi(FrappeTestCase):
 		self._eski_chegara = frappe.db.get_single_value(
 			"Budjet Sozlamalari", "ceo_tasdiq_chegarasi"
 		)
+		self._eski_rejim = frappe.db.get_single_value(
+			"Budjet Sozlamalari", "funds_check_rejimi"
+		)
 
 	def tearDown(self):
 		frappe.db.set_single_value(
 			"Budjet Sozlamalari", "ceo_tasdiq_chegarasi", self._eski_chegara or 0
 		)
+		frappe.db.set_single_value(
+			"Budjet Sozlamalari", "funds_check_rejimi", self._eski_rejim or "Ogohlantirish"
+		)
 		for n in frappe.get_all(
 			"Tolov Sorovi", filters={"izoh": ("like", "TEST tasdiq%")}, pluck="name"
 		):
 			frappe.delete_doc("Tolov Sorovi", n, force=True)
+		for n in frappe.get_all(
+			"Budjet Oy Limiti", filters={"modda": "TSTF-01"}, pluck="name"
+		):
+			frappe.delete_doc("Budjet Oy Limiti", n, force=True)
+		if frappe.db.exists("Budjet Modda Katalogi", "TSTF-01"):
+			frappe.delete_doc("Budjet Modda Katalogi", "TSTF-01", force=True)
+
+	def _limitli_katalog(self, limit):
+		"""Sinov katalogi (bo'sh schyot — boshqa moddalar bilan to'qnashmaydi) + oy limiti."""
+		if not frappe.db.exists("Budjet Modda Katalogi", "TSTF-01"):
+			frappe.get_doc(
+				{
+					"doctype": "Budjet Modda Katalogi",
+					"kod": "TSTF-01",
+					"nomi": "Test funds-check moddasi",
+					"turi": "Chiqim",
+					"dds_kategoriya": "Operatsion",
+					"faol": 1,
+					"schyotlar": "Valyuta farqidan zarar - TZ",
+				}
+			).insert(ignore_permissions=True)
+		frappe.get_doc(
+			{
+				"doctype": "Budjet Oy Limiti",
+				"oy": TEST_OY,
+				"modda": "TSTF-01",
+				"limit": limit,
+				"manba_hujjat": "TEST",
+			}
+		).insert(ignore_permissions=True)
 
 	def test_yangi_sorov_ceo_ga_boradi(self):
 		"""Chegara 0 — har chiqim so'rovi Kutilmoqda bo'lib tug'iladi va navbatga kirmaydi."""
@@ -117,6 +153,66 @@ class TestTolovSorovi(FrappeTestCase):
 		# USD kassa — summa valyutada, chegara bilan solishtirilmaydi
 		usd = sorov_yarat(summa=100, mop="Наличый USD")
 		self.assertEqual(usd.tasdiq_holati, "Kutilmoqda")
+
+	# ------------------------------------------- 4-bosqich: commitment control
+	def test_funds_check_qattiq_rejim(self):
+		"""Qattiq rejim: limitga sig'magan so'rov umuman saqlanmaydi."""
+		self._limitli_katalog(10 * MLN)
+		frappe.db.set_single_value("Budjet Sozlamalari", "funds_check_rejimi", "Qattiq")
+
+		# sig'adi: katalog topiladi, belgi yo'q
+		s = sorov_yarat(expense_account="Valyuta farqidan zarar - TZ", summa=8 * MLN)
+		self.assertEqual(s.katalog, "TSTF-01")
+		self.assertFalse(s.budjetdan_tashqari)
+
+		# sig'maydi (8 band emas hali — tasdiqlanmagan; limit 10, yangi 15 > 10)
+		self.assertRaises(
+			frappe.ValidationError, sorov_yarat,
+			expense_account="Valyuta farqidan zarar - TZ", summa=15 * MLN,
+		)
+
+	def test_funds_check_band_hisobga_olinadi(self):
+		"""Tasdiqlangan ochiq so'rov = BAND: keyingi so'rov uchun mavjud kamayadi."""
+		self._limitli_katalog(10 * MLN)
+		frappe.db.set_single_value("Budjet Sozlamalari", "funds_check_rejimi", "Qattiq")
+
+		s1 = sorov_yarat(expense_account="Valyuta farqidan zarar - TZ", summa=8 * MLN)
+		sorovni_tasdiqla(s1.name)  # endi 8 mln BAND
+
+		# mavjud = 10 − 8 = 2; 5 mln sig'maydi
+		self.assertRaises(
+			frappe.ValidationError, sorov_yarat,
+			expense_account="Valyuta farqidan zarar - TZ", summa=5 * MLN,
+		)
+		# 2 mln sig'adi
+		s2 = sorov_yarat(expense_account="Valyuta farqidan zarar - TZ", summa=2 * MLN)
+		self.assertFalse(s2.budjetdan_tashqari)
+
+	def test_funds_check_ogohlantirish_rejimi(self):
+		"""Ogohlantirish rejimi: saqlanadi, lekin «budjetdan tashqari» + avto-tasdiq yo'q."""
+		self._limitli_katalog(10 * MLN)
+		frappe.db.set_single_value(
+			"Budjet Sozlamalari", "funds_check_rejimi", "Ogohlantirish"
+		)
+		# chegara baland bo'lsa ham budjetdan tashqari so'rov CEO'ga boradi
+		frappe.db.set_single_value(
+			"Budjet Sozlamalari", "ceo_tasdiq_chegarasi", 100 * MLN
+		)
+
+		s = sorov_yarat(expense_account="Valyuta farqidan zarar - TZ", summa=15 * MLN)
+		self.assertTrue(s.budjetdan_tashqari)
+		self.assertEqual(s.tasdiq_holati, "Kutilmoqda")
+
+		# budjet ichidagi kichik so'rov esa avto o'tadi
+		s2 = sorov_yarat(expense_account="Valyuta farqidan zarar - TZ", summa=3 * MLN)
+		self.assertFalse(s2.budjetdan_tashqari)
+		self.assertEqual(s2.tasdiq_holati, "Tasdiqlandi")
+
+	def test_limit_yoq_bolsa_bloklamaydi(self):
+		"""Limit qatlami hali yo'q (yillik tasdiqlanmagan) — so'rov erkin kiritiladi."""
+		frappe.db.set_single_value("Budjet Sozlamalari", "funds_check_rejimi", "Qattiq")
+		s = sorov_yarat(summa=500 * MLN)  # Visa xarajatlari — limiti yo'q
+		self.assertFalse(s.budjetdan_tashqari)
 
 	def test_ruxsatsiz_tasdiqlay_olmaydi(self):
 		s = sorov_yarat()

@@ -1,0 +1,129 @@
+{
+ "actions": [],
+ "autoname": "format:OY-{oy}",
+ "creation": "2026-12-06 18:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "oy",
+  "holat",
+  "column_break_1",
+  "taqsimlanmagan_soni",
+  "ochiq_sorovlar_soni",
+  "section_break_tekshiruv",
+  "kassa_tekshirildi",
+  "column_break_2",
+  "izoh",
+  "section_break_variance",
+  "variance",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "description": "YYYY-MM. Submit = oy QULFI: shu oyga yangi to'lov so'rovi kiritilmaydi va mavjudlari tahrirlanmaydi. Qayta ochish — «Oyni qayta ochish» tugmasi (sabab bilan).",
+   "fieldname": "oy",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Oy",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "default": "Ochiq",
+   "fieldname": "holat",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Holat",
+   "options": "Ochiq\nYopilgan",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Moddaga bog'lanmagan Kassa yozuvlari — yopishdan oldin 0 bo'lishi SHART (katalog qoidalarini to'ldiring)",
+   "fieldname": "taqsimlanmagan_soni",
+   "fieldtype": "Int",
+   "label": "Taqsimlanmagan yozuvlar",
+   "read_only": 1
+  },
+  {
+   "description": "Shu oy sanasi bilan hali ochiq (Navbatda/Qisman/Surildi) so'rovlar — yopishda ogohlantiriladi",
+   "fieldname": "ochiq_sorovlar_soni",
+   "fieldtype": "Int",
+   "label": "Ochiq so'rovlar",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_break_tekshiruv",
+   "fieldtype": "Section Break",
+   "label": "Tekshiruvlar"
+  },
+  {
+   "default": "0",
+   "description": "Kassa/bank qoldiqlari hisob bilan solishtirildi (rekonsiliatsiya) — yopish uchun SHART",
+   "fieldname": "kassa_tekshirildi",
+   "fieldtype": "Check",
+   "label": "Kassa qoldig'i solishtirildi"
+  },
+  {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "izoh",
+   "fieldtype": "Small Text",
+   "label": "Umumiy izoh"
+  },
+  {
+   "description": "«Hisoblash» tugmasi to'ldiradi. Chegaradan katta og'ishlarga (sozlamada: foiz VA summa) sabab yozilmaguncha oy yopilmaydi.",
+   "fieldname": "section_break_variance",
+   "fieldtype": "Section Break",
+   "label": "Reja ↔ Fakt og'ishlari"
+  },
+  {
+   "fieldname": "variance",
+   "fieldtype": "Table",
+   "label": "Og'ishlar",
+   "options": "Variance Izohi"
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "no_copy": 1,
+   "options": "Oy Yopilishi",
+   "print_hide": 1,
+   "read_only": 1
+  }
+ ],
+ "is_submittable": 1,
+ "links": [],
+ "modified": "2026-12-06 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "target_zenit",
+ "name": "Oy Yopilishi",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {"amend": 1, "cancel": 1, "create": 1, "delete": 1, "email": 1, "export": 1,
+   "print": 1, "read": 1, "report": 1, "role": "System Manager", "share": 1,
+   "submit": 1, "write": 1},
+  {"amend": 1, "cancel": 1, "create": 1, "email": 1, "export": 1, "print": 1,
+   "read": 1, "report": 1, "role": "Accounts Manager", "share": 1, "submit": 1,
+   "write": 1},
+  {"amend": 1, "cancel": 1, "create": 1, "email": 1, "export": 1, "print": 1,
+   "read": 1, "report": 1, "role": "Nigora_Moliya", "share": 1, "submit": 1,
+   "write": 1},
+  {"amend": 1, "cancel": 1, "email": 1, "export": 1, "print": 1, "read": 1,
+   "report": 1, "role": "CEO", "share": 1, "submit": 1, "write": 1},
+  {"read": 1, "report": 1, "role": "Accounts User"},
+  {"read": 1, "report": 1, "role": "Xojakbar_Operator"},
+  {"read": 1, "report": 1, "role": "Budjet ko'ruvchi"}
+ ],
+ "sort_field": "oy",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

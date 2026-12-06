@@ -88,6 +88,32 @@ def moddalardan_katalog():
 	return {"yaratildi": yaratildi, "boglandi": boglandi, "jami": jami}
 
 
+def sorovlarga_katalog():
+	"""Ochiq to'lov so'rovlariga katalog havolasini to'ldirish (idempotent).
+
+	`katalog` maydoni keyin qo'shilgan — eski so'rovlarda bo'sh. Funds check
+	va band (encumbrance) hisobi shu havolaga tayanadi.
+
+	Ishlatish: bench --site <sayt> execute target_zenit.setup.budjet_katalog.sorovlarga_katalog
+	"""
+	from target_zenit.target_zenit.api.budjet import sorov_katalogini_top
+
+	soni = 0
+	for nom in frappe.get_all(
+		"Tolov Sorovi",
+		filters={"katalog": ("is", "not set"), "holat": ("in", ["Navbatda", "Qisman", "Surildi"])},
+		pluck="name",
+	):
+		sorov = frappe.get_doc("Tolov Sorovi", nom)
+		kod = sorov_katalogini_top(sorov)
+		if kod:
+			sorov.db_set("katalog", kod, update_modified=False)
+			soni += 1
+	frappe.db.commit()
+	print(f"Katalog havolasi to'ldirildi: {soni} ta so'rov")
+	return soni
+
+
 def sozlamalarni_tayyorla():
 	"""Budjet Sozlamalari standart qiymatlar bilan mavjudligini ta'minlash."""
 	doc = frappe.get_single("Budjet Sozlamalari")

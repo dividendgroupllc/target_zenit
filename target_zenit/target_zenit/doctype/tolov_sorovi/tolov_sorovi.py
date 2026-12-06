@@ -16,6 +16,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt, now_datetime
 
+from target_zenit.target_zenit.api.budjet import _mln
 from target_zenit.target_zenit.doctype.kassa.kassa import (
 	BASE_PARTY_TYPES,
 	is_expense_party_type,
@@ -31,10 +32,34 @@ class TolovSorovi(Document):
 		if flt(self.summa) <= 0:
 			frappe.throw(_("Summa 0 dan katta bo'lsin"))
 
+		self.oy_qulfini_tekshir()
 		self.tolanganini_qulfla()
 		self.kontragentni_tekshir()
 		self.moddaga_bogla()
+		self.funds_check_qil()
 		self.tasdiqni_boshqar()
+
+	def on_trash(self):
+		self.oy_qulfini_tekshir()
+
+	def oy_qulfini_tekshir(self):
+		"""Yopilgan oyga so'rov kiritilmaydi, tahrirlanmaydi, o'chirilmaydi."""
+		if frappe.flags.in_budjet_tasdiqlash:
+			return
+		from target_zenit.target_zenit.doctype.oy_yopilishi.oy_yopilishi import (
+			oy_yopilganmi,
+		)
+
+		oylar = {str(self.sana)[:7]}
+		eski = None if self.is_new() else self.get_doc_before_save()
+		if eski and eski.sana:
+			oylar.add(str(eski.sana)[:7])
+		for oy in oylar:
+			if oy_yopilganmi(oy):
+				frappe.throw(
+					_("{0} oyi YOPILGAN — so'rov kiritib/o'zgartirib bo'lmaydi. "
+					  "Kerak bo'lsa Oy Yopilishi hujjatida «Oyni qayta ochish».").format(oy)
+				)
 
 	def tolanganini_qulfla(self):
 		"""To'langan so'rovning asosiy maydonlarini o'zgartirib bo'lmaydi."""
@@ -85,6 +110,52 @@ class TolovSorovi(Document):
 			self.budjet_moddasi = sorov_moddasini_top(self) or ""
 		except Exception:
 			frappe.log_error(frappe.get_traceback(), "Tolov Sorovi moddaga_bogla")
+
+	def funds_check_qil(self):
+		"""Commitment control: so'rov oy limitiga sig'adimi (limit − band − fakt).
+
+		Rejim (Budjet Sozlamalari):
+		  Qattiq        — sig'masa so'rov UMUMAN saqlanmaydi;
+		  Ogohlantirish — saqlanadi, lekin «budjetdan tashqari» belgisi bilan
+		                  (bunday so'rov DOA'dan qat'i nazar CEO'ga boradi).
+		Limit umuman yo'q bo'lsa (yillik tasdiqlanmagan / modda topilmagan) —
+		bloklanmaydi, belgi ham qo'yilmaydi: limit qatlami hali ishga tushmagan.
+		"""
+		if frappe.flags.in_budjet_tasdiqlash:
+			return
+		from target_zenit.target_zenit.api.budjet import (
+			funds_check,
+			sorov_katalogini_top,
+		)
+
+		self.katalog = sorov_katalogini_top(self)
+		self.budjetdan_tashqari = 0
+		if self.transaction_type != "Расход" or self.holat in ("To'landi", "Bekor"):
+			return
+
+		natija = funds_check(self)
+		if not natija["bor"]:
+			return
+
+		if natija["yetarli"]:
+			return
+
+		xabar = _(
+			"Budjet limiti yetarli emas — {0}, {1}: limit {2}, band {3}, fakt {4}, "
+			"mavjud {5} mln so'm"
+		).format(
+			self.katalog, str(self.sana)[:7],
+			_mln(natija["limit"]), _mln(natija["band"]),
+			_mln(natija["fakt"]), _mln(natija["mavjud"]),
+		)
+		rejim = frappe.db.get_single_value("Budjet Sozlamalari", "funds_check_rejimi")
+		if rejim == "Qattiq":
+			frappe.throw(xabar)
+		self.budjetdan_tashqari = 1
+		frappe.msgprint(
+			xabar + " — " + _("so'rov «budjetdan tashqari» belgisi bilan CEO'ga boradi"),
+			indicator="orange",
+		)
 
 	def tasdiqni_boshqar(self):
 		"""CEO tasdig'i holatini yuritish (maker-checker).
@@ -141,8 +212,10 @@ class TolovSorovi(Document):
 			frappe.db.get_single_value("Budjet Sozlamalari", "ceo_tasdiq_chegarasi")
 		)
 		# USD so'rov summasi valyutada — chegara (so'mda) bilan solishtirilmaydi,
-		# bunday so'rov har doim CEO'ga boradi
-		if chegara and flt(self.summa) <= chegara and self._uzs_kassami():
+		# bunday so'rov har doim CEO'ga boradi. Budjetdan tashqari so'rov ham
+		# DOA chegarasidan qat'i nazar CEO'ga boradi.
+		if (chegara and flt(self.summa) <= chegara and self._uzs_kassami()
+				and not self.budjetdan_tashqari):
 			self.tasdiq_holati = "Tasdiqlandi"
 			self.tasdiqlagan = None  # avto (DOA chegarasi ichida)
 			self.tasdiq_vaqti = now_datetime()

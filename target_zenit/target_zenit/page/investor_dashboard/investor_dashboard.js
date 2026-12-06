@@ -1581,10 +1581,10 @@ class TZInvestorDashboard {
 		}).join("");
 		const avansSel = this.qdAvansSel(d, sel);
 		const avans = `<div class="card qd-cat qd-click${this.qdAvOpen ? " active" : ""}" data-qdav="1" role="button" tabindex="0" style="border-top:3px solid var(--good)">
-			<div class="qt-kl"><span class="qt-dot" style="background:var(--good)"></span>${avansSel ? "Avansga tushgan · tanlangan oylar" : "Avansda turgan pul"}</div>
+			<div class="qt-kl"><span class="qt-dot" style="background:var(--good)"></span>${avansSel ? "Avvaldan to'langan · tanlangan oylar" : "Avansda turgan pul"}</div>
 			<div class="qt-kv num" style="color:var(--good-ink)">${this.qtMln(avansSel ? avansSel.jami : d.meta.avans)} <span class="qt-mln">mln</span></div>
 			<div class="qt-ks" style="margin-top:10px">${avansSel
-				? `${avansSel.soni} o'quvchi shu oy(lar)da KELGUSI oylar uchun oldindan to'lagan`
+				? `${avansSel.soni} o'quvchi — tanlangan oy(lar) hisobining shu qismi OLDINGI oylarda to'lab qo'yilgan edi${avansSel.inv > 0.01 ? ` · shundan investor mablag'i ${this.qtMln(avansSel.inv)} mln` : ""}`
 				: `${d.meta.avans_soni} o'quvchi — faqat ota-onaning real oldindan to'lovlari (investor mablag'lari kirmaydi)`}</div>
 			<div class="qd-avhint">${this.qdAvOpen ? "Ro'yxatni yopish ▴" : "Kim to'lagan — ro'yxatni ochish ▾"}</div>
 		</div>`;
@@ -1797,6 +1797,7 @@ class TZInvestorDashboard {
 				<div class="qt-tip-rows">
 					<div class="qt-tr"><span>Hisoblandi (nachisleniya)</span><b class="num">${this.qtMln(o.nach)} mln</b></div>
 					<div class="qt-tr" style="color:var(--good-ink)"><span>To'landi</span><b class="num">${this.qtMln(paidNet)} mln</b></div>
+					${(() => { const c = ((this.qd || {}).avans_oy || {})[o.kalit]; return c && c.jami > 0.01 ? `<div class="qt-tr"><span>shundan avvaldan to'langani</span><b class="num">${this.qtMln(c.jami)} mln</b></div>` : ""; })()}
 					${o.qaytim > 0.01 ? `<div class="qt-tr"><span>shundan qaytim</span><b class="num">${this.qtMln(o.qaytim)} mln</b></div>` : ""}
 					<div class="qt-tr qt-tr-sum" style="color:var(--bad-ink)"><span>Qoldiq (qarz)</span><b class="num">${this.qtMln(o.ost)} mln</b></div>
 					<div class="qt-tr"><span>Undirilgani</span><b class="num">${o.nach > 0 ? this.qtPct(paidNet / o.nach) : "—"}</b></div>
@@ -1851,11 +1852,11 @@ class TZInvestorDashboard {
 	// ---- avanslar ro'yxati (oy tanlovi bo'lsa — o'sha oylarda tushganlar) ----
 	qdAvansSel(d, sel) {
 		if (!sel || !sel.selKalit.size) return null;
-		let jami = 0;
+		let jami = 0, inv = 0;
 		const kishi = new Map();
 		for (const kal of sel.selKalit) {
 			const o = (d.avans_oy || {})[kal];
-			if (o) jami += o.jami;
+			if (o) { jami += o.jami; inv += o.inv || 0; }
 			for (const a of ((d.avanslar_oy || {})[kal] || [])) {
 				const key = a.ism + "|" + a.sinf;
 				const cur = kishi.get(key) || { ism: a.ism, sinf: a.sinf, summa: 0 };
@@ -1863,7 +1864,7 @@ class TZInvestorDashboard {
 				kishi.set(key, cur);
 			}
 		}
-		return { jami, soni: kishi.size,
+		return { jami, inv, soni: kishi.size,
 			royxat: Array.from(kishi.values()).sort((a, b) => b.summa - a.summa) };
 	}
 
@@ -1879,9 +1880,9 @@ class TZInvestorDashboard {
 		</div>`).join("");
 		return `<div class="card qd-avlist">
 			<div class="qt-chart-hd">
-				<div><h3>${avansSel ? "Avansga tushganlar — tanlangan oy(lar)" : "Avansda turganlar (hozirgi holat)"}</h3>
+				<div><h3>${avansSel ? "Avvaldan to'langanlar — tanlangan oy(lar) uchun" : "Avansda turganlar (hozirgi holat)"}</h3>
 				<div class="qt-ks">${list.length} o'quvchi · jami <b class="num">${this.qtMln(jami)} mln so'm</b>. ${avansSel
-					? "Shu oy(lar)da to'lanib, KELGUSI oylar nachisleniyasini kutgan pul — masalan sentabrda noyabr uchun to'langan summa sentabr avansida turadi."
+					? "Tanlangan oy(lar) nachisleniyasining OLDINGI oylarda to'lab qo'yilgan qismi — masalan noyabr hisobi uchun sentabrda to'langan pul shu yerda ko'rinadi."
 					: "Faqat ota-onaning real oldindan to'lovlari (investor o'tkazmalari kirmaydi); kelgusi nachisleniyani avtomatik yopadi."}</div></div>
 			</div>
 			<div class="qd-avrows">${rows || `<div class="empty-hint">Avans yo'q.</div>`}</div>

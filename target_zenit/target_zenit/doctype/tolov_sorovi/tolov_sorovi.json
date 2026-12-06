@@ -25,6 +25,8 @@
   "column_break_3",
   "qisman_mumkin",
   "budjet_moddasi",
+  "katalog",
+  "budjetdan_tashqari",
   "section_break_tasdiq",
   "tasdiq_holati",
   "tasdiqlagan",
@@ -173,6 +175,22 @@
    "read_only": 1
   },
   {
+   "description": "Avtomatik: katalog qoidalari bo'yicha topiladi — funds check shu moddaning oy limitiga qaraydi",
+   "fieldname": "katalog",
+   "fieldtype": "Link",
+   "label": "Katalog moddasi",
+   "options": "Budjet Modda Katalogi",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "Funds check: so'rov oy limitiga sig'madi (limit − band − fakt yetarli emas) yoki modda limiti umuman yo'q. Bunday so'rov DOA chegarasidan qat'i nazar CEO'ga boradi.",
+   "fieldname": "budjetdan_tashqari",
+   "fieldtype": "Check",
+   "label": "Budjetdan tashqari",
+   "read_only": 1
+  },
+  {
    "fieldname": "section_break_tasdiq",
    "fieldtype": "Section Break",
    "label": "CEO tasdig'i"
@@ -257,7 +275,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-06 15:00:00.000000",
+ "modified": "2026-12-06 17:00:00.000000",
  "modified_by": "Administrator",
  "module": "target_zenit",
  "name": "Tolov Sorovi",

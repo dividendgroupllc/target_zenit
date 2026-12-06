@@ -626,6 +626,18 @@ def get_panel(oy=None, kun=None):
 			}
 		)
 
+	# commitment control: band (tasdiqlangan ochiq so'rovlar) va mavjud qoldiq
+	# asos = oy limiti (yillik bor bo'lsa), aks holda oylik reja
+	band_map = _band_jami(oy, kurs)
+	for x in moddalar:
+		if x["turi"] == "Chiqim" and x["katalog"]:
+			asos = x["yillik_limit"] if x["yillik_limit"] is not None else x["reja"]
+			x["band"] = band_map.get(x["katalog"], 0)
+			x["mavjud"] = asos - x["fakt"] - x["band"]
+		else:
+			x["band"] = 0
+			x["mavjud"] = None
+
 	tushum_fakt = sum(x["fakt"] for x in moddalar if x["turi"] == "Tushum") + fakt["taqsimlanmagan"]["kirim"]
 	chiqim_fakt = sum(x["fakt"] for x in moddalar if x["turi"] == "Chiqim") + fakt["taqsimlanmagan"]["chiqim"]
 
@@ -738,6 +750,13 @@ def get_panel(oy=None, kun=None):
 	for s in tasdiq_kutilmoqda:
 		s.sana = str(s.sana)
 
+	# ---- oy qulfi ----
+	from target_zenit.target_zenit.doctype.oy_yopilishi.oy_yopilishi import (
+		oy_yopilganmi,
+	)
+
+	oy_yopilgan = oy_yopilganmi(oy)
+
 	# ---- ma'lumot uchun qarzlar ----
 	qarzlar = _qarzlar(company, kurs)
 
@@ -773,6 +792,7 @@ def get_panel(oy=None, kun=None):
 		"qarzlar": qarzlar,
 		"tasdiq_kutilmoqda": tasdiq_kutilmoqda,
 		"ceo_mi": _ceo_mi(),
+		"oy_yopilgan": oy_yopilgan,
 	}
 
 
@@ -831,6 +851,136 @@ def sorov_moddasini_top(sorov):
 		_qoidalar(budjet),
 	)
 	return q["nomi"] if q else ""
+
+
+# ------------------------------------------- commitment control (funds check)
+
+def _katalog_qoidalari():
+	"""Faol katalog moddalaridan matching qoidalari (xuddi _qoidalar shaklida).
+
+	Kalit (name) = katalog kodi — fakt/band shu kod bo'yicha yig'iladi.
+	"""
+	qoida = []
+	for k in frappe.get_all(
+		"Budjet Modda Katalogi",
+		filters={"faol": 1},
+		fields=["name", "nomi", "turi", "schyotlar", "kirim_turi", "party_turi",
+				"kalit", "kassalar"],
+		order_by="name",
+	):
+		qoida.append(
+			{
+				"name": k.name,
+				"nomi": k.nomi,
+				"turi": k.turi,
+				"schyotlar": set(qatorlar(k.schyotlar)),
+				"kirim_turi": k.kirim_turi or "",
+				"party_turi": k.party_turi or "",
+				"kalit": (k.kalit or "").strip().lower(),
+				"kassalar": set(qatorlar(k.kassalar)),
+			}
+		)
+	return qoida
+
+
+def sorov_katalogini_top(sorov):
+	"""So'rov qaysi KATALOG moddasiga tegishli (funds check shu limitga qaraydi)."""
+	q = _yozuv_moddasi(
+		{
+			"transaction_type": sorov.transaction_type,
+			"party_type": sorov.party_type,
+			"expense_account": sorov.expense_account,
+			"payment_category": sorov.payment_category,
+			"mode_of_payment": sorov.mode_of_payment,
+			"remarks": sorov.izoh,
+		},
+		_katalog_qoidalari(),
+	)
+	return q["name"] if q else None
+
+
+def _oy_kursi(oy, yillik_budjet=None):
+	"""Funds check uchun kurs: oylik budjet -> yillik budjet -> 1."""
+	oylik = frappe.db.get_value(
+		"Oylik Budjet", {"oy": oy, "docstatus": ("<", 2)}, "kurs"
+	)
+	if flt(oylik):
+		return flt(oylik)
+	if yillik_budjet:
+		return flt(frappe.db.get_value("Yillik Budjet", yillik_budjet, "kurs")) or 1
+	return 1
+
+
+def _band_jami(oy, kurs, istisno=None):
+	"""Oy bo'yicha BAND (encumbrance): tasdiqlangan, hali to'lanmagan so'rovlar.
+
+	Qaytaradi {katalog_kodi: band_uzs}. `istisno` — hisobdan chiqariladigan
+	so'rov nomi (o'zini o'zi band deb sanamasligi uchun).
+	"""
+	yil, oy_raqam, kunlar = _oy_chegara(oy)
+	mop_valyuta = _mop_valyutalari()
+	rows = frappe.get_all(
+		"Tolov Sorovi",
+		filters={
+			"sana": ("between", [date(yil, oy_raqam, 1), date(yil, oy_raqam, kunlar)]),
+			"holat": ("in", ["Navbatda", "Qisman", "Surildi"]),
+			"tasdiq_holati": "Tasdiqlandi",
+			"transaction_type": "Расход",
+			"katalog": ("is", "set"),
+		},
+		fields=["name", "katalog", "summa", "tolangan_summa", "mode_of_payment"],
+	)
+	band = {}
+	for r in rows:
+		if istisno and r.name == istisno:
+			continue
+		qolgan = max(0.0, flt(r.summa) - flt(r.tolangan_summa))
+		uzs = _uzs(qolgan, mop_valyuta.get(r.mode_of_payment, "UZS"), kurs)
+		band[r.katalog] = band.get(r.katalog, 0) + uzs
+	return band
+
+
+def funds_check(sorov):
+	"""So'rov uchun commitment control hisobi.
+
+	Qaytaradi: {bor, limit, band, fakt, mavjud, yetarli}
+	  bor     — shu modda uchun oy limiti mavjudmi (Yillik Budjet tasdiqlanganmi)
+	  mavjud  = limit − band (boshqa tasdiqlangan ochiq so'rovlar) − fakt (Kassa)
+	  yetarli — so'rovning qolgan summasi mavjudga sig'adimi
+	"""
+	natija = {"bor": False, "limit": 0.0, "band": 0.0, "fakt": 0.0,
+			  "mavjud": 0.0, "yetarli": True, "katalog": sorov.katalog}
+	if not sorov.katalog or sorov.transaction_type != "Расход":
+		return natija
+
+	oy = str(sorov.sana)[:7]
+	limit_row = frappe.db.get_value(
+		"Budjet Oy Limiti", {"oy": oy, "modda": sorov.katalog},
+		["limit", "yillik_budjet"], as_dict=True,
+	)
+	if not limit_row:
+		return natija
+
+	kurs = _oy_kursi(oy, limit_row.yillik_budjet)
+	mop_valyuta = _mop_valyutalari()
+
+	fakt = _fakt_yigish(oy, _katalog_qoidalari(), kurs)["modda_jami"].get(sorov.katalog, 0)
+	band = _band_jami(oy, kurs, istisno=sorov.name).get(sorov.katalog, 0)
+
+	qolgan = max(0.0, flt(sorov.summa) - flt(sorov.tolangan_summa))
+	qolgan_uzs = _uzs(qolgan, mop_valyuta.get(sorov.mode_of_payment, "UZS"), kurs)
+
+	natija.update(
+		{
+			"bor": True,
+			"limit": flt(limit_row.limit),
+			"band": band,
+			"fakt": fakt,
+			"mavjud": flt(limit_row.limit) - band - fakt,
+			"yetarli": qolgan_uzs <= flt(limit_row.limit) - band - fakt + 0.009,
+		}
+	)
+	return natija
 
 
 # ------------------------------------------------------------ forma tugmalari

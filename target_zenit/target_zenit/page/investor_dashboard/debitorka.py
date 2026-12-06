@@ -231,11 +231,24 @@ def get_debitorka():
         frappe.log_error(frappe.get_traceback(), "debitorka: kunlik seriya")
         bo["kunlik"], bo["kunlik_oy"] = [], {}
     if av:
-        bo["avanslar"] = av["royxat"]
+        # BUGUNGI avans — har o'quvchi uchun ENGINE (Qarzdorlik) `avans_summa`si
+        # asos qilib olinadi (reportlar bilan mos tursin), undan faqat ishlatilmay
+        # qolgan INVESTOR mablag'i ayiriladi. Oy kesimi — to'lov sanalari bo'yicha.
+        inv = av.get("inv_left") or {}
+        royxat = []
+        for nom, r in rmap.items():
+            real = flt(r.avans_summa) - flt(inv.get(nom, 0))
+            if real > 0.01:
+                royxat.append({"ism": r.student_name or r.student,
+                               "sinf": (r.sinf or "").strip() or "Sinfsiz",
+                               "summa": round(real, 2)})
+        royxat.sort(key=lambda x: -x["summa"])
+        bo["avanslar"] = royxat
         bo["avanslar_oy"] = av["oy_royxat"]
         bo["avans_oy"] = av["oylar"]
-        bo["meta"]["avans"] = av["hozir"]
-        bo["meta"]["avans_soni"] = av["hozir_soni"]
+        bo["meta"]["avans"] = round(sum(a["summa"] for a in royxat), 2)
+        bo["meta"]["avans_soni"] = len(royxat)
+        bo["meta"]["avans_inv"] = round(sum(inv.values()), 2)  # ayirilgan investor qismi
     else:
         # zaxira: engine qiymatlari (investor mablag'lari ham ichida bo'ladi)
         avv = sorted((r for r in rejalar if flt(r.avans_summa) > 0.01),
@@ -362,28 +375,36 @@ def _je_chiqimlar(rmap):
 # Kunlik seriya — reja qatorlari + real to'lov sanalari
 # ===========================================================================
 def _tolovlar(customers):
-    """customer -> [(sana, summa UZS, kategoriya|None, 'pe'|'je')] — PE (naqd) + JE
-    (investor o'tkazmasi). Qaytimlar kiritilmaydi: yakuniy moslik baribir reja
-    qatoriga qotiriladi."""
+    """customer -> [(sana, summa UZS, kategoriya|None, tur)] xronologik.
+    tur: 'pe' = kassa to'lovi; 'fam' = JE lekin qarshi tomoni ham O'QUVCHI
+    (oilaviy o'tkazma — real ota-ona puli); 'inv' = JE qarshi tomoni investor
+    mijoz/hisob (investor mablag'i — avansga KIRMAYDI); 'qaytim' = Pay (qaytim),
+    avans navbatini kamaytiradi."""
     out = defaultdict(list)
     if not customers:
         return out
     for r in frappe.db.sql(
-        """SELECT pe.party, pe.posting_date, pe.paid_amount, pe.received_amount,
+        """SELECT pe.party, pe.posting_date, pe.payment_type,
+                  pe.paid_amount, pe.received_amount,
                   pe.paid_from_account_currency f, pe.paid_to_account_currency t,
                   k.payment_category
            FROM `tabPayment Entry` pe
            LEFT JOIN `tabKassa` k ON k.name = pe.reference_no
            WHERE pe.docstatus = 1 AND pe.party_type = 'Customer'
-             AND pe.payment_type = 'Receive' AND pe.party IN %s""",
+             AND pe.payment_type IN ('Receive', 'Pay') AND pe.party IN %s""",
         (tuple(customers),), as_dict=True,
     ):
         uzs = flt(r.paid_amount) if r.f == "UZS" else flt(r.received_amount)
-        if uzs > 0.005:
+        if uzs <= 0.005:
+            continue
+        if r.payment_type == "Pay":
+            out[r.party].append((str(r.posting_date), uzs, None, "qaytim"))
+        else:
             out[r.party].append((str(r.posting_date), uzs,
                                  KASSA_KAT.get(r.payment_category or ""), "pe"))
-    for r in frappe.db.sql(
-        """SELECT jea.party, je.posting_date,
+
+    je_rows = frappe.db.sql(
+        """SELECT je.name jnom, jea.party, je.posting_date,
                   SUM(jea.credit_in_account_currency - jea.debit_in_account_currency) net
            FROM `tabJournal Entry Account` jea
            JOIN `tabJournal Entry` je ON je.name = jea.parent AND je.docstatus = 1
@@ -391,12 +412,28 @@ def _tolovlar(customers):
            WHERE jea.party_type = 'Customer' AND jea.account_currency = 'UZS'
              AND jea.party IN %s
            GROUP BY je.name, jea.party""",
-        (tuple(customers),), as_dict=True,
-    ):
-        if flt(r.net) > 0.005:
-            out[r.party].append((str(r.posting_date), flt(r.net), None, "je"))
+        (tuple(customers),), as_dict=True)
+    kreditlar = [r for r in je_rows if flt(r.net) > 0.005]
+    inv_je = set()
+    if kreditlar:
+        studentlar = set(frappe.get_all(
+            "Customer", filters={"customer_group": "Student"}, pluck="name"))
+        legs = frappe.db.sql(
+            """SELECT jea.parent, jea.party_type, jea.party,
+                      SUM(jea.debit_in_account_currency - jea.credit_in_account_currency) dr
+               FROM `tabJournal Entry Account` jea
+               WHERE jea.parent IN %s
+               GROUP BY jea.parent, jea.party_type, jea.party HAVING dr > 0.01""",
+            (tuple({r.jnom for r in kreditlar}),), as_dict=True)
+        # investor JE = birorta qarshi debet oyog'i O'QUVCHI bo'lmagan JE
+        for leg in legs:
+            if not (leg.party_type == "Customer" and leg.party in studentlar):
+                inv_je.add(leg.parent)
+    for r in kreditlar:
+        out[r.party].append((str(r.posting_date), flt(r.net), None,
+                             "inv" if r.jnom in inv_je else "fam"))
     for v in out.values():
-        v.sort(key=lambda x: x[0])
+        v.sort(key=lambda x: (x[0], 0 if x[3] != "qaytim" else 1))
     return out
 
 
@@ -451,11 +488,16 @@ def _kunlik_seriya(rmap, rows, si_itemlar, si_sana):
     delta_oy = defaultdict(lambda: {k: defaultdict(float) for k in KATLAR})
     oy_boshi = {}
     min_sana = None
-    # avans hisobi (faqat PE — real oldindan to'lovlar)
-    avans_oy = defaultdict(float)
+    # avans hisobi (faqat real pul — pe/fam)
+    # avans_oy semantikasi (foydalanuvchi talabi): tanlangan OY HISOBINING qancha
+    # qismi OLDINGI oylarda oldindan to'lab qo'yilgan edi — ya'ni nachisleniya
+    # kelganda avans navbatidan ishlatilgan, qabul oyi < hisob oyi bo'lgan pul.
+    avans_oy = defaultdict(float)       # hisob oyi -> avvaldan to'langan qismi (hammasi)
+    avans_oy_inv = defaultdict(float)   # hisob oyi -> shundan investor mablag'i
     avans_oy_studs = defaultdict(set)
-    avans_detail = defaultdict(float)   # (reja, oy) -> summa
-    avans_now = defaultdict(float)      # reja -> bugungi real avans
+    avans_detail = defaultdict(float)   # (reja, hisob oyi) -> summa
+    avans_now = defaultdict(float)      # reja -> bugungi real avans (simulyator)
+    inv_left = defaultdict(float)       # reja -> ishlatilmay qolgan INVESTOR mablag'i
 
     for reja, rlist in qatorlar.items():
         rlist.sort(key=lambda q: q["start"])
@@ -487,6 +529,15 @@ def _kunlik_seriya(rmap, rows, si_itemlar, si_sana):
                 e["amt"] -= take
                 need -= take
                 _ol(q, sana, take)
+                # oldingi oyda qabul qilingan pul shu oy hisobini yopdi —
+                # "avvaldan to'langan" (foydalanuvchi talabi: investor mablag'i
+                # HAM kiradi, lekin ulushi alohida ko'rsatiladi)
+                if e["oy"] < q["oy"]:
+                    avans_oy[q["oy"]] += take
+                    avans_oy_studs[q["oy"]].add(reja)
+                    avans_detail[(reja, q["oy"])] += take
+                    if e["kind"] == "inv":
+                        avans_oy_inv[q["oy"]] += take
                 if e["amt"] <= 0.005:
                     navbat.pop(0)
 
@@ -496,6 +547,18 @@ def _kunlik_seriya(rmap, rows, si_itemlar, si_sana):
                 _navbatdan(data, sana)
                 continue
             summa, kat, kind = data
+            if kind == "qaytim":
+                # qaytim avval avans navbatini kamaytiradi (ortig'i engine
+                # qatorlarida aks etgan — final moslik baribir saqlanadi)
+                rem = summa
+                while rem > 0.005 and navbat:
+                    e = navbat[0]
+                    take = min(e["amt"], rem)
+                    e["amt"] -= take
+                    rem -= take
+                    if e["amt"] <= 0.005:
+                        navbat.pop(0)
+                continue
             rem = summa
 
             def _yop(cats, rem, sana=sana):
@@ -516,12 +579,7 @@ def _kunlik_seriya(rmap, rows, si_itemlar, si_sana):
                 rem = _yop((kat,), rem)
             rem = _yop(("oquv",), rem)
             if rem > 0.005:
-                navbat.append({"kind": kind, "amt": rem})
-                if kind == "pe":
-                    oy = sana[:7]
-                    avans_oy[oy] += rem
-                    avans_oy_studs[oy].add(reja)
-                    avans_detail[(reja, oy)] += rem
+                navbat.append({"kind": kind, "amt": rem, "oy": sana[:7]})
 
         # yakuniy moslashtirish: avval navbatdagi avansdan, so'ng qat'iy
         for q in rlist:
@@ -532,9 +590,12 @@ def _kunlik_seriya(rmap, rows, si_itemlar, si_sana):
                 if farq > 0.005:
                     _ol(q, sana, farq)
 
-        pe_left = sum(e["amt"] for e in navbat if e["kind"] == "pe")
+        pe_left = sum(e["amt"] for e in navbat if e["kind"] in ("pe", "fam"))
         if pe_left > 0.01:
             avans_now[reja] = pe_left
+        iv = sum(e["amt"] for e in navbat if e["kind"] == "inv")
+        if iv > 0.01:
+            inv_left[reja] = iv
 
         for q in rlist:
             for sana, take in q["events"]:
@@ -574,10 +635,12 @@ def _kunlik_seriya(rmap, rows, si_itemlar, si_sana):
     avans = {
         "hozir": round(sum(avans_now.values()), 2),
         "hozir_soni": len(avans_now),
-        "oylar": {oy: {"jami": round(v, 2), "soni": len(avans_oy_studs[oy])}
+        "oylar": {oy: {"jami": round(v, 2), "soni": len(avans_oy_studs[oy]),
+                       "inv": round(avans_oy_inv.get(oy, 0.0), 2)}
                   for oy, v in avans_oy.items()},
         "royxat": sorted(({**_inf(reja), "summa": round(v, 2)}
                           for reja, v in avans_now.items()), key=lambda x: -x["summa"]),
         "oy_royxat": dict(oy_royxat),
+        "inv_left": {reja: round(v, 2) for reja, v in inv_left.items()},
     }
     return kunlik, kunlik_oy, avans

@@ -50,10 +50,12 @@ class YillikBudjet(Document):
 		self.davr = f"{oylar[0]} … {oylar[-1]}"
 
 	def dublikatni_tekshir(self):
-		boshqa = frappe.db.exists(
-			"Yillik Budjet",
-			{"yil": self.yil, "name": ("!=", self.name), "docstatus": ("<", 2)},
-		)
+		# is_new'da nom bo'yicha istisno qilinmaydi — autoname mavjud hujjat
+		# bilan bir xil nom berib, tekshiruvni chetlab o'tardi
+		filtr = {"yil": self.yil, "docstatus": ("<", 2)}
+		if not self.is_new():
+			filtr["name"] = ("!=", self.name)
+		boshqa = frappe.db.exists("Yillik Budjet", filtr)
 		if boshqa:
 			frappe.throw(_("{0} yili uchun budjet allaqachon bor: {1}").format(self.yil, boshqa))
 

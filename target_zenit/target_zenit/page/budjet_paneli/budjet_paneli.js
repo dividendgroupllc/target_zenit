@@ -80,12 +80,15 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		const bugunChip = d && d.oy_ichida
 			? `<span class="bp-chipdate">Bugun ${d.bugun}.${holat.oy.slice(5, 7)}.${holat.oy.slice(0, 4)} · ${d.bugun} / ${d.kunlar} kun</span>`
 			: "";
+		const qulfChip = d && d.oy_yopilgan
+			? `<span class="bp-chipst c-gray" style="font-size:12px;padding:4px 10px">🔒 Oy yopilgan</span>`
+			: "";
 
 		return `
 		<div class="bp-head">
 			<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
 				<h2 class="bp-title">${esc(oyNomi(holat.oy))} — ${holat.view === "reja" ? "Budjet (reja)" : holat.view === "fakt" ? "Reja va fakt" : "To'lov kalendari"}</h2>
-				${holatChip} ${bugunChip}
+				${holatChip} ${bugunChip} ${qulfChip}
 			</div>
 			<div class="bp-controls">
 				<div class="bp-seg">
@@ -100,7 +103,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 				</div>
 				${b && frappe.model.can_write("Oylik Budjet") ? `<button class="bp-btn" data-act="tahrir">${__("Tahrirlash")}</button>` : ""}
 				${b && b.docstatus === 1 && frappe.model.can_create("Oylik Budjet") ? `<button class="bp-btn" data-act="yangi-oy">${__("Yangi oy rejasi")}</button>` : ""}
-				${frappe.model.can_create("Tolov Sorovi") ? `<button class="bp-btn pri" data-act="sorov">+ ${__("To'lov so'rovi")}</button>` : ""}
+				${frappe.model.can_create("Tolov Sorovi") && !(d && d.oy_yopilgan) ? `<button class="bp-btn pri" data-act="sorov">+ ${__("To'lov so'rovi")}</button>` : ""}
 			</div>
 		</div>`;
 	}
@@ -307,11 +310,16 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			const farqRang = m.turi === "Tushum"
 				? (m.farq > 0 ? "#B42318" : "#17632F")
 				: (m.farq < 0 ? "#B42318" : "#17632F");
+			// commitment control: mavjud = limit(yillik) yoki reja − fakt − band
+			const mavjudTd = m.mavjud == null
+				? '<td class="num">—</td>'
+				: `<td class="num" style="font-weight:600;color:${m.mavjud < -0.009e6 ? "#B42318" : "#17632F"}">${mln(m.mavjud)}${m.band > 0.01e6 ? `<div class="bp-note" style="font-weight:400">band ${mln(m.band)}</div>` : ""}</td>`;
 			return `<tr>
 				<td class="l">${esc(m.nomi)}</td>
 				<td class="num">${m.reja ? mln(m.reja) : '<span style="color:#B42318">—</span>'}</td>
 				<td class="num">${mln(m.fakt)}</td>
 				<td class="num" style="color:${farqRang}">${m.reja ? mln(m.farq) : "—"}</td>
+				${mavjudTd}
 				<td class="num">${foiz == null ? "—" : foiz.toLocaleString("ru-RU") + " %"}</td>
 				<td><div class="bp-pb"><div style="width:${Math.min(100, foiz || 0)}%;background:${(foiz || 0) > 100 ? "#B42318" : rang}"></div></div></td>
 				<td class="l">${chipHolat(m.holat)}</td>
@@ -321,7 +329,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		const secQator = (nom, reja, fakt, rang) => `<tr class="sec">
 			<td class="l" style="color:${rang}">${nom}</td>
 			<td class="num">${mln(reja)}</td><td class="num">${mln(fakt)}</td>
-			<td class="num"></td>
+			<td class="num"></td><td></td>
 			<td class="num">${reja ? Math.round(fakt / reja * 1000) / 10 + " %" : ""}</td>
 			<td></td><td></td>
 		</tr>`;
@@ -341,7 +349,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 				return `<tr><td class="l" style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#5f6b76;background:var(--subtle-fg,#fbfbfc)">${esc(g.kat)}</td>
 					<td class="num" style="font-size:12px;font-weight:700;background:var(--subtle-fg,#fbfbfc)">${mln(reja)}</td>
 					<td class="num" style="font-size:12px;font-weight:700;background:var(--subtle-fg,#fbfbfc)">${mln(faktJ)}</td>
-					<td colspan="4" style="background:var(--subtle-fg,#fbfbfc)"></td></tr>`
+					<td colspan="5" style="background:var(--subtle-fg,#fbfbfc)"></td></tr>`
 					+ g.rows.map(qator).join("");
 			}).join("");
 		};
@@ -362,7 +370,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		<div class="bp-g2m">
 			<div class="bp-card bp-scroll">
 				<table class="bp-table">
-					<thead><tr><th>Modda</th><th>Reja</th><th>Fakt</th><th>Farq</th><th>%</th><th style="text-align:right">Bajarilish</th><th style="text-align:left">Holat</th></tr></thead>
+					<thead><tr><th>Modda</th><th>Reja</th><th>Fakt</th><th>Farq</th><th>Mavjud</th><th>%</th><th style="text-align:right">Bajarilish</th><th style="text-align:left">Holat</th></tr></thead>
 					<tbody>
 						${secQator("TUSHUM", b.tushum_jami, d.tushum_fakt, "#1366AE")}
 						${katQatorlar(tushum)}
@@ -372,7 +380,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 						<tr class="sec"><td class="l">SOF OQIM</td>
 							<td class="num" style="color:${b.tushum_jami - b.chiqim_jami < 0 ? "#B42318" : "#17632F"}">${mln(b.tushum_jami - b.chiqim_jami)}</td>
 							<td class="num" style="color:${d.tushum_fakt - d.chiqim_fakt < 0 ? "#B42318" : "#17632F"}">${mlnS(d.tushum_fakt - d.chiqim_fakt)}</td>
-							<td></td><td></td><td></td><td></td></tr>
+							<td></td><td></td><td></td><td></td><td></td></tr>
 					</tbody>
 				</table>
 			</div>
@@ -411,7 +419,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			<td class="l" style="color:#9a5b00">Taqsimlanmagan yozuvlar (moddaga bog'lanmagan) <a href="#" data-act="taqsimlanmagan">ko'rish</a></td>
 			<td class="num">—</td>
 			<td class="num" style="color:#9a5b00">${mln(t.kirim)} / −${mln(t.chiqim)}</td>
-			<td></td><td></td><td></td>
+			<td></td><td></td><td></td><td></td>
 			<td class="l"><span class="bp-chipst c-amb">Tekshirish kerak</span></td>
 		</tr>`;
 	}
@@ -464,7 +472,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 					<div class="bp-note">Kun oxirida: <b class="num ${bugun.bal < 0 ? "bp-bad" : ""}">${mln(bugun.bal)} mln</b>${bugun.carried > 0.01e6 ? ` · ertaga ${mln(bugun.carried)} mln suriladi` : ""}</div>
 					<div style="display:flex;gap:8px">
 						<button class="bp-btn" data-act="sorovlar">${__("So'rovlar ro'yxati")}</button>
-						${d.oy_ichida ? `<button class="bp-btn ok" data-act="tasdiqla">${__("Tasdiqlash")}</button>` : ""}
+						${d.oy_ichida && !d.oy_yopilgan ? `<button class="bp-btn ok" data-act="tasdiqla">${__("Tasdiqlash")}</button>` : ""}
 					</div>
 				</div>
 			</div>
@@ -569,7 +577,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 					<td class="l">${chipM(r.muhimlik)}</td>
 					<td class="num">${mln(r.summa)}</td>
 					<td class="l">${chipSt(r, d1)}</td>
-					<td style="white-space:nowrap">${frappe.model.can_write("Tolov Sorovi") ? `
+					<td style="white-space:nowrap">${frappe.model.can_write("Tolov Sorovi") && !holat.data.oy_yopilgan ? `
 						<button class="bp-btn bp-ikon" data-sorov-edit="${esc(r.sorov)}" title="${__("Tahrirlash")}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg></button>
 						<button class="bp-btn bp-ikon" data-sorov-del="${esc(r.sorov)}" data-sorov-nomi="${esc(r.nomi)}" title="${__("O'chirish")}" style="color:#b42318"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg></button>` : ""}
 					</td>
