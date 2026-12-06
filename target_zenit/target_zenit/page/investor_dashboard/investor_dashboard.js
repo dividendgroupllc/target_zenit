@@ -1821,16 +1821,32 @@ class TZInvestorDashboard {
 	qdJeSec(d) {
 		const je = d.je_chiqim || { jami: 0, soni: 0, kategoriyalar: [], royxat: [] };
 		if (!je.kategoriyalar.length) return "";
-		const max = Math.max(1, ...je.kategoriyalar.map((y) => y.jami));
-		const blocks = je.kategoriyalar.map((y) => {
+		// Oy filtri KUMULYATIV ta'sir qiladi: tanlangan oy OXIRIGACHA chiqarilganlar
+		const sel = this._qdSel || {};
+		const selMax = sel.selMax || null;
+		let kats = je.kategoriyalar, royxat = je.royxat, jami = je.jami;
+		if (selMax) {
+			const lim = selMax + "-31";
+			royxat = (je.royxat || []).filter((r) => r.sana <= lim);
+			const agg = new Map();
+			for (const r of royxat) {
+				const a = agg.get(r.kategoriya) || { nom: r.kategoriya, jami: 0, soni: 0 };
+				a.jami += r.summa;
+				a.soni++;
+				agg.set(r.kategoriya, a);
+			}
+			kats = Array.from(agg.values()).sort((a, b) => b.jami - a.jami);
+			jami = royxat.reduce((a, r) => a + r.summa, 0);
+		}
+		const max = Math.max(1, ...kats.map((y) => y.jami), 1);
+		const blocks = kats.map((y) => {
 			const open = this.qdJeCats.has(y.nom);
 			const rows = !open ? "" : `<div class="table-wrap qd-jetable"><table class="qt-table">
-				<thead><tr><th>Sana</th><th>O'quvchi</th><th>Sinf</th><th>Qayerdan (hisob)</th><th>Izoh</th><th class="r">Summa (so'm)</th></tr></thead>
-				<tbody>${je.royxat.filter((r) => r.kategoriya === y.nom).map((r) => `<tr>
+				<thead><tr><th>Sana</th><th>O'quvchi</th><th>Sinf</th><th>Izoh</th><th class="r">Summa (so'm)</th></tr></thead>
+				<tbody>${royxat.filter((r) => r.kategoriya === y.nom).map((r) => `<tr>
 					<td class="num" style="white-space:nowrap">${this.dmy(r.sana)}</td>
 					<td style="font-weight:600">${this.esc(r.oquvchi)}</td>
 					<td style="white-space:nowrap">${this.esc(r.sinf)}</td>
-					<td class="qd-jeizoh">${this.esc(r.yonalish)}</td>
 					<td class="qd-jeizoh">${this.esc(r.izoh)}</td>
 					<td class="num r"><b>${this.fmt(r.summa)}</b></td>
 				</tr>`).join("")}</tbody>
@@ -1847,11 +1863,11 @@ class TZInvestorDashboard {
 		}).join("");
 		return `<div class="card">
 			<div class="qt-chart-hd">
-				<div><h3>Investorlarga chiqqan to'lovlar <span class="qt-badge qd-jebadge">kassasiz · Journal Entry</span></h3>
-				<div class="qt-ks">Nachisleniyadan keyin JE bilan investor hisobiga o'tkazilganlar. Guruhni bosing — qayerdan yig'ilgani (o'quvchi, sana, hisob, izoh) ochiladi.</div></div>
-				<div class="qd-jetot"><div class="qt-kv num" title="${this.fmt(je.jami)} so'm">${this.qtMln(je.jami)} <span class="qt-mln">mln</span></div></div>
+				<div><h3>Investorlarga chiqqan to'lovlar${selMax ? ` · ${this.esc(sel.selMaxLabel)} gacha` : ""} <span class="qt-badge qd-jebadge">kassasiz · Journal Entry</span></h3>
+				<div class="qt-ks">Nachisleniyadan keyin JE bilan investor hisobiga o'tkazilganlar — guruhlar aynan investor hisoblari (akkauntlari) nomi bilan. Guruhni bosing — ichidagi yozuvlar (o'quvchi, sana, izoh) ochiladi.</div></div>
+				<div class="qd-jetot"><div class="qt-kv num" title="${this.fmt(jami)} so'm">${this.qtMln(jami)} <span class="qt-mln">mln</span></div></div>
 			</div>
-			<div class="qd-jebloks">${blocks}</div>
+			<div class="qd-jebloks">${blocks || `<div class="empty-hint">Bu davrgacha investorlarga chiqim yo'q.</div>`}</div>
 		</div>`;
 	}
 

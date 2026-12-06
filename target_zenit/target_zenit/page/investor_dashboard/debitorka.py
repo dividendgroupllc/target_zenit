@@ -328,18 +328,10 @@ def _je_chiqimlar(rmap):
         import re
         return re.sub(r"\s*-\s*[A-Z]{1,5}$", "", leg.account or "")
 
-    def _kategoriya(nom):
-        """Yo'nalishni investor guruhiga keltirish (foydalanuvchi belgilagan 4 guruh)."""
-        t = (nom or "").lower()
-        if "kamoliddin" in t:
-            return "Investor Kamoliddin o'quvchilari"
-        if "xusniddin" in t or "husniddin" in t:
-            return "Investor Xusniddin o'quvchilari"
-        if "yordam" in t:
-            return "Jalilov B yordami"
-        if "jalilov" in t:
-            return "Jalilov B farzandlari"
-        return "Boshqa"
+    # Guruhlar — qarshi tomondagi investor HISOBI (Customer) nomi bilan AYNAN:
+    # prod'da ular allaqachon aniq nomlangan ("Investor Jalilov B investor
+    # farzandlari", "Investor Jalilov B yordami", "...Svet jarimasi" va h.k.) —
+    # heuristika kerak emas, har hisob o'z qatori bo'ladi (foydalanuvchi talabi).
 
     yon = defaultdict(lambda: {"jami": 0.0, "soni": 0})
     royxat = []
@@ -354,7 +346,7 @@ def _je_chiqimlar(rmap):
             if summa <= 0.01:
                 continue
             nom = _yonalish(leg)
-            kat = _kategoriya(nom)
+            kat = nom
             yon[kat]["jami"] += summa
             yon[kat]["soni"] += 1
             royxat.append({"sana": str(r.posting_date), "oquvchi": inf["ism"], "sinf": inf["sinf"],
