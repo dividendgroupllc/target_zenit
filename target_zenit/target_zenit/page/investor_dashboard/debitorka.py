@@ -336,9 +336,9 @@ def _je_chiqimlar(rmap):
         if "xusniddin" in t or "husniddin" in t:
             return "Investor Xusniddin o'quvchilari"
         if "yordam" in t:
-            return "Jalilov B yordam"
+            return "Jalilov B yordami"
         if "jalilov" in t:
-            return "Jalilov B o'quvchilari"
+            return "Jalilov B farzandlari"
         return "Boshqa"
 
     yon = defaultdict(lambda: {"jami": 0.0, "soni": 0})

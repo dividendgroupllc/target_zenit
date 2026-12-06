@@ -1494,12 +1494,15 @@ class TZInvestorDashboard {
 		const selOy = this.qdOylar;
 		const selKalit = new Set(aktiv.filter((o) => selOy.indexOf(o.label) !== -1).map((o) => o.kalit));
 		this._qdOyOpts = aktiv.map((o) => ({ value: o.label, label: o.label }));
-		this._qdSel = { selOy, selKalit };
+		// tanlov "SHU OYGACHA" ma'nosida: eng kattasi as-of chegara bo'ladi
+		const selMax = selKalit.size ? Array.from(selKalit).sort().pop() : null;
+		const selMaxLabel = selMax ? ((aktiv.find((o) => o.kalit === selMax) || {}).label || selMax) : null;
+		this._qdSel = { selOy, selKalit, selMax, selMaxLabel };
 		let h = `<div class="qt-head">
 			<div>
 				<div class="qt-title">Debitorka — o'quvchilar qarzi
 					<span class="qt-badge">«Оплаты учеников» bilan bir manba · jonli</span></div>
-				<div class="qt-sub">Nachisleniya (SI) va kassa to'lovlari asosida · ${this.esc(d.meta.asof)} holatiga${selOy.length ? ` · <b>filtr: ${this.esc(selOy.join(", "))}</b>` : ""}</div>
+				<div class="qt-sub">Nachisleniya (SI) va kassa to'lovlari asosida · ${this.esc(d.meta.asof)} holatiga${selMax ? ` · <b>filtr: ${this.esc(selMaxLabel)} gacha</b>` : ""}</div>
 			</div>
 			<span class="qd-oymsel">${this.mselHtml("qdoy", "Oylar", this._qdOyOpts, selOy)}</span>
 		</div>`;
@@ -1535,23 +1538,26 @@ class TZInvestorDashboard {
 
 	// tanlangan oylar bo'yicha hero qiymatlari (tanlov bo'sh = umumiy holat)
 	qdHeroVals(d, sel) {
-		if (!sel || !sel.selKalit.size) {
+		if (!sel || !sel.selMax) {
 			const cats = {};
 			for (const [k] of this.QD_CATS) cats[k] = { nach: d.jami[k].nach, ost: d.jami[k].ost };
 			return { cats, total: d.meta.jami_ost || 0, qarzdor: d.meta.qarzdor_soni, filtered: false };
 		}
+		// KUMULYATIV: tanlangan oyGACHA (shu jumladan) barcha hisoblarning hali
+		// yopilmagan qoldig'i — noyabr to'lanmagani dekabrda ham debitorka
 		const cats = {};
 		let total = 0;
 		for (const [k] of this.QD_CATS) {
 			let nach = 0, ost = 0;
 			for (const o of ((d.oylar_kat || {})[k] || []))
-				if (sel.selKalit.has(o.kalit)) { nach += o.nach; ost += o.ost; }
+				if (o.kalit <= sel.selMax) { nach += o.nach; ost += o.ost; }
 			cats[k] = { nach, ost };
 			total += ost;
 		}
 		const ids = new Set();
-		for (const kal of sel.selKalit)
-			for (const id of ((d.oy_qarzdor || {})[kal] || [])) ids.add(id);
+		for (const [kal, lst] of Object.entries(d.oy_qarzdor || {}))
+			if (kal <= sel.selMax)
+				for (const id of lst) ids.add(id);
 		return { cats, total, qarzdor: ids.size, filtered: true };
 	}
 
@@ -1575,7 +1581,7 @@ class TZInvestorDashboard {
 				<div class="qt-kv num">${this.qtMln(j.ost)} <span class="qt-mln">mln qarz</span></div>
 				<div class="qd-prog"><div style="width:${Math.min(100, pct * 100).toFixed(1)}%;background:${color}"></div></div>
 				<div class="qt-ks">Hisoblandi ${this.qtMln(j.nach)} · to'landi ${this.qtMln(j.nach - j.ost)} (${j.nach > 0 ? this.qtPct(pct) : "—"})</div>
-				<div class="qt-ks">${V.filtered ? "tanlangan oylar bo'yicha" : `${soni[k]} o'quvchida qarz bor`}</div>
+				<div class="qt-ks">${V.filtered ? `${this.esc(sel.selMaxLabel)} gacha jami` : `${soni[k]} o'quvchida qarz bor`}</div>
 				<div class="qd-avhint">${on ? "Grafik filtri faol ✓ — yana bosing: bekor" : "Bosing — grafikda shu guruh"}</div>
 			</div>`;
 		}).join("");
@@ -1590,9 +1596,9 @@ class TZInvestorDashboard {
 		</div>`;
 		return `<div class="qd-hero">
 			<div class="card qd-main qd-click${this.qdOyCat === "all" ? " active" : ""}" data-qdkat="all" role="button" tabindex="0">
-				<div class="qt-kl">Jami debitorka${V.filtered ? " · tanlangan oylar" : ""}</div>
+				<div class="qt-kl">Jami debitorka${V.filtered ? ` · ${this.esc(sel.selMaxLabel)} gacha` : ""}</div>
 				<div class="qd-big num">${this.qtMln(total)} <span class="qt-mln">mln so'm</span></div>
-				<div class="qt-ks">${V.qarzdor} qarzdor o'quvchi${V.filtered ? " (tanlangan oylarda)" : ` · ${d.meta.faol} faol o'quvchidan`}</div>
+				<div class="qt-ks">${V.qarzdor} qarzdor o'quvchi${V.filtered ? " — shu oygacha hali yopilmaganlar" : ` · ${d.meta.faol} faol o'quvchidan`}</div>
 				<div class="qd-donutrow">${this.qdDonut(V)}<div class="qd-legs">${legend}</div></div>
 				<div class="qd-avhint">${this.qdOyCat === "all" ? "Grafikda barcha kategoriyalar ✓" : "Bosing — barcha kategoriyalar grafikda"}</div>
 			</div>
@@ -1606,27 +1612,27 @@ class TZInvestorDashboard {
 		const kun = this.qdView === "kun";
 		const kat = this.qdOyCat || "all";
 		// oy tanlovi renderQarz'da hisoblangan (tepadagi dropdown — kartalarga ham ta'sir qiladi)
-		const { selOy, selKalit } = this._qdSel || { selOy: [], selKalit: new Set() };
+		const { selOy, selKalit, selMax, selMaxLabel } = this._qdSel || { selOy: [], selKalit: new Set(), selMax: null, selMaxLabel: null };
 		const vbtn = (key, label) => `<button class="tz-seg-opt${this.qdView === key ? " on" : ""}" data-qdv="${key}">${label}</button>`;
 		const segView = `<div class="tz-seg">${vbtn("oy", "Oylik")}${vbtn("kun", "Kunlik")}</div>`;
 
 		const katNomi = kat === "all" ? "Barcha kategoriyalar" : this.QD_CATS.find((c) => c[0] === kat)[1];
-		const oyNomi = !selOy.length ? "" : " · " + (selOy.length <= 2 ? selOy.join(", ") : `${selOy.length} oy tanlandi`);
+		const oyNomi = selMax ? ` · ${selMaxLabel} gacha` : "";
 		let title, sub, legend, body, foot;
 		if (!kun) {
 			let oys = OK[kat] || [];
-			if (selKalit.size) oys = oys.filter((o) => selKalit.has(o.kalit));
+			if (selMax) oys = oys.filter((o) => o.kalit <= selMax);   // shu oygacha hammasi
 			title = `${katNomi} — oyma-oy${oyNomi}`;
 			sub = `Har oy faqat O'Z nachisleniyasi: <b style="color:var(--good-ink)">yashil — to'langan</b>, <b style="color:var(--bad-ink)">qizil — qoldiq</b>. Kategoriya — tepadagi kartani bosib tanlanadi.`;
 			legend = `<span><i style="background:var(--good)"></i>To'langan</span><span><i style="background:var(--bad)"></i>Qoldiq (qarz)</span>`;
 			body = oys.length ? this.qdMonthsBody(oys) : `<div class="empty-hint">Bu tanlov bo'yicha nachisleniya yo'q.</div>`;
-			foot = `<span>Mln so'mda${!selKalit.size && (kat === "oquv" || kat === "all") ? " · butun o'quv yili (shtrixli oylar — nachisleniya hali qilinmagan)" : ""}</span><span>Qoldiq = o'sha oy hisobidan hali to'lanmagani («Оплаты учеников» ostatkasi)</span>`;
+			foot = `<span>Mln so'mda${!selMax && (kat === "oquv" || kat === "all") ? " · butun o'quv yili (shtrixli oylar — nachisleniya hali qilinmagan)" : ""}</span><span>Qoldiq = o'sha oy hisobidan hali to'lanmagani («Оплаты учеников» ostatkasi)</span>`;
 		} else {
-			const rows = selKalit.size ? this.qdKunlikMerge(d, selKalit) : (d.kunlik || []);
+			const rows = selMax ? (d.kunlik || []).filter((x) => x.s <= selMax + "-31") : (d.kunlik || []);
 			title = `${kat === "all" ? "Jami qarz" : katNomi} — kunlik${oyNomi}`;
-			sub = !selKalit.size
+			sub = !selMax
 				? `Har kun oxiridagi qarz qoldig'i${kat === "all" ? ", 4 guruh rangida ustma-ust" : ""}. Kategoriya — tepadagi kartani bosib tanlanadi.`
-				: `Tanlangan oy(lar) nachisleniyasining kun-bakun yopilib borishi${kat === "all" ? " (kategoriya ranglarida)" : ""}.`;
+				: `Tanlangan oy oxirigacha har kun oxiridagi JAMI qarz (oldingi oylar qoldig'i ham ichida).`;
 			legend = kat === "all"
 				? this.QD_CATS.map(([k, label, color]) => `<span><i style="background:${color}"></i>${label}</span>`).join("")
 				: `<span><i style="background:${this.QD_CATS.find((c) => c[0] === kat)[2]}"></i>${katNomi}</span>`;

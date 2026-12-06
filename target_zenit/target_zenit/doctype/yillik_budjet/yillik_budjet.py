@@ -109,11 +109,17 @@ class YillikBudjet(Document):
 	# ---------------------------------------------------------- oy limitlari
 
 	def limitlarni_yoz(self):
-		"""Har qator × 12 oy uchun Budjet Oy Limiti (bor bo'lsa yangilanadi)."""
+		"""Har qator × 12 oy uchun Budjet Oy Limiti (bor bo'lsa yangilanadi).
+
+		Amend qilib qayta submit bo'lganda baza limitlar qayta yoziladi —
+		tasdiqlangan virementlar ta'siri yo'qolmasligi uchun qayta qo'shiladi.
+		"""
+		from target_zenit.target_zenit.doctype.virement.virement import virement_effekti
+
 		oylar = yil_oylari(cint(self.yil))
 		for q in self.qatorlar:
 			for i, oy in enumerate(oylar):
-				limit = flt(q.get(OY_MAYDONLARI[i]))
+				limit = flt(q.get(OY_MAYDONLARI[i])) + virement_effekti(oy, q.katalog)
 				mavjud = frappe.db.exists("Budjet Oy Limiti", {"oy": oy, "modda": q.katalog})
 				if mavjud:
 					frappe.db.set_value(

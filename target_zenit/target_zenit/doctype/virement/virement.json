@@ -1,0 +1,158 @@
+{
+ "actions": [],
+ "autoname": "naming_series:",
+ "creation": "2026-12-06 19:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "naming_series",
+  "sana",
+  "oy",
+  "column_break_1",
+  "summa",
+  "holat",
+  "section_break_moddalar",
+  "manba_modda",
+  "manba_info",
+  "column_break_2",
+  "maqsad_modda",
+  "maqsad_info",
+  "section_break_sabab",
+  "sabab",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "default": "VIR-.YYYY.-",
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "hidden": 1,
+   "label": "Series",
+   "options": "VIR-.YYYY.-"
+  },
+  {
+   "default": "Today",
+   "fieldname": "sana",
+   "fieldtype": "Date",
+   "label": "Sana",
+   "reqd": 1
+  },
+  {
+   "description": "Qaysi oy limitlari o'zgaradi (YYYY-MM)",
+   "fieldname": "oy",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Oy",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "So'mda. Nol-sum: jami budjet o'zgarmaydi — manbadan ayirilib maqsadga qo'shiladi",
+   "fieldname": "summa",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Summa (so'm)",
+   "precision": "2",
+   "reqd": 1
+  },
+  {
+   "default": "Qoralama",
+   "fieldname": "holat",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Holat",
+   "options": "Qoralama\nTasdiqlangan",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_break_moddalar",
+   "fieldtype": "Section Break",
+   "label": "Ko'chirish"
+  },
+  {
+   "description": "Qaysi moddadan olinadi — bo'sh (ishlatilmagan) qoldiq yetarli bo'lishi shart",
+   "fieldname": "manba_modda",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Manba modda (−)",
+   "options": "Budjet Modda Katalogi",
+   "reqd": 1
+  },
+  {
+   "fieldname": "manba_info",
+   "fieldtype": "HTML",
+   "label": "Manba holati"
+  },
+  {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Qaysi moddaga qo'shiladi. Zaxira (contingency) moddasiga QO'SHIB bo'lmaydi — undan faqat olinadi",
+   "fieldname": "maqsad_modda",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Maqsad modda (+)",
+   "options": "Budjet Modda Katalogi",
+   "reqd": 1
+  },
+  {
+   "fieldname": "maqsad_info",
+   "fieldtype": "HTML",
+   "label": "Maqsad holati"
+  },
+  {
+   "fieldname": "section_break_sabab",
+   "fieldtype": "Section Break",
+   "label": "Asoslash"
+  },
+  {
+   "description": "Majburiy: nima uchun ko'chirilmoqda",
+   "fieldname": "sabab",
+   "fieldtype": "Small Text",
+   "label": "Sabab",
+   "reqd": 1
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "no_copy": 1,
+   "options": "Virement",
+   "print_hide": 1,
+   "read_only": 1
+  }
+ ],
+ "is_submittable": 1,
+ "links": [],
+ "modified": "2026-12-06 19:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "target_zenit",
+ "name": "Virement",
+ "naming_rule": "By \"Naming Series\" field",
+ "owner": "Administrator",
+ "permissions": [
+  {"amend": 1, "cancel": 1, "create": 1, "delete": 1, "email": 1, "export": 1,
+   "print": 1, "read": 1, "report": 1, "role": "System Manager", "share": 1,
+   "submit": 1, "write": 1},
+  {"amend": 1, "cancel": 1, "create": 1, "email": 1, "export": 1, "print": 1,
+   "read": 1, "report": 1, "role": "Nigora_Moliya", "share": 1, "submit": 1,
+   "write": 1},
+  {"amend": 1, "cancel": 1, "create": 1, "email": 1, "export": 1, "print": 1,
+   "read": 1, "report": 1, "role": "Accounts Manager", "share": 1, "submit": 1,
+   "write": 1},
+  {"amend": 1, "cancel": 1, "create": 1, "email": 1, "export": 1, "print": 1,
+   "read": 1, "report": 1, "role": "CEO", "share": 1, "submit": 1, "write": 1},
+  {"read": 1, "report": 1, "role": "Accounts User"},
+  {"read": 1, "report": 1, "role": "Xojakbar_Operator"},
+  {"read": 1, "report": 1, "role": "Budjet ko'ruvchi"}
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

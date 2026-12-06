@@ -23,7 +23,7 @@ Asosiy qoidalar (texnik topshiriqdan):
 
 import calendar
 import re
-from datetime import date
+from datetime import date, timedelta
 
 import frappe
 from frappe import _
@@ -983,6 +983,31 @@ def funds_check(sorov):
 	return natija
 
 
+@frappe.whitelist()
+def modda_mavjud(oy, modda):
+	"""Bitta katalog moddasining oy bo'yicha commitment holati.
+
+	{bor, limit, band, fakt, mavjud} — virement va forma ko'rsatkichlari uchun.
+	"""
+	_ruxsat()
+	_oy_chegara(oy)
+	limit_row = frappe.db.get_value(
+		"Budjet Oy Limiti", {"oy": oy, "modda": modda},
+		["limit", "yillik_budjet"], as_dict=True,
+	)
+	kurs = _oy_kursi(oy, limit_row.yillik_budjet if limit_row else None)
+	fakt = _fakt_yigish(oy, _katalog_qoidalari(), kurs)["modda_jami"].get(modda, 0)
+	band = _band_jami(oy, kurs).get(modda, 0)
+	limit = flt(limit_row.limit) if limit_row else 0.0
+	return {
+		"bor": bool(limit_row),
+		"limit": limit,
+		"band": band,
+		"fakt": fakt,
+		"mavjud": limit - band - fakt,
+	}
+
+
 # ------------------------------------------------------------ forma tugmalari
 
 @frappe.whitelist()
@@ -1183,6 +1208,136 @@ def oylik_rejani_yillikdan_toldir(oy):
 		)
 	doc.insert()
 	return doc.name
+
+
+# ----------------------------------------------------- 13 haftalik kassa
+
+def _oy_kunlari(oy, boshlangich=None):
+	"""Bitta oyning kunlik oqimi (13 haftalik ko'rinish uchun).
+
+	Manba: oylik budjet (bor bo'lsa) yoki oy limitlaridan qurilgan psevdo-reja.
+	boshlangich berilsa oy shu qoldiqdan boshlanadi (oylar zanjiri).
+	Qaytaradi: (days | None, oxirgi_bal, manba_turi)
+	"""
+	company = _kompaniya()
+	budjet = _budjetni_top(oy)
+	manba = "budjet"
+
+	if not budjet:
+		limit_rows = frappe.get_all(
+			"Budjet Oy Limiti", filters={"oy": oy}, fields=["modda", "limit"]
+		)
+		if not limit_rows:
+			return None, flt(boshlangich), "yo'q"
+		manba = "limit"
+		moddalar = []
+		for r in limit_rows:
+			k = frappe.db.get_value(
+				"Budjet Modda Katalogi", r.modda,
+				["nomi", "turi", "schyotlar", "kirim_turi", "party_turi", "kalit",
+				 "kassalar", "taqsimot_default", "sanalar"],
+				as_dict=True,
+			)
+			if not k:
+				continue
+			moddalar.append(frappe._dict(
+				name=r.modda, katalog=r.modda, nomi=k.nomi, turi=k.turi,
+				reja=flt(r.limit), taqsimot=k.taqsimot_default or "Ish kunlariga teng",
+				sanalar=k.sanalar, schyotlar=k.schyotlar, kirim_turi=k.kirim_turi,
+				party_turi=k.party_turi, kalit=k.kalit, kassalar=k.kassalar,
+			))
+		budjet = frappe._dict(
+			oy=oy, kurs=_oy_kursi(oy),
+			zaxira=flt(frappe.db.get_single_value("Budjet Sozlamalari", "kunlik_zaxira")) or 15_000_000,
+			boshlangich_qoldiq=flt(boshlangich),
+			boshlangich_sana=f"{oy}-01",
+			moddalar=moddalar,
+		)
+	elif boshlangich is not None:
+		# zanjir: oy o'z yakorlanishi o'rniga oldingi oy oxiridan boshlanadi
+		budjet.boshlangich_qoldiq = flt(boshlangich)
+		budjet.boshlangich_sana = f"{oy}-01"
+
+	yil, oy_raqam, kunlar = _oy_chegara(oy)
+	bugun, _ichida = _bugun_kuni(oy)
+	bayramlar = _bayramlar(oy, company)
+	ish_kunlari = {
+		d for d in range(1, kunlar + 1)
+		if date(yil, oy_raqam, d).weekday() != 6 and d not in bayramlar
+	}
+	qoidalar = _qoidalar(budjet)
+	fakt = _fakt_yigish(oy, qoidalar, flt(budjet.kurs))
+	sorovlar = _sorovlar(oy, _mop_valyutalari(), flt(budjet.kurs))
+	days = _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, {})
+	return days, (days[-1]["bal"] if days else flt(boshlangich)), manba
+
+
+@frappe.whitelist()
+def kassa_13_hafta():
+	"""13 haftalik dumalab kassa prognozi (dushanbaga yakorlangan).
+
+	G'aznachilik standarti: hafta donaligi, oylar zanjirlanadi (keyingi oy
+	oldingi oyning oxirgi qoldig'idan boshlanadi). Reja manbasi: oylik budjet,
+	bo'lmasa yillik oy limitlari; ikkalasi ham yo'q oy — qoldiq o'zgarmaydi.
+	"""
+	_ruxsat()
+	bugun = getdate(nowdate())
+	hafta_boshi = bugun - timedelta(days=bugun.weekday())  # dushanba
+	oxiri = hafta_boshi + timedelta(days=13 * 7 - 1)
+
+	kun_map = {}
+	ogohlar = []
+	bal = None
+	current = date(bugun.year, bugun.month, 1)
+	while current <= oxiri:
+		oy = current.strftime("%Y-%m")
+		days, bal_oxiri, _manba = _oy_kunlari(oy, boshlangich=bal)
+		if days is None:
+			ogohlar.append(oy)
+			# reja yo'q — qoldiq o'zgarmaydi
+			kunlar_soni = calendar.monthrange(current.year, current.month)[1]
+			for d in range(1, kunlar_soni + 1):
+				kun_map[date(current.year, current.month, d)] = {
+					"inc": 0, "out": 0, "bal": flt(bal),
+				}
+		else:
+			for x in days:
+				kun_map[date(current.year, current.month, x["d"])] = {
+					"inc": x["inc"], "out": x["paid"], "bal": x["bal"],
+				}
+			bal = bal_oxiri
+		current = (current + timedelta(days=32)).replace(day=1)
+
+	haftalar = []
+	for h in range(13):
+		boshi = hafta_boshi + timedelta(days=7 * h)
+		tugashi = boshi + timedelta(days=6)
+		kirim = chiqim = 0.0
+		oxirgi_bal = 0.0
+		for i in range(7):
+			k = kun_map.get(boshi + timedelta(days=i))
+			if k:
+				kirim += k["inc"]
+				chiqim += k["out"]
+				oxirgi_bal = k["bal"]
+		haftalar.append(
+			{
+				"n": h + 1,
+				"boshi": str(boshi),
+				"tugashi": str(tugashi),
+				"kirim": kirim,
+				"chiqim": chiqim,
+				"qoldiq": oxirgi_bal,
+			}
+		)
+
+	qizil = next((x for x in haftalar if x["qoldiq"] < -0.009), None)
+	return {
+		"haftalar": haftalar,
+		"bugun": str(bugun),
+		"qizil_hafta": qizil["n"] if qizil else None,
+		"rejasiz_oylar": sorted(set(ogohlar)),
+	}
 
 
 # ---------------------------------------------------------------- tasdiqlash

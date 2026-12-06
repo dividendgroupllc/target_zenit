@@ -52,6 +52,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 	// ---------------------------------------------------------------- yuklash
 
 	function yukla() {
+		holat.hafta_data = null; // 13 hafta keshi yangilanadi
 		$joy.html('<div class="bp-empty">' + __("Yuklanmoqda…") + "</div>");
 		frappe.call({
 			method: "target_zenit.target_zenit.api.budjet.get_panel",
@@ -87,7 +88,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		return `
 		<div class="bp-head">
 			<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-				<h2 class="bp-title">${esc(oyNomi(holat.oy))} — ${holat.view === "reja" ? "Budjet (reja)" : holat.view === "fakt" ? "Reja va fakt" : "To'lov kalendari"}</h2>
+				<h2 class="bp-title">${esc(oyNomi(holat.oy))} — ${holat.view === "reja" ? "Budjet (reja)" : holat.view === "fakt" ? "Reja va fakt" : holat.view === "kunlik" ? "To'lov kalendari" : "13 haftalik kassa"}</h2>
 				${holatChip} ${bugunChip} ${qulfChip}
 			</div>
 			<div class="bp-controls">
@@ -100,6 +101,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 					<button data-v="reja" class="${holat.view === "reja" ? "on" : ""}">Reja</button>
 					<button data-v="fakt" class="${holat.view === "fakt" ? "on" : ""}">Reja · Fakt</button>
 					<button data-v="kunlik" class="${holat.view === "kunlik" ? "on" : ""}">Kunlik</button>
+					<button data-v="hafta" class="${holat.view === "hafta" ? "on" : ""}">13 hafta</button>
 				</div>
 				${b && frappe.model.can_write("Oylik Budjet") ? `<button class="bp-btn" data-act="tahrir">${__("Tahrirlash")}</button>` : ""}
 				${b && b.docstatus === 1 && frappe.model.can_create("Oylik Budjet") ? `<button class="bp-btn" data-act="yangi-oy">${__("Yangi oy rejasi")}</button>` : ""}
@@ -176,6 +178,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		let body = "";
 		if (holat.view === "reja") body = rejaView();
 		else if (holat.view === "fakt") body = faktView();
+		else if (holat.view === "hafta") body = haftaView();
 		else body = kunlikView();
 		$joy.html(sarlavha() + body);
 		sarlavhaUla();
@@ -525,6 +528,77 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 				</tbody>
 			</table></div>
 		</div>`;
+	}
+
+	// ------------------------------------------------------- 4: 13 hafta view
+
+	function haftaView() {
+		const hd = holat.hafta_data;
+		if (!hd) {
+			frappe.call({
+				method: "target_zenit.target_zenit.api.budjet.kassa_13_hafta",
+				callback(r) {
+					holat.hafta_data = r.message || { haftalar: [] };
+					if (holat.view === "hafta") chiz();
+				},
+			});
+			return `<div class="bp-card bp-empty">${__("13 haftalik prognoz hisoblanmoqda…")}</div>`;
+		}
+		const haftalar = hd.haftalar || [];
+		if (!haftalar.length) return `<div class="bp-card bp-empty">Ma'lumot yo'q</div>`;
+		const mx = Math.max(...haftalar.map((h) => Math.max(h.kirim, h.chiqim)), 1);
+		const H = 110;
+		const sana = (s) => s.slice(8, 10) + "." + s.slice(5, 7);
+		const qizil = hd.qizil_hafta;
+
+		return `
+		${kpi4([
+			{ l: "Gorizont", v: "13 hafta", noUnit: true, s: `${sana(haftalar[0].boshi)} — ${sana(haftalar[12].tugashi)} · har dushanba yangilanadi` },
+			{ l: "13 hafta kirim prognozi", v: mln(haftalar.reduce((a, h) => a + h.kirim, 0)), rang: "#1366AE", top: "#1366AE", s: "oylik reja + tasdiqlangan so'rovlar" },
+			{ l: "13 hafta chiqim prognozi", v: mln(haftalar.reduce((a, h) => a + h.chiqim, 0)), rang: "#C2410C", top: "#C2410C", s: "navbat + reja taqsimoti" },
+			qizil
+				? { l: "Birinchi qizil hafta", v: `${qizil}-hafta`, neg: true, noUnit: true, s: `${sana(haftalar[qizil - 1].boshi)} haftasida qoldiq minusga tushadi` }
+				: { l: "Gorizont oxiri qoldiq", v: mln(haftalar[12].qoldiq), rang: "#17632F", s: "13 hafta davomida kassa uzilmaydi" },
+		])}
+		<div class="bp-card" style="padding:20px 24px;margin-bottom:20px">
+			<div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px">
+				<div class="bp-h3">Haftalik oqim</div>
+				<div class="bp-legend">
+					<span><span class="bp-sw" style="background:#1366AE"></span>kirim</span>
+					<span><span class="bp-sw" style="background:#C2410C"></span>chiqim</span>
+					<span>pastda: hafta oxiri qoldiq</span>
+				</div>
+			</div>
+			<div style="display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:8px;margin-top:16px;overflow-x:auto">
+				${haftalar.map((h) => `
+				<div class="bp-col7">
+					<div style="height:${H}px;display:flex;align-items:flex-end;gap:3px">
+						<div style="width:11px;height:${Math.max(h.kirim > 0 ? 2 : 1, Math.round(h.kirim / mx * H))}px;background:#1366AE;border-radius:3px 3px 0 0"></div>
+						<div style="width:11px;height:${Math.max(h.chiqim > 0 ? 2 : 1, Math.round(h.chiqim / mx * H))}px;background:#C2410C;border-radius:3px 3px 0 0"></div>
+					</div>
+					<div style="font-weight:600;font-size:11px">${h.n}-h</div>
+					<div class="num" style="font-size:10.5px;color:#5f6b76">${sana(h.boshi)}</div>
+					<div class="num bp-b ${h.qoldiq < 0 ? "bp-bad" : ""}" style="font-size:11.5px">${mln(h.qoldiq)}</div>
+				</div>`).join("")}
+			</div>
+		</div>
+		<div class="bp-card bp-scroll" style="margin-bottom:20px">
+			<table class="bp-table">
+				<thead><tr><th style="text-align:left">Hafta</th><th style="text-align:left">Davr</th><th>Kirim</th><th>Chiqim</th><th>Sof oqim</th><th>Hafta oxiri qoldiq</th></tr></thead>
+				<tbody>${haftalar.map((h) => `
+					<tr${h.qoldiq < 0 ? ' style="background:#fff4f2"' : ""}>
+						<td class="l num">${h.n}</td>
+						<td class="l num">${sana(h.boshi)} — ${sana(h.tugashi)}</td>
+						<td class="num" style="color:#1366AE">${h.kirim > 0.01e6 ? "+" + mln(h.kirim) : "0"}</td>
+						<td class="num" style="color:#C2410C">${h.chiqim > 0.01e6 ? "−" + mln(h.chiqim) : "0"}</td>
+						<td class="num" style="color:${h.kirim - h.chiqim < 0 ? "#B42318" : "#17632F"}">${mlnS(h.kirim - h.chiqim)}</td>
+						<td class="num" style="font-weight:700;color:${h.qoldiq < 0 ? "#B42318" : "inherit"}">${mln(h.qoldiq)}</td>
+					</tr>`).join("")}
+				</tbody>
+			</table>
+		</div>
+		${(hd.rejasiz_oylar || []).length ? `<div class="bp-banner red" style="margin-top:0"><div class="bp-dot" style="background:#9A5B00"></div><div style="color:#9a5b00"><b>Rejasiz oylar:</b> ${hd.rejasiz_oylar.map(esc).join(", ")} — bu oylarda qoldiq o'zgarmay turibdi. Yillik budjet tasdiqlansa yoki oylik reja tuzilsa prognoz to'ladi.</div></div>` : ""}
+		<div class="bp-note" style="margin-top:12px">Manba: oylik budjet (bor oylar) yoki yillik oy limitlari; chiqim — tasdiqlangan so'rovlar navbati + reja taqsimoti. Oylar zanjirlangan: har oy oldingi oyning oxirgi qoldig'idan boshlanadi.</div>`;
 	}
 
 	function kpi4(items) {

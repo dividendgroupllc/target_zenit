@@ -114,6 +114,36 @@ def sorovlarga_katalog():
 	return soni
 
 
+def contingency_moddasi():
+	"""Zaxira (contingency) moddasini katalogda ta'minlash (idempotent).
+
+	Yillik rejada kutilmagan xarajatlar uchun ajratiladigan modda: unga virement
+	bilan QO'SHIB bo'lmaydi, undan faqat olinadi. Foizi Budjet Sozlamalarida.
+
+	Ishlatish: bench --site <sayt> execute target_zenit.setup.budjet_katalog.contingency_moddasi
+	"""
+	bor = frappe.db.get_value("Budjet Modda Katalogi", {"contingency": 1}, "name")
+	if bor:
+		print("Zaxira moddasi allaqachon bor:", bor)
+		return bor
+	doc = frappe.get_doc(
+		{
+			"doctype": "Budjet Modda Katalogi",
+			"kod": "ZAX-01",
+			"nomi": "Zaxira (contingency)",
+			"turi": "Chiqim",
+			"dds_kategoriya": "Operatsion",
+			"contingency": 1,
+			"faol": 1,
+			"taqsimot_default": "Bir martalik",
+			"izoh": "Kutilmagan xarajatlar zaxirasi — olish faqat Virement hujjati bilan",
+		}
+	).insert(ignore_permissions=True)
+	frappe.db.commit()
+	print("Zaxira moddasi yaratildi:", doc.name)
+	return doc.name
+
+
 def sozlamalarni_tayyorla():
 	"""Budjet Sozlamalari standart qiymatlar bilan mavjudligini ta'minlash."""
 	doc = frappe.get_single("Budjet Sozlamalari")

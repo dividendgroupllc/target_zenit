@@ -1,0 +1,131 @@
+{
+ "actions": [],
+ "autoname": "format:PR-{versiya_oyi}",
+ "creation": "2026-12-06 20:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "versiya_oyi",
+  "yil",
+  "korinish",
+  "column_break_1",
+  "tushum_prognoz",
+  "chiqim_prognoz",
+  "column_break_2",
+  "tushum_limit",
+  "chiqim_limit",
+  "section_break_qatorlar",
+  "qatorlar",
+  "section_break_matritsa",
+  "matritsa_html"
+ ],
+ "fields": [
+  {
+   "description": "Qaysi oy holatiga (YYYY-MM): shu oydan OLDINGI oylar fakt, qolganlari prognoz. Oyga bitta hujjat.",
+   "fieldname": "versiya_oyi",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Versiya oyi",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "description": "Moliya yili boshlanishi (sentabr)",
+   "fieldname": "yil",
+   "fieldtype": "Int",
+   "label": "Moliya yili",
+   "read_only": 1
+  },
+  {
+   "description": "Masalan 3+9: 3 oy fakt, 9 oy prognoz",
+   "fieldname": "korinish",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Ko'rinish",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "tushum_prognoz",
+   "fieldtype": "Float",
+   "label": "Tushum — yillik prognoz",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "chiqim_prognoz",
+   "fieldtype": "Float",
+   "label": "Chiqim — yillik prognoz",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "tushum_limit",
+   "fieldtype": "Float",
+   "label": "Tushum — budjet",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "chiqim_limit",
+   "fieldtype": "Float",
+   "label": "Chiqim — budjet",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "description": "«Hisoblash» to'ldiradi: o'tgan oylar Kassa faktidan, kelgusilari limitdan (keyin qo'lda to'g'rilaysiz). Budjetga TEGMAYDI — bu faqat boshqaruv signali.",
+   "fieldname": "section_break_qatorlar",
+   "fieldtype": "Section Break",
+   "label": "Qatorlar"
+  },
+  {
+   "fieldname": "qatorlar",
+   "fieldtype": "Table",
+   "label": "Moddalar",
+   "options": "Prognoz Qatori"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "section_break_matritsa",
+   "fieldtype": "Section Break",
+   "label": "12 oylik matritsa"
+  },
+  {
+   "fieldname": "matritsa_html",
+   "fieldtype": "HTML",
+   "label": "Matritsa"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-06 20:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "target_zenit",
+ "name": "Prognoz",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {"create": 1, "delete": 1, "email": 1, "export": 1, "print": 1, "read": 1,
+   "report": 1, "role": "System Manager", "share": 1, "write": 1},
+  {"create": 1, "delete": 1, "email": 1, "export": 1, "print": 1, "read": 1,
+   "report": 1, "role": "Nigora_Moliya", "share": 1, "write": 1},
+  {"create": 1, "email": 1, "export": 1, "print": 1, "read": 1, "report": 1,
+   "role": "Accounts Manager", "share": 1, "write": 1},
+  {"email": 1, "export": 1, "print": 1, "read": 1, "report": 1, "role": "CEO",
+   "share": 1, "write": 1},
+  {"read": 1, "report": 1, "role": "Accounts User"},
+  {"read": 1, "report": 1, "role": "Xojakbar_Operator"},
+  {"read": 1, "report": 1, "role": "Budjet ko'ruvchi"}
+ ],
+ "sort_field": "versiya_oyi",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}
