@@ -334,11 +334,16 @@ def _je_chiqimlar(rmap):
     # barcha jalilov yozuvlari shu ikkisiga jamlanadi ("yordam" belgisi hisob
     # nomida yoki JE izohida bo'lsa — yordami, aks holda farzandlari).
     def _guruh(nom, izoh=""):
+        """Foydalanuvchi belgilagan 4 ta qat'iy kategoriya."""
         t = (nom or "").lower()
-        if "jalilov" in t:
-            yordam = "yordam" in t or "yordam" in (izoh or "").lower()
-            return "Investor Jalilov B yordami" if yordam else "Investor Jalilov B investor farzandlari"
-        return nom
+        if "kamoliddin" in t:
+            return "Investor Kamoliddin farzandlari"
+        if "xusniddin" in t or "husniddin" in t:
+            return "Investor Xusniddin farzandlari"
+        yordam = "yordam" in t or "yordam" in (izoh or "").lower()
+        if "jalilov" in t or yordam:
+            return "Investor Jalilov yordami" if yordam else "Investor Jalilov farzandlari"
+        return nom  # kutilmagan yangi hisob — o'z nomi bilan ko'rinadi
 
     yon = defaultdict(lambda: {"jami": 0.0, "soni": 0})
     royxat = []
