@@ -1,11 +1,18 @@
-# Investor paneli "Debitorka" tabi — "Оплаты учеников" bilan BIR MANBA.
+# Investor paneli "Debitorka" tabi — engine qatorlari + BUXGALTERIYA STANDARTI.
 #
-# Hech narsa o'zi hisoblamaydi: qarzdorlik engine tayyorlab turadigan
-# `Tolov Rejasi` (+ `Tolov Rejasi Oyi`) qatorlarini o'qiydi va guruhlaydi —
-# xuddi tolov_dashboard (Оплаты учеников) kabi, formulalar ham o'shaniki
-# (`_item_ulushlari`, `_oy_kalit` import qilinadi). Shuning uchun raqamlar
-# report bilan TIYINIGACHA mos; engine har to'lov/SI/JE'da va har kecha
-# rejani yangilab turadi (hooks) — panel doim jonli.
+# Tuzilish (oylar/kategoriyalar/sinflar) qarzdorlik engine tayyorlab turadigan
+# `Tolov Rejasi` (+ `Tolov Rejasi Oyi`) qatorlaridan olinadi — xuddi
+# tolov_dashboard (Оплаты учеников) kabi, formulalar ham o'shaniki
+# (`_item_ulushlari`, `_oy_kalit` import qilinadi); engine har to'lov/SI/JE'da
+# va har kecha rejani yangilab turadi (hooks) — panel doim jonli.
+#
+# LEKIN summalar debitorka hisoblash STANDARTI bo'yicha (2026-12-07,
+# foydalanuvchi talabi): o'quvchining qarzi GL Receivable sof MUSBAT
+# qoldig'idan (Accounts Receivable hisobotidagi raqam) oshmaydi, avans esa sof
+# MANFIY qoldiq. Engine qoidasi (bog'lanmagan kitob/forma to'lovi = to'lanmagan)
+# qarzni oshirib ko'rsatardi — `_standart_netting` ortiqcha qismini eng eski
+# qatordan «to'langan»ga singdiradi. Shu sababli jami endi «Оплаты учеников»
+# bilan EMAS, AR standarti bilan mos (farq = schyotga bog'lanmagan to'lovlar).
 #
 # Guruhlar: o'quv (oylik qatorlar, oyma-oy) · kitob · forma · yotoqxona
 # (SI item ulushiga proportsional; yotoqxona SI'lari ham oylik — alohida
@@ -57,6 +64,67 @@ def _oy_label_uz(kalit):
     return f"{OY_UZ[int(m) - 1]} {y}"
 
 
+# ===========================================================================
+# Buxgalteriya standarti: qarz = GL Receivable sof MUSBAT qoldig'i
+# ===========================================================================
+def _gl_balanslar(customers):
+    """customer -> GL Receivable sof qoldig'i (UZS, bugungacha).
+
+    Accounts Receivable hisoboti bilan bir manba: musbat = haqiqiy qarz,
+    manfiy = avans (o'quvchi oldindan to'lagan)."""
+    if not customers:
+        return {}
+    return dict(frappe.db.sql(
+        """SELECT ge.party,
+                  SUM(ge.debit_in_account_currency - ge.credit_in_account_currency)
+           FROM `tabGL Entry` ge
+           JOIN `tabAccount` a ON a.name = ge.account AND a.account_type = 'Receivable'
+           WHERE ge.is_cancelled = 0 AND ge.account_currency = 'UZS'
+             AND ge.party_type = 'Customer' AND ge.party IN %s
+           GROUP BY ge.party""", (tuple(customers),)))
+
+
+def _standart_netting(rows, rmap, gl_bal, si_sana):
+    """Qatorlarni buxgalteriya standartiga keltiradi: o'quvchining ko'rsatiladigan
+    qarzi GL sof qoldig'idan OSHMAYDI.
+
+    Engine qoidasi bo'yicha qator ochiq turishi mumkin (masalan kitob/forma
+    to'lovi schyotga bog'lanmagan), lekin GL'da shu o'quvchining yetarli krediti
+    (bog'lanmagan to'lov yoki avans) bo'lsa — standart bo'yicha bu qarz emas.
+    Ortiqcha qism eng eski qatordan boshlab (FIFO) «to'langan»ga o'tkaziladi,
+    shunda jami/oylar/kategoriyalar/sinflar/top — hamma kesim standart raqamni
+    beradi va amount = paid + qaytim + outstanding tengligi buzilmaydi."""
+    by_reja = defaultdict(list)
+    for r in rows:
+        by_reja[r.parent].append(r)
+
+    def _start(r):
+        if r.manba_hujjat:
+            return str(si_sana.get(r.manba_hujjat) or "9999")[:10]
+        k = _oy_kalit(r.oy_label)
+        return f"{k[0]}-01" if k else "9999"
+
+    for reja, rlist in by_reja.items():
+        pr = rmap.get(reja)
+        cust = pr.customer if pr else None
+        ost = sum(flt(r.outstanding) for r in rlist)
+        if ost <= 0.01 or not cust or cust not in gl_bal:
+            continue
+        surplus = ost - max(0.0, flt(gl_bal[cust]))
+        if surplus <= 0.01:
+            continue
+        for r in sorted(rlist, key=_start):
+            if surplus <= 0.01:
+                break
+            take = min(flt(r.outstanding), surplus)
+            if take <= 0.01:
+                continue
+            r.outstanding = flt(r.outstanding) - take
+            r.paid_amount = flt(r.paid_amount) + take
+            surplus -= take
+    return rows
+
+
 @frappe.whitelist()
 def get_debitorka():
     _guard()
@@ -86,6 +154,11 @@ def get_debitorka():
     if si_set:
         si_sana = dict(frappe.db.sql(
             "SELECT name, posting_date FROM `tabSales Invoice` WHERE name IN %s", (tuple(si_set),)))
+
+    # STANDART: qarz GL (Accounts Receivable) sof qoldig'idan oshmaydi —
+    # bog'lanmagan to'lov/avans bilan yopilgan qism «to'langan» hisoblanadi
+    gl_bal = _gl_balanslar({r.customer for r in rmap.values() if r.customer})
+    rows = _standart_netting(rows, rmap, gl_bal, si_sana)
 
     jami = bo["jami"]
     oylar = {}                                                # kalit -> o'quv oy agregati
@@ -230,14 +303,19 @@ def get_debitorka():
     except Exception:
         frappe.log_error(frappe.get_traceback(), "debitorka: kunlik seriya")
         bo["kunlik"], bo["kunlik_oy"] = [], {}
+    # BUGUNGI avans — STANDART: GL Receivable sof MANFIY qoldig'i (o'quvchi
+    # oldindan to'lagan pul), AR hisoboti bilan bir manba. Qarz tomoni ham shu
+    # qoldiq bilan cheklangani uchun qarz+avans o'zaro zid chiqmaydi.
+    avans_gl = {nom: max(0.0, -flt(gl_bal.get(r.customer or "", 0.0)))
+                for nom, r in rmap.items()}
     if av:
-        # BUGUNGI avans — har o'quvchi uchun ENGINE (Qarzdorlik) `avans_summa`si
-        # asos qilib olinadi (reportlar bilan mos tursin), undan faqat ishlatilmay
-        # qolgan INVESTOR mablag'i ayiriladi. Oy kesimi — to'lov sanalari bo'yicha.
+        # GL avansidan ishlatilmay qolgan INVESTOR mablag'i ayiriladi
+        # (foydalanuvchi talabi: investor puli avans kartasiga kirmaydi).
+        # Oy kesimi — to'lov sanalari bo'yicha (simulyator).
         inv = av.get("inv_left") or {}
         royxat = []
         for nom, r in rmap.items():
-            real = flt(r.avans_summa) - flt(inv.get(nom, 0))
+            real = avans_gl.get(nom, 0.0) - flt(inv.get(nom, 0))
             if real > 0.01:
                 royxat.append({"ism": r.student_name or r.student,
                                "sinf": (r.sinf or "").strip() or "Sinfsiz",
@@ -250,12 +328,12 @@ def get_debitorka():
         bo["meta"]["avans_soni"] = len(royxat)
         bo["meta"]["avans_inv"] = round(sum(inv.values()), 2)  # ayirilgan investor qismi
     else:
-        # zaxira: engine qiymatlari (investor mablag'lari ham ichida bo'ladi)
-        avv = sorted((r for r in rejalar if flt(r.avans_summa) > 0.01),
-                     key=lambda r: -flt(r.avans_summa))
-        bo["avanslar"] = [{"ism": r.student_name or r.student,
-                           "sinf": (r.sinf or "").strip() or "Sinfsiz",
-                           "summa": round(flt(r.avans_summa), 2)} for r in avv]
+        # zaxira: GL avansi (investor mablag'lari ham ichida bo'ladi)
+        avv = sorted(((nom, v) for nom, v in avans_gl.items() if v > 0.01),
+                     key=lambda x: -x[1])
+        bo["avanslar"] = [{"ism": rmap[nom].student_name or rmap[nom].student,
+                           "sinf": (rmap[nom].sinf or "").strip() or "Sinfsiz",
+                           "summa": round(v, 2)} for nom, v in avv]
         bo["avanslar_oy"] = {}
         bo["avans_oy"] = {}
         bo["meta"]["avans"] = round(sum(a["summa"] for a in bo["avanslar"]), 2)

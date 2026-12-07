@@ -587,39 +587,37 @@ def _budget_split(company, from_date, to_date, currency):
 # ===========================================================================
 # Qarzdorlik (debitorka / kreditorka / xodim)
 # ===========================================================================
-def _party_total(company, date, account_type, positive_is_debit, currency):
-    sign = "debit_in_account_currency - credit_in_account_currency" if positive_is_debit \
-        else "credit_in_account_currency - debit_in_account_currency"
-    try:
-        row = frappe.db.sql(
-            f"""SELECT IFNULL(SUM({sign}),0) v
-                FROM `tabGL Entry` ge JOIN `tabAccount` a ON a.name=ge.account
-                WHERE a.account_type=%(at)s AND ge.posting_date<=%(d)s AND ge.is_cancelled=0
-                  AND ge.account_currency=%(cur)s {_co(company,'ge')}""",
-            {"at": account_type, "d": date, "cur": currency, "company": company}, as_dict=True)
-        return flt(row[0].v)
-    except Exception:
-        return 0.0
+def _party_net_totals(company, date):
+    """(debitorka, kreditorka) — buxgalteriya standarti bo'yicha, KOMPANIYA VALYUTASIDA.
 
+    Har kontragentning BARCHA Receivable/Payable hisoblari bo'ylab SOF qoldig'i
+    olinadi: musbat (Дт) → debitorka, manfiy (Кт) → kreditorka. Kontragentsiz
+    yozuvlar hisob kesimida baholanadi. Qoida `_party_balance_cards` va balans
+    daraxti (get_balance_sheet) bilan BIR XIL — tepa KPI past bilan mos tursin.
 
-def _party_top(company, date, account_type, positive_is_debit, currency, limit=6):
-    sign = "ge.debit_in_account_currency - ge.credit_in_account_currency" if positive_is_debit \
-        else "ge.credit_in_account_currency - ge.debit_in_account_currency"
-    out = []
+    Oldingi `_party_total` ikki sababga ko'ra xato edi: (1) `account_currency =
+    kompaniya valyutasi` sharti UZS'dagi asosiy debitor hisoblarni butunlay
+    tashlab yuborardi (prodda KPI 0 chiqardi); (2) hamma kontragentni bitta
+    yig'indiga netto qilib, birovning avansi boshqasining qarzini yashirardi."""
+    deb = cred = 0.0
     try:
         rows = frappe.db.sql(
-            f"""SELECT ge.party_type, ge.party, IFNULL(SUM({sign}),0) bal
+            f"""SELECT IFNULL(SUM(ge.debit - ge.credit),0) bal
                 FROM `tabGL Entry` ge JOIN `tabAccount` a ON a.name=ge.account
-                WHERE a.account_type=%(at)s AND ge.posting_date<=%(d)s AND ge.is_cancelled=0
-                  AND ge.account_currency=%(cur)s AND ge.party IS NOT NULL AND ge.party!=''
-                  {_co(company,'ge')}
-                GROUP BY ge.party_type, ge.party HAVING bal>0 ORDER BY bal DESC LIMIT %(l)s""",
-            {"at": account_type, "d": date, "cur": currency, "company": company, "l": limit}, as_dict=True)
+                WHERE a.account_type IN ('Receivable','Payable')
+                  AND ge.posting_date<=%(d)s AND ge.is_cancelled=0 {_co(company,'ge')}
+                GROUP BY ge.party_type, ge.party,
+                         IF(IFNULL(ge.party,'')='', ge.account, '')""",
+            {"d": date, "company": company}, as_dict=True)
         for r in rows:
-            out.append({"name": _party_name(r.party_type, r.party), "amount": flt(r.bal)})
+            b = flt(r.bal)
+            if b > 0.005:
+                deb += b
+            elif b < -0.005:
+                cred += -b
     except Exception:
-        pass
-    return out
+        frappe.log_error(frappe.get_traceback(), "investor_dashboard: party_net_totals")
+    return deb, cred
 
 
 def _party_name(party_type, party):
@@ -657,29 +655,6 @@ def _party_groups_map(rows):
     except Exception:
         pass
     return m
-
-
-def _receivable_aging(company, date, currency):
-    buckets = [("0–30 kun", 0, 30), ("30–60 kun", 30, 60), ("60–90 kun", 60, 90), ("90+ kun", 90, 10 ** 6)]
-    out = [{"label": b[0], "amount": 0.0} for b in buckets]
-    try:
-        rows = frappe.db.sql(
-            f"""SELECT DATEDIFF(%(d)s, ge.posting_date) age,
-                       IFNULL(SUM(ge.debit_in_account_currency - ge.credit_in_account_currency),0) bal
-                FROM `tabGL Entry` ge JOIN `tabAccount` a ON a.name=ge.account
-                WHERE a.account_type='Receivable' AND ge.posting_date<=%(d)s AND ge.is_cancelled=0
-                  AND ge.account_currency=%(cur)s {_co(company,'ge')}
-                GROUP BY ge.posting_date""",
-            {"d": date, "cur": currency, "company": company}, as_dict=True)
-        for r in rows:
-            age = int(r.age or 0)
-            for i, (_, lo, hi) in enumerate(buckets):
-                if lo <= age < hi:
-                    out[i]["amount"] += flt(r.bal)
-                    break
-    except Exception:
-        pass
-    return out
 
 
 def _employee_advances():
@@ -1017,11 +992,9 @@ def get_dashboard_data(from_date=None, to_date=None):
     pnl_prev = _pnl_period(company, pf, pt, ccy)
     pnl_yoy = _pnl_period(company, yf, yt, ccy)
 
-    # ---- Qarzdorlik ----
-    rec_now = _party_total(company, t0, "Receivable", True, ccy)
-    rec_prev = _party_total(company, pt, "Receivable", True, ccy)
-    pay_now = _party_total(company, t0, "Payable", False, ccy)
-    pay_prev = _party_total(company, pt, "Payable", False, ccy)
+    # ---- Qarzdorlik (standart: kontragent sof qoldig'i, davr oxiri holatiga) ----
+    rec_now, pay_now = _party_net_totals(company, t0)
+    rec_prev, pay_prev = _party_net_totals(company, pt)
     emp = _employee_advances()
 
     # ---- O'quvchilar soni (Umumiy tab kartasi) ----
