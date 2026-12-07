@@ -1821,14 +1821,13 @@ class TZInvestorDashboard {
 	qdJeSec(d) {
 		const je = d.je_chiqim || { jami: 0, soni: 0, kategoriyalar: [], royxat: [] };
 		if (!je.kategoriyalar.length) return "";
-		// Oy filtri bu bo'limda FAQAT TANLANGAN OY(LAR)ning o'zini ko'rsatadi:
-		// Noyabr tanlansa — aynan noyabrda chiqarilganlar; Hammasi — umumiy
+		// Oy filtri KUMULYATIV ta'sir qiladi: tanlangan oy OXIRIGACHA chiqarilganlar
 		const sel = this._qdSel || {};
-		const selKalit = sel.selKalit || new Set();
-		const selMax = selKalit.size ? 1 : null;
+		const selMax = sel.selMax || null;
 		let kats = je.kategoriyalar, royxat = je.royxat, jami = je.jami;
 		if (selMax) {
-			royxat = (je.royxat || []).filter((r) => selKalit.has(r.sana.slice(0, 7)));
+			const lim = selMax + "-31";
+			royxat = (je.royxat || []).filter((r) => r.sana <= lim);
 			const agg = new Map();
 			for (const r of royxat) {
 				const a = agg.get(r.kategoriya) || { nom: r.kategoriya, jami: 0, soni: 0 };
@@ -1864,11 +1863,11 @@ class TZInvestorDashboard {
 		}).join("");
 		return `<div class="card">
 			<div class="qt-chart-hd">
-				<div><h3>Investorlarga chiqqan to'lovlar${selMax ? ` · ${this.esc(sel.selOy.length <= 2 ? sel.selOy.join(", ") : sel.selOy.length + " oy")}` : ""} <span class="qt-badge qd-jebadge">kassasiz · Journal Entry</span></h3>
+				<div><h3>Investorlarga chiqqan to'lovlar${selMax ? ` · ${this.esc(sel.selMaxLabel)} gacha` : ""} <span class="qt-badge qd-jebadge">kassasiz · Journal Entry</span></h3>
 				<div class="qt-ks">Nachisleniyadan keyin JE bilan investor hisobiga o'tkazilganlar — guruhlar aynan investor hisoblari (akkauntlari) nomi bilan. Guruhni bosing — ichidagi yozuvlar (o'quvchi, sana, izoh) ochiladi.</div></div>
 				<div class="qd-jetot"><div class="qt-kv num" title="${this.fmt(jami)} so'm">${this.qtMln(jami)} <span class="qt-mln">mln</span></div></div>
 			</div>
-			<div class="qd-jebloks">${blocks || `<div class="empty-hint">Tanlangan oy(lar)da investorlarga chiqim yo'q.</div>`}</div>
+			<div class="qd-jebloks">${blocks || `<div class="empty-hint">Bu davrgacha investorlarga chiqim yo'q.</div>`}</div>
 		</div>`;
 	}
 
