@@ -365,18 +365,25 @@ def sync_kurslar(trigger="Qo'lda", limit=0):
 				kurs_id = mdl["id"]
 			else:
 				eski = by_ref.get((guruh, fan))
-				if eski and eski.name != key and eski.moodle_course_id:
-					# Kalit o'zgargan (masalan guruh nomi) — yangi kurs ochmaymiz
-					lines.append(f"KALIT O'ZGARDI: {eski.name} -> {key} — mavjud kurs yangilanadi.")
+				if eski and eski.moodle_course_id:
+					# (guruh, fan) uchun MOODLE KURSI allaqachon bor — yangi OCHMAYMIZ.
+					# Idnumber Moodle'da eski bo'lishi mumkin (WS `changeidnumber`
+					# ruxsatisiz uni o'zgartirolmaydi) — baribir mavjud kursni qayta
+					# ishlatamiz, aks holda har sinxronda dublikat kurs ochilardi.
+					if eski.name != key:
+						lines.append(f"KALIT O'ZGARDI: {eski.name} -> {key} — mavjud kurs yangilanadi.")
+						if not dry:
+							# frappe.rename_doc (wrapper) `ignore_permissions` ni QABUL
+							# QILMAYDI — faqat model darajasidagi rename_doc qabul qiladi.
+							from frappe.model.rename_doc import rename_doc as _rename_doc
+							_rename_doc("Moodle Course Link", eski.name, key,
+										force=True, ignore_permissions=True)
 					yangilanadi.append({
 						"id": eski.moodle_course_id, "idnumber": key,
 						"fullname": fullname, "categoryid": cat_id, "visible": 1,
 					})
 					kurs_id = eski.moodle_course_id
 					stat["updated"] += 1
-					if not dry:
-						frappe.rename_doc("Moodle Course Link", eski.name, key,
-										  force=True, ignore_permissions=True)
 				else:
 					yaratiladi.append({
 						"fullname": fullname,
@@ -433,9 +440,20 @@ def sync_kurslar(trigger="Qo'lda", limit=0):
 		# mantiq mavjud o'qituvchi yozilishini saqlab qoladi.
 		jadvalsiz = {}
 		if limit == 0:
+			# Kalit o'zgarishida (guruh qayta nomlanganda) bitta Moodle kursi IKKI
+			# kalitga ega bo'ladi: eski link nomi ('...High 5...') va yangi kalit
+			# ('...5 A...'). Yangi kalit yangi_links'da bo'ladi, lekin eski link nomi
+			# emas — shuning uchun eski nom jadvalsiz'ga tushib, SHU kursning
+			# o'qituvchisini noto'g'ri suspend qilardi. Yangi_links allaqachon qamragan
+			# Moodle kurslarini (course_id bo'yicha) jadvalsiz'dan chiqaramiz.
+			yangi_kurs_idlari = {
+				v.get("moodle_course_id") for v in yangi_links.values() if v.get("moodle_course_id")
+			}
 			for k, d in links.items():
 				if k in yangi_links or not d.moodle_course_id or not d.guruh:
 					continue
+				if d.moodle_course_id in yangi_kurs_idlari:
+					continue  # bu kurs yangi kalit ostida ishlandi (rename) — jadvalsiz emas
 				jadvalsiz[k] = {
 					"guruh": d.guruh,
 					"fan": d.fan,
