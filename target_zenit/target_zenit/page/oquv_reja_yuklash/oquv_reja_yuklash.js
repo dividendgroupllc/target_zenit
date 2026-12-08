@@ -10,7 +10,6 @@
 // fan). Shuning uchun «Tasdiqla» tugmasi dry-run natijasidan keyin ochiladi.
 
 const RY_M = "target_zenit.oquv_reja_excel";
-const RY_MOODLE = "target_zenit.integrations.moodle_mavzu";
 
 frappe.pages["oquv-reja-yuklash"].on_page_load = function (wrapper) {
 	const page = frappe.ui.make_app_page({
@@ -50,7 +49,7 @@ class TZRejaYuklash {
 				<div>
 					<h1>${__("Mavzularni yuklash")}</h1>
 					<div class="ry-sub">${__("O'quv yili")}: <b>${this.esc(t.oquv_yili || "—")}</b>
-						· ${__("Excel'dan o'quv rejasiga, so'ng Moodle dars jadvaliga")}</div>
+						· ${__("Excel'dan Frappe o'quv rejasiga (Moodle'ga YUBORILMAYDI — KTP o'sha yerda kiritiladi)")}</div>
 				</div>
 				<button class="btn btn-default btn-sm" data-act="shablon">⬇ ${__("Namuna shablon")}</button>
 			</div>
@@ -95,7 +94,6 @@ class TZRejaYuklash {
 					<div class="ry-acts">
 						<button class="btn btn-default btn-sm" data-act="tekshir" disabled>🔍 ${__("Tekshirish")}</button>
 						<button class="btn btn-primary btn-sm" data-act="saqla" disabled>✓ ${__("Tasdiqlash va saqlash")}</button>
-						<button class="btn btn-default btn-sm" data-act="moodle" disabled>↗ ${__("Moodle'ga yuborish")}</button>
 					</div>
 					<div class="ry-natija"></div>
 				</div>
@@ -106,7 +104,6 @@ class TZRejaYuklash {
 		this.body.find(`[data-act="fayl"]`).on("click", () => this.faylTanla());
 		this.body.find(`[data-act="tekshir"]`).on("click", () => this.yubor(1));
 		this.body.find(`[data-act="saqla"]`).on("click", () => this.tasdiq());
-		this.body.find(`[data-act="moodle"]`).on("click", () => this.moodle());
 		// Fan o'zgarsa — guruhlar ro'yxati SHU fanga qarab qayta yuklanadi
 		this.body.find(".ry-fan").on("change", (e) => { this.bekor(); this.load(e.target.value); });
 		this.body.find(".ry-qidir").on("input", (e) => {
@@ -188,7 +185,7 @@ class TZRejaYuklash {
 	bekor() {
 		this.sanaChiz();
 		this.tekshirildi = null;
-		this.body.find(`[data-act="saqla"], [data-act="moodle"]`).prop("disabled", true);
+		this.body.find(`[data-act="saqla"]`).prop("disabled", true);
 	}
 
 	tanlanganGuruhlar() {
@@ -235,7 +232,6 @@ class TZRejaYuklash {
 						this.tekshirildi = m;
 						this.body.find(`[data-act="saqla"]`).prop("disabled", false);
 					} else {
-						this.body.find(`[data-act="moodle"]`).prop("disabled", false);
 						frappe.show_alert({ message: __("Saqlandi"), indicator: "green" });
 					}
 				}
@@ -252,44 +248,8 @@ class TZRejaYuklash {
 			() => this.yubor(0));
 	}
 
-	moodle() {
-		frappe.call({
-			method: `${RY_MOODLE}.push_now`, freeze: true,
-			freeze_message: __("Moodle'ga yuborilmoqda…"),
-			callback: (r) => {
-				const m = r.message || {};
-				// UCH XIL JAVOB: xato / yuborilmadi (sababi bilan) / tayyor.
-				// «Yuborildi: 0 mavzu» deb ko'rsatish eng yomoni edi —
-				// foydalanuvchi nima qilish kerakligini bilmaydi.
-				let xabar;
-				let rang = "green";
-				if (m.xato) {
-					rang = "red";
-					xabar = this.esc(m.xato).replace(/\n/g, "<br>");
-				} else if (m.holat === "o'chirilgan") {
-					rang = "orange";
-					xabar = __("Moodle integratsiyasi o'chirilgan (Moodle Settings -> Enabled).");
-				} else if (m.holat === "yuborilmadi" || !m.yuborildi) {
-					rang = "orange";
-					xabar = `<b>${__("Yuborilmadi — yuboriladigan mavzu topilmadi.")}</b>`
-						+ `<br><br>${__("Sababi")}: ${this.esc(m.sabab || "—")}`
-						+ (m.oquv_yili ? `<br>${__("O'quv yili")}: <b>${this.esc(m.oquv_yili)}</b>` : "")
-						+ ((m.guruhsiz_rejalar || []).length
-							? `<br>${__("Guruhsiz rejalar")}: ${m.guruhsiz_rejalar.map((x) => this.esc(x)).join(", ")}` : "")
-						+ ((m.mavzusiz_rejalar || []).length
-							? `<br>${__("Mavzusiz rejalar")}: ${m.mavzusiz_rejalar.map((x) => this.esc(x)).join(", ")}` : "");
-				} else {
-					xabar = __("Yuborildi: {0} mavzu · {1} darsga biriktirildi{2}", [
-						m.yuborildi || 0,
-						m.biriktirildi || 0,
-						m.sigmagan ? ` · ${m.sigmagan} ${__("mavzu darsga sig'madi")}` : "",
-					]) + ((m.ogohlantirish || []).length
-						? `<ul>${m.ogohlantirish.map((x) => `<li>${this.esc(x)}</li>`).join("")}</ul>` : "");
-				}
-				frappe.msgprint({ title: __("Moodle"), indicator: rang, message: xabar });
-			},
-		});
-	}
+	// moodle() OLIB TASHLANDI (2026-12-08): KTP push'i uzilgan — reja
+	// Moodle'ning o'zida kiritiladi (local_targetzenit/reja.php).
 
 	natijaChiz(m, dry_run) {
 		const box = this.body.find(".ry-natija");

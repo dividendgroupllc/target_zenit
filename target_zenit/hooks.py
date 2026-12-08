@@ -199,19 +199,19 @@ doc_events = {
 	"Turniket Checkin": {
 		"after_insert": "target_zenit.integrations.moodle_turniket.on_checkin_insert",
 	},
-	# O'quv reja saqlansa — mavzular Moodle'ga uzatiladi va u yerda dars
-	# jadvaliga biriktiriladi (zam direktor Excel yuklagandan keyin ham)
 	# Chorak oralig'i yoki bayram o'zgarsa — Moodle kalendari DARHOL
-	# yangilanadi va mavzular qayta biriktiriladi. Avval bu faqat kunlik
-	# 07:20 sinxroni bilan ketardi, ya'ni tuzatish ertaga amal qilardi.
+	# yangilanadi (u yerda slotlar va KTP mavzulari qayta taqsimlanadi).
+	# Avval bu faqat kunlik 07:20 sinxroni bilan ketardi, ya'ni tuzatish
+	# ertaga amal qilardi.
+	#
+	# «Oquv Reja» hooki O'CHIRILDI (2026-12-08): KTP endi Moodle'da,
+	# o'qituvchining o'zi kiritadi (local_targetzenit/reja.php) — Frappe
+	# reja YUBORMAYDI (KTP_OQITUVCHI_ARXITEKTURA.md, Moodle plaginida).
 	"Academic Term": {
 		"on_update": "target_zenit.integrations.moodle_jadval.on_kalendar_update",
 	},
 	"Holiday List": {
 		"on_update": "target_zenit.integrations.moodle_jadval.on_kalendar_update",
-	},
-	"Oquv Reja": {
-		"on_update": "target_zenit.integrations.moodle_mavzu.on_reja_update",
 	},
 	# Yangi suhbat yozilsa — o'sha o'quvchining ochiq murojaatlaridagi
 	# "kim qachon gaplashdi" tarixi Moodle'da ham yangilanadi
@@ -422,12 +422,9 @@ scheduler_events = {
 		"20 7 * * *": [
 			"target_zenit.integrations.moodle_jadval.daily_sync"
 		],
-		# 07:25 — o'quv reja mavzularini darslarga biriktirish. Jadval
-		# sinxronidan KEYIN: biriktirish dars slotlariga tayanadi, ular esa
-		# jadvaldan quriladi. Jadval o'zgargan bo'lsa qayta taqsimlanadi.
-		"25 7 * * *": [
-			"target_zenit.integrations.moodle_mavzu.daily_sync"
-		],
+		# 07:25 mavzu sinxroni O'CHIRILDI (2026-12-08): KTP endi Moodle'ning
+		# o'zida kiritiladi va jadval o'zgarganda Moodle o'zi qayta
+		# biriktiradi (slot_build / slot_rebuild_now ichida mavzu::biriktir).
 		# 07:30 — oylik tabel (xodim o'z oyligini Moodle'da ko'radi).
 		# Foydalanuvchi sinxronidan KEYIN: bog'lanish `user.idnumber` orqali,
 		# ya'ni xodim avval Moodle'da yaratilgan bo'lishi kerak.

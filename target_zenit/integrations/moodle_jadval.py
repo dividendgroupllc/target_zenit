@@ -416,16 +416,11 @@ def on_kalendar_update(doc, method=None):
 
 
 def kalendar_va_mavzu(trigger="Kalendar"):
-	"""Jadval+kalendarni uzatadi, keyin mavzularni qayta biriktiradi.
+	"""Jadval+kalendarni uzatadi.
 
-	Ketma-ketlik SHART: biriktirish chorak sanalariga tayanadi, ya'ni
-	kalendar yangilanmasdan mavzuni qayta taqsimlashning ma'nosi yo'q
-	(aynan shu sabab cron'da ham 07:20 -> 07:25 tartibi bor)."""
-	from target_zenit.integrations import moodle_mavzu
-
-	natija = {"jadval": push(trigger=trigger)}
-	try:
-		natija["mavzu"] = moodle_mavzu.push(trigger=trigger)
-	except Exception:
-		frappe.log_error(frappe.get_traceback(), "Kalendardan keyin mavzu push")
-	return natija
+	MAVZU PUSH'I OLIB TASHLANDI (2026-12-08): KTP endi Moodle'da kiritiladi
+	(local_targetzenit/reja.php) va kalendar o'zgarganda mavzularni Moodle
+	O'ZI qayta biriktiradi — push_timetable slot_rebuild_now vazifasini
+	navbatga qo'yadi, u ichida `mavzu::biriktir` bor. Funksiya nomi
+	saqlanadi: navbatdagi eski joblar shu nomga yozilgan."""
+	return {"jadval": push(trigger=trigger)}

@@ -344,6 +344,7 @@ def kun_data(sana=None, kategoriya=None):
 
 	belgilar = {}
 	checkinlar = {}
+	sabablar = {}
 	if nomlar:
 		for a in frappe.get_all(
 			"Attendance",
@@ -353,6 +354,14 @@ def kun_data(sana=None, kategoriya=None):
 			limit_page_length=0, ignore_permissions=True,
 		):
 			belgilar[a.employee] = {"status": a.status, "koef": flt(a.custom_koef)}
+		for s in frappe.get_all(
+			"Davomat Sabab",
+			filters={"xodim": ["in", nomlar], "sana": str(sana)},
+			fields=["xodim", "sabab", "tushuntirish", "izoh"],
+			limit_page_length=0, ignore_permissions=True,
+		):
+			sabablar[s.xodim] = {"sabab": s.sabab, "tushuntirish": s.tushuntirish,
+								 "izoh": s.izoh}
 		for c in frappe.get_all(
 			"Employee Checkin",
 			filters={"employee": ["in", nomlar],
@@ -414,6 +423,7 @@ def kun_data(sana=None, kategoriya=None):
 			"kunlik": [{"sana": str(sana), "holat": b["status"] if b else None,
 						"koef": b["koef"] if b else None, "tashqari": None}],
 			"keldi": 1 if b and b["status"] == "Present" else 0,
+			"sabab": sabablar.get(x.name),
 		})
 
 	return {
@@ -433,6 +443,60 @@ def kun_data(sana=None, kategoriya=None):
 		"erta_ketgan": sum(1 for q in qatorlar
 						   if any(o["turi"] == "erta" for o in q["ogohlar"])),
 	}
+
+
+SABABLAR = ["Ruxsat olgan", "Kasal", "Xizmatda", "Sababsiz"]
+
+
+@frappe.whitelist()
+def sabab_belgila(xodim, sana, sabab, tushuntirish=None, izoh=None):
+	"""Kelmagan / erta ketgan kunning SABABI (kun ko'rinishidagi tugma).
+
+	Alohida «Davomat Sabab» yozuviga saqlanadi — Attendance'ga (demak oylikka)
+	TEGMAYDI: sabab intizomiy qayd, pul hisobi esa zavuch belgisi orqali
+	yuradi. Qoidalar belgila bilan bir xil: kelajak kun yo'q, yopiq oy yo'q,
+	faqat-bugun roli faqat bugunni yozadi."""
+	_guard(tahrir=True)
+	sana = getdate(sana)
+	bugun = getdate(nowdate())
+	if sana > bugun:
+		frappe.throw(_("Kelajak kunga sabab yozib bo'lmaydi"))
+	if _faqat_bugun() and sana != bugun:
+		frappe.throw(_("Siz faqat BUGUNGI kun uchun yoza olasiz"), frappe.PermissionError)
+	if not _oy_ochiqmi(sana.year, sana.month):
+		frappe.throw(_("Bu oy yopilgan — o'zgartirib bo'lmaydi"))
+	if not frappe.db.exists("Employee", xodim):
+		frappe.throw(_("Xodim topilmadi"))
+
+	mavjud = frappe.db.get_value("Davomat Sabab", {"xodim": xodim, "sana": sana}, "name")
+
+	if sabab == "tozalash":
+		if mavjud:
+			frappe.delete_doc("Davomat Sabab", mavjud, ignore_permissions=True)
+		return {"ok": 1, "sabab": None}
+
+	if sabab not in SABABLAR:
+		frappe.throw(_("Noto'g'ri sabab"))
+	if sabab == "Sababsiz":
+		if tushuntirish not in ("Yozgan", "Yozmagan"):
+			frappe.throw(_("Sababsiz bo'lsa tushuntirish xati holatini tanlang"))
+	else:
+		tushuntirish = None
+
+	if mavjud:
+		doc = frappe.get_doc("Davomat Sabab", mavjud)
+	else:
+		doc = frappe.new_doc("Davomat Sabab")
+		doc.xodim = xodim
+		doc.sana = sana
+	doc.sabab = sabab
+	doc.tushuntirish = tushuntirish
+	doc.izoh = (izoh or "").strip() or None
+	doc.flags.ignore_permissions = True
+	doc.save()
+
+	return {"ok": 1, "sabab": {"sabab": sabab, "tushuntirish": tushuntirish,
+							   "izoh": doc.izoh}}
 
 
 @frappe.whitelist()

@@ -202,6 +202,20 @@ class TZYoqlama {
 
 	// ===== KUN ko'rinishi: turniket kirdi-chiqdisi (DALIL) + zavuch belgisi (TASDIQ)
 
+	// Sabab tugmasi ko'rinishi: saqlangan sababdan matn + rang klassi
+	sababKorinish(s) {
+		if (!s) return { matn: "sabab…", cls: "bosh" };
+		if (s.sabab === "Sababsiz") {
+			return s.tushuntirish === "Yozgan"
+				? { matn: "sababsiz · xat yozgan", cls: "s-yozgan" }
+				: { matn: "sababsiz · xat yozmagan", cls: "s-yozmagan" };
+		}
+		return {
+			matn: s.sabab.toLowerCase(),
+			cls: { "Ruxsat olgan": "s-ruxsat", "Kasal": "s-kasal", "Xizmatda": "s-xizmat" }[s.sabab] || "bosh",
+		};
+	}
+
 	// Bitta xodimning kun qatori
 	kunRowHtml(r) {
 		const d = this.data;
@@ -224,19 +238,25 @@ class TZYoqlama {
 		else cls += " bosh";
 		const bloklangan = d.faqat_korish || d.kelajak || !d.oy_ochiq
 			|| (d.faqat_bugun && d.sana !== d.bugun);
+		// Sabab tugmasi: kelmagan/erta ketganning sababi (Davomat Sabab).
+		// Oylikka ta'sir qilmaydi — intizomiy qayd. Har qatorda bor: kech
+		// kelganga ham, boshqa holatga ham yozib qo'yish mumkin.
+		const sb = this.sababKorinish(r.sabab);
 		return `<tr>
 			<th class="nom" title="${this.esc(r.ism)}${r.lavozim ? ` — ${this.esc(r.lavozim)}` : ""}"><b>${this.esc(r.ism)}</b><span>${this.esc(r.lavozim || r.kategoriya || "")}${r.soatbay ? " · soatbay" : ""}</span></th>
 			<td class="belgi"><button class="${cls}" data-x="${this.esc(r.xodim)}" data-s="${d.sana}"
 				${bloklangan ? "disabled" : ""} title="${d.sana} · zavuch belgisi — oylikka shu tushadi">${matn}</button></td>
 			<td class="tevs">${evCell}</td>
 			<td class="txul">${xulosa}</td>
-			<td class="togoh">${ogoh}</td></tr>`;
+			<td class="togoh">${ogoh}</td>
+			<td class="tsabab"><button class="sb ${sb.cls}" data-x="${this.esc(r.xodim)}" data-s="${d.sana}"
+				${bloklangan ? "disabled" : ""} title="${r.sabab && r.sabab.izoh ? this.esc(r.sabab.izoh) : "Kelmagan / erta ketgan sababi"}">${this.esc(sb.matn)}</button></td></tr>`;
 	}
 
 	kunTbodyHtml() {
 		const rows = this.qatorlar();
 		return rows.map((r) => this.kunRowHtml(r)).join("")
-			|| `<tr><td colspan="5" class="empty">Xodim topilmadi</td></tr>`;
+			|| `<tr><td colspan="6" class="empty">Xodim topilmadi</td></tr>`;
 	}
 
 	renderKun() {
@@ -294,6 +314,7 @@ class TZYoqlama {
 						<th>Turniket o'tishlari</th>
 						<th>Kirdi / Chiqdi</th>
 						<th>Ogohlantirish</th>
+						<th title="Kelmagan / erta ketgan sababi — oylikka ta'sir qilmaydi">Sabab</th>
 					</tr></thead>
 					<tbody>${this.kunTbodyHtml()}</tbody>
 				</table>
@@ -336,6 +357,76 @@ class TZYoqlama {
 			this.paintBody();               // to'liq render EMAS — fokus joyida qoladi
 		}, 150));
 		this.body.on("click.yq", "button.yc:not(:disabled)", (e) => this.tanlovPop($(e.currentTarget)));
+		this.body.on("click.yq", "button.sb:not(:disabled)", (e) => this.sababPop($(e.currentTarget)));
+	}
+
+	// Sabab popoveri — 1-bosqich: tur tanlovi; "Sababsiz" bosilsa 2-bosqich:
+	// tushuntirish xati yozgan/yozmaganini so'raydi
+	sababPop($btn) {
+		$(".yq-pop").remove();
+		const xodim = $btn.data("x"), sana = $btn.data("s");
+		const qator = (this.data.qatorlar || []).find((r) => r.xodim === xodim);
+		if (!qator) return;
+
+		const $p = $(`<div class="yq-pop sb-pop"></div>`);
+		const birinchiBosqich = () => {
+			$p.html(`
+				<span class="t">${this.esc(qator.ism)} · sabab</span>
+				<button class="p-s s-ruxsat" data-v="Ruxsat olgan">Ruxsat olgan</button>
+				<button class="p-s s-kasal" data-v="Kasal">Kasal</button>
+				<button class="p-s s-xizmat" data-v="Xizmatda">Xizmatda</button>
+				<button class="p-s s-yozmagan" data-v="Sababsiz">Sababsiz…</button>
+				${qator.sabab ? `<button class="p-toza" title="Sababni o'chirish">↺</button>` : ""}`);
+			$p.find(".p-s").on("click", (e) => {
+				// stopPropagation SHART: bosqich almashganda eski tugma DOM'dan
+				// uziladi va hujjatdagi yopish-handleri uni «tashqarida» deb
+				// popoverni yopib yuborardi
+				e.stopPropagation();
+				const v = $(e.currentTarget).data("v");
+				if (v === "Sababsiz") { ikkinchiBosqich(); return; }
+				$p.remove(); this.sababSaqla($btn, qator, sana, v, null);
+			});
+			$p.find(".p-toza").on("click", (e) => {
+				e.stopPropagation();
+				$p.remove(); this.sababSaqla($btn, qator, sana, "tozalash", null);
+			});
+		};
+		const ikkinchiBosqich = () => {
+			$p.html(`
+				<span class="t">Sababsiz — tushuntirish xati?</span>
+				<button class="p-s s-yozgan" data-v="Yozgan">Xat yozgan</button>
+				<button class="p-s s-yozmagan" data-v="Yozmagan">Xat yozmagan</button>
+				<button class="p-orqa" title="Orqaga">‹</button>`);
+			$p.find(".p-s").on("click", (e) => {
+				e.stopPropagation();
+				$p.remove();
+				this.sababSaqla($btn, qator, sana, "Sababsiz", $(e.currentTarget).data("v"));
+			});
+			$p.find(".p-orqa").on("click", (e) => { e.stopPropagation(); birinchiBosqich(); });
+		};
+		birinchiBosqich();
+		$("body").append($p);
+		const off = $btn.offset(), w = $p.outerWidth();
+		let left = off.left + $btn.outerWidth() / 2 - w / 2;
+		left = Math.max(8, Math.min(left, $(window).width() - w - 8));
+		$p.css({ top: off.top + $btn.outerHeight() + 5, left: left });
+		setTimeout(() => $(document).off("click.yqpop").on("click.yqpop", (e) => {
+			if (!$(e.target).closest(".yq-pop").length) { $p.remove(); $(document).off("click.yqpop"); }
+		}), 0);
+	}
+
+	sababSaqla($btn, qator, sana, sabab, tushuntirish) {
+		frappe.call({
+			method: `${YQ_M}.sabab_belgila`,
+			args: { xodim: qator.xodim, sana, sabab, tushuntirish },
+			callback: (r) => {
+				qator.sabab = r.message && r.message.sabab;
+				const sb = this.sababKorinish(qator.sabab);
+				$btn.removeClass("bosh s-ruxsat s-kasal s-xizmat s-yozgan s-yozmagan")
+					.addClass(sb.cls).text(sb.matn);
+			},
+			error: (err) => frappe.show_alert({ message: (err && err.message) || "Xatolik", indicator: "red" }),
+		});
 	}
 
 	// Katak bosilganda tanlov popover: ✅ Keldi / ✖ Kelmadi (+ Tozalash)
