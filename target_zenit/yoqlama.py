@@ -478,8 +478,11 @@ def sabab_belgila(xodim, sana, sabab, tushuntirish=None, izoh=None):
 	if sabab not in SABABLAR:
 		frappe.throw(_("Noto'g'ri sabab"))
 	if sabab == "Sababsiz":
+		# Default — YOZMAGAN: zavuch avval "Sababsiz" deb belgilaydi, xodim
+		# tushuntirish topshirgach tugmani qayta bosib "Yozgan" qilinadi
+		tushuntirish = tushuntirish or "Yozmagan"
 		if tushuntirish not in ("Yozgan", "Yozmagan"):
-			frappe.throw(_("Sababsiz bo'lsa tushuntirish xati holatini tanlang"))
+			frappe.throw(_("Tushuntirish holati noto'g'ri"))
 	else:
 		tushuntirish = None
 

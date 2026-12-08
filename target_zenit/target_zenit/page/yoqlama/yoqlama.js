@@ -207,8 +207,8 @@ class TZYoqlama {
 		if (!s) return { matn: "sabab…", cls: "bosh" };
 		if (s.sabab === "Sababsiz") {
 			return s.tushuntirish === "Yozgan"
-				? { matn: "sababsiz · xat yozgan", cls: "s-yozgan" }
-				: { matn: "sababsiz · xat yozmagan", cls: "s-yozmagan" };
+				? { matn: "sababsiz · tushuntirish yozgan", cls: "s-yozgan" }
+				: { matn: "sababsiz · tushuntirish yozmagan", cls: "s-yozmagan" };
 		}
 		return {
 			matn: s.sabab.toLowerCase(),
@@ -360,51 +360,50 @@ class TZYoqlama {
 		this.body.on("click.yq", "button.sb:not(:disabled)", (e) => this.sababPop($(e.currentTarget)));
 	}
 
-	// Sabab popoveri — 1-bosqich: tur tanlovi; "Sababsiz" bosilsa 2-bosqich:
-	// tushuntirish xati yozgan/yozmaganini so'raydi
+	// Sabab popoveri. "Sababsiz" bosilsa DARHOL saqlanadi (tushuntirish
+	// default YOZMAGAN); sababsiz turgan qatorda popover tushuntirish
+	// almashtirgichini ham ko'rsatadi — xodim tushuntirish topshirgach
+	// zavuch "yozgan"ga o'tkazadi.
 	sababPop($btn) {
 		$(".yq-pop").remove();
 		const xodim = $btn.data("x"), sana = $btn.data("s");
 		const qator = (this.data.qatorlar || []).find((r) => r.xodim === xodim);
 		if (!qator) return;
 
-		const $p = $(`<div class="yq-pop sb-pop"></div>`);
-		const birinchiBosqich = () => {
-			$p.html(`
+		const sababsizmi = qator.sabab && qator.sabab.sabab === "Sababsiz";
+		const hozirgi = qator.sabab && qator.sabab.sabab;
+		const tanlangan = (v) => hozirgi === v ? " on" : "";
+		const $p = $(`<div class="yq-pop sb-pop">
+			<div class="sb-qator">
 				<span class="t">${this.esc(qator.ism)} · sabab</span>
-				<button class="p-s s-ruxsat" data-v="Ruxsat olgan">Ruxsat olgan</button>
-				<button class="p-s s-kasal" data-v="Kasal">Kasal</button>
-				<button class="p-s s-xizmat" data-v="Xizmatda">Xizmatda</button>
-				<button class="p-s s-yozmagan" data-v="Sababsiz">Sababsiz…</button>
-				${qator.sabab ? `<button class="p-toza" title="Sababni o'chirish">↺</button>` : ""}`);
-			$p.find(".p-s").on("click", (e) => {
-				// stopPropagation SHART: bosqich almashganda eski tugma DOM'dan
-				// uziladi va hujjatdagi yopish-handleri uni «tashqarida» deb
-				// popoverni yopib yuborardi
-				e.stopPropagation();
-				const v = $(e.currentTarget).data("v");
-				if (v === "Sababsiz") { ikkinchiBosqich(); return; }
-				$p.remove(); this.sababSaqla($btn, qator, sana, v, null);
-			});
-			$p.find(".p-toza").on("click", (e) => {
-				e.stopPropagation();
-				$p.remove(); this.sababSaqla($btn, qator, sana, "tozalash", null);
-			});
-		};
-		const ikkinchiBosqich = () => {
-			$p.html(`
-				<span class="t">Sababsiz — tushuntirish xati?</span>
-				<button class="p-s s-yozgan" data-v="Yozgan">Xat yozgan</button>
-				<button class="p-s s-yozmagan" data-v="Yozmagan">Xat yozmagan</button>
-				<button class="p-orqa" title="Orqaga">‹</button>`);
-			$p.find(".p-s").on("click", (e) => {
-				e.stopPropagation();
-				$p.remove();
-				this.sababSaqla($btn, qator, sana, "Sababsiz", $(e.currentTarget).data("v"));
-			});
-			$p.find(".p-orqa").on("click", (e) => { e.stopPropagation(); birinchiBosqich(); });
-		};
-		birinchiBosqich();
+				<button class="p-s s-ruxsat${tanlangan("Ruxsat olgan")}" data-v="Ruxsat olgan">Ruxsat olgan</button>
+				<button class="p-s s-kasal${tanlangan("Kasal")}" data-v="Kasal">Kasal</button>
+				<button class="p-s s-xizmat${tanlangan("Xizmatda")}" data-v="Xizmatda">Xizmatda</button>
+				<button class="p-s s-yozmagan${tanlangan("Sababsiz")}" data-v="Sababsiz">Sababsiz</button>
+				${qator.sabab ? `<button class="p-toza" title="Sababni o'chirish">↺</button>` : ""}
+			</div>
+			${sababsizmi ? `<div class="sb-qator">
+				<span class="t">tushuntirish yozganmi:</span>
+				<button class="p-t s-yozgan${qator.sabab.tushuntirish === "Yozgan" ? " on" : ""}" data-t="Yozgan">yozgan</button>
+				<button class="p-t s-yozmagan${qator.sabab.tushuntirish !== "Yozgan" ? " on" : ""}" data-t="Yozmagan">yozmagan</button>
+			</div>` : ""}
+		</div>`);
+		$p.find(".p-s").on("click", (e) => {
+			e.stopPropagation();
+			$p.remove();
+			// "Sababsiz" darhol saqlanadi — tushuntirish serverda default
+			// YOZMAGAN bo'ladi; keyin tugmani qayta bosib o'zgartiriladi
+			this.sababSaqla($btn, qator, sana, $(e.currentTarget).data("v"), null);
+		});
+		$p.find(".p-t").on("click", (e) => {
+			e.stopPropagation();
+			$p.remove();
+			this.sababSaqla($btn, qator, sana, "Sababsiz", $(e.currentTarget).data("t"));
+		});
+		$p.find(".p-toza").on("click", (e) => {
+			e.stopPropagation();
+			$p.remove(); this.sababSaqla($btn, qator, sana, "tozalash", null);
+		});
 		$("body").append($p);
 		const off = $btn.offset(), w = $p.outerWidth();
 		let left = off.left + $btn.outerWidth() / 2 - w / 2;
