@@ -1,0 +1,126 @@
+{
+ "actions": [],
+ "creation": "2026-12-08 11:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "oy",
+  "katalog",
+  "kun",
+  "column_break_1",
+  "summa",
+  "manba"
+ ],
+ "fields": [
+  {
+   "fieldname": "oy",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Oy",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "katalog",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Modda",
+   "options": "Budjet Modda Katalogi",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "kun",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Kun",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Shu kunga joylashtirilgan reja ulushi (so'm)",
+   "fieldname": "summa",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Summa",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "description": "Joylashtirish ekranidan yoziladi",
+   "fieldname": "manba",
+   "fieldtype": "Data",
+   "label": "Manba",
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "links": [],
+ "modified": "2026-12-08 14:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "target_zenit",
+ "name": "Budjet Kun Taqsimoti",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  },
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts Manager"
+  },
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts User"
+  },
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Nigora_Moliya"
+  },
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "CEO"
+  },
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Xojakbar_Operator"
+  },
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Budjet ko'ruvchi"
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1,
+   "role": "investor"
+  }
+ ],
+ "sort_field": "kun",
+ "sort_order": "ASC",
+ "states": []
+}

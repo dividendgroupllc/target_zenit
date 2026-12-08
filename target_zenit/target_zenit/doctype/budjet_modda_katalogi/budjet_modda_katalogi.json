@@ -24,6 +24,7 @@
   "kassalar",
   "section_break_taqsimot",
   "taqsimot_default",
+  "muhimlik_default",
   "column_break_4",
   "sanalar",
   "section_break_izoh",
@@ -143,6 +144,14 @@
    "options": "Aniq sana\nO'tgan oy profili\nIsh kunlariga teng\nBir martalik"
   },
   {
+   "default": "Suriladigan",
+   "description": "REJA ulushi kunlik navbatda shu muhimlik bilan qatnashadi: Majburiy — zaxiradan ham o'tadi; Muddatli — zaxira saqlanib; Suriladigan — pul ortsa. Pul yetmasa ulush keyingi kunga suriladi.",
+   "fieldname": "muhimlik_default",
+   "fieldtype": "Select",
+   "label": "Reja ulushi muhimligi",
+   "options": "Majburiy\nMuddatli\nSuriladigan"
+  },
+  {
    "fieldname": "column_break_4",
    "fieldtype": "Column Break"
   },
@@ -163,23 +172,86 @@
   }
  ],
  "links": [],
- "modified": "2026-12-06 12:00:00.000000",
+ "modified": "2026-12-08 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "target_zenit",
  "name": "Budjet Modda Katalogi",
  "owner": "Administrator",
  "permissions": [
-  {"create": 1, "delete": 1, "email": 1, "export": 1, "print": 1, "read": 1,
-   "report": 1, "role": "System Manager", "share": 1, "write": 1},
-  {"create": 1, "email": 1, "export": 1, "print": 1, "read": 1, "report": 1,
-   "role": "Accounts Manager", "share": 1, "write": 1},
-  {"create": 1, "email": 1, "export": 1, "print": 1, "read": 1, "report": 1,
-   "role": "Nigora_Moliya", "share": 1, "write": 1},
-  {"email": 1, "export": 1, "print": 1, "read": 1, "report": 1, "role": "CEO",
-   "share": 1, "write": 1},
-  {"read": 1, "report": 1, "role": "Accounts User"},
-  {"read": 1, "report": 1, "role": "Xojakbar_Operator"},
-  {"read": 1, "report": 1, "role": "Budjet ko'ruvchi"}
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Nigora_Moliya",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "CEO",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Accounts User"
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1,
+   "role": "Xojakbar_Operator",
+   "create": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Budjet ko'ruvchi"
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1,
+   "role": "investor"
+  }
  ],
  "sort_field": "kod",
  "sort_order": "ASC",

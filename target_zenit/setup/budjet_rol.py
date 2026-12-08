@@ -13,19 +13,24 @@ import frappe
 
 ROL = "Budjet ko'ruvchi"
 
+# Doctype JSON'laridagi ruxsat qatorlari uchun mavjud bo'lishi SHART rollar
+# (investor roli prod'da investor-dashboard bilan bor, lekin kafolat uchun)
+KERAKLI_ROLLAR = (ROL, "investor")
+
 
 def rol_yarat():
-	if frappe.db.exists("Role", ROL):
-		return
-	frappe.get_doc(
-		{
-			"doctype": "Role",
-			"role_name": ROL,
-			"desk_access": 1,
-			"is_custom": 1,
-		}
-	).insert(ignore_permissions=True)
-	print(f"Rol yaratildi: {ROL}")
+	for rol in KERAKLI_ROLLAR:
+		if frappe.db.exists("Role", rol):
+			continue
+		frappe.get_doc(
+			{
+				"doctype": "Role",
+				"role_name": rol,
+				"desk_access": 1,
+				"is_custom": 1,
+			}
+		).insert(ignore_permissions=True)
+		print(f"Rol yaratildi: {rol}")
 
 
 def before_migrate():

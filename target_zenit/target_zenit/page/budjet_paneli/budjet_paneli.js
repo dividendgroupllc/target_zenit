@@ -104,6 +104,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 					<button data-v="hafta" class="${holat.view === "hafta" ? "on" : ""}">13 hafta</button>
 				</div>
 				${b && frappe.model.can_write("Oylik Budjet") ? `<button class="bp-btn" data-act="tahrir">${__("Tahrirlash")}</button>` : ""}
+				${b && frappe.model.can_write("Oylik Budjet") && !(d && d.oy_yopilgan) ? `<button class="bp-btn" data-act="joylash">${__("Kunlarga joylashtirish")}</button>` : ""}
 				${b && b.docstatus === 1 && frappe.model.can_create("Oylik Budjet") ? `<button class="bp-btn" data-act="yangi-oy">${__("Yangi oy rejasi")}</button>` : ""}
 				${frappe.model.can_create("Tolov Sorovi") && !(d && d.oy_yopilgan) ? `<button class="bp-btn pri" data-act="sorov">+ ${__("To'lov so'rovi")}</button>` : ""}
 			</div>
@@ -125,6 +126,9 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		});
 		$joy.find('[data-act="tahrir"]').on("click", () => {
 			frappe.set_route("Form", "Oylik Budjet", holat.data.budjet.name);
+		});
+		$joy.find('[data-act="joylash"]').on("click", () => {
+			frappe.set_route("kunlarga-joylash", { oy: holat.oy });
 		});
 		$joy.find('[data-act="yangi-oy"]').on("click", () => {
 			frappe.call({
@@ -645,13 +649,14 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		return `<table class="bp-table">
 			<thead><tr><th>To'lov</th><th style="text-align:left">Muhimlik</th><th>Summa</th><th style="text-align:left">Qaror</th><th></th></tr></thead>
 			<tbody>${kun.rows.map((r) => `
-				<tr>
-					<td class="l"><div style="font-weight:500"><a href="/app/tolov-sorovi/${encodeURIComponent(r.sorov)}">${esc(r.nomi)}</a></div>
+				<tr${r.tur === "reja" ? ' style="background:var(--subtle-fg,#fafbfc)"' : ""}>
+					<td class="l"><div style="font-weight:500">${r.sorov ? `<a href="/app/tolov-sorovi/${encodeURIComponent(r.sorov)}">${esc(r.nomi)}</a>` : esc(r.nomi)}
+						${r.tur === "reja" ? '<span class="bp-chipst c-gray" style="margin-left:5px">Reja</span>' : '<span class="bp-chipst" style="margin-left:5px;background:#e8f1fa;color:#1366ae">So\'rov</span>'}</div>
 						<div class="bp-note">${esc(r.modda || "")}${r.mop ? " · " + esc(r.mop) : ""}${r.asl_kun !== kun.d ? ` · ${r.asl_kun}-kundan surilgan` : ""}</div></td>
 					<td class="l">${chipM(r.muhimlik)}</td>
 					<td class="num">${mln(r.summa)}</td>
 					<td class="l">${chipSt(r, d1)}</td>
-					<td style="white-space:nowrap">${frappe.model.can_write("Tolov Sorovi") && !holat.data.oy_yopilgan ? `
+					<td style="white-space:nowrap">${r.sorov && frappe.model.can_write("Tolov Sorovi") && !holat.data.oy_yopilgan ? `
 						<button class="bp-btn bp-ikon" data-sorov-edit="${esc(r.sorov)}" title="${__("Tahrirlash")}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg></button>
 						<button class="bp-btn bp-ikon" data-sorov-del="${esc(r.sorov)}" data-sorov-nomi="${esc(r.nomi)}" title="${__("O'chirish")}" style="color:#b42318"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg></button>` : ""}
 					</td>
@@ -678,51 +683,192 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		return html;
 	}
 
+	// 2b dizayn: kun tafsiloti — KPI panel + waterfall + muhimlik bo'yicha
+	// guruhlangan YAGONA navbat (so'rov + reja ulushlari) + almashtirilgan reja
 	function kunTafsilot(sel) {
 		const d = holat.data;
 		const x = d.days.find((k) => k.d === sel);
 		if (!x) return "";
-		let html = `<div style="border:1px solid var(--border-color,#e2e6ea);border-radius:10px;padding:16px 18px;background:var(--subtle-fg,#f8f9fa)">
-			<div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px">
-				<div style="font-size:14px;font-weight:600">${sel}-kun, ${WD[dow(holat.oy, sel)]}${x.fakt ? " · fakt" : ""}</div>
-				<div class="bp-note">Kun boshi <b class="num">${mln(x.open)}</b> → kun oxiri <b class="num ${x.bal < 0 ? "bp-bad" : ""}">${mln(x.bal)}</b> mln</div>
+		const WDF = ["yakshanba", "dushanba", "seshanba", "chorshanba", "payshanba", "juma", "shanba"];
+		const kunNomi = `${sel}-${oyNomi(holat.oy).toLowerCase().split(" ")[0]}, ${WDF[dow(holat.oy, sel)]}`;
+		const zaxira = d.budjet.zaxira || 0;
+		const faktOut = x.bugun ? Math.max(0, x.paid - x.rows.reduce((a, r) => a + r.tolanadi, 0)) : 0;
+
+		const nav = `<div style="display:flex;gap:8px;align-items:center;justify-content:center;margin-bottom:12px">
+			${sel > 1 ? `<button class="bp-btn" data-day-nav="${sel - 1}">‹ ${sel - 1}-kun</button>` : ""}
+			<span class="bp-chipdate" style="font-size:13px;padding:6px 14px">${esc(kunNomi)}${x.fakt ? " · fakt" : x.bugun ? " · bugun" : ""}</span>
+			${sel < d.kunlar ? `<button class="bp-btn" data-day-nav="${sel + 1}">${sel + 1}-kun ›</button>` : ""}
+		</div>`;
+
+		// --- o'tgan kun: fakt xulosasi ---
+		if (x.fakt) {
+			return `${nav}<div class="bp-card" style="padding:16px 18px">
+				<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px">
+					${[["Kun boshi", mln(x.open), ""], ["Kirim (fakt)", "+" + mln(x.inc), "#1366AE"],
+					   ["Chiqim (fakt)", "−" + mln(x.paid), "#C2410C"],
+					   ["Kun oxiri", mln(x.bal), x.bal < 0 ? "#B42318" : ""]].map(([l, v, c]) => `
+					<div><div class="bp-lbl">${l}</div><div class="num" style="font-size:20px;font-weight:700${c ? ";color:" + c : ""}">${v}</div></div>`).join("")}
+				</div>
+				<div class="bp-note" style="margin-top:10px">Fakt kuni — tafsilot Kassa ro'yxatida. Reja o'rnini fakt egallagan.</div>
 			</div>`;
-		if (x.inc > 0.01e6) {
-			html += `<div style="margin-top:12px"><div class="bp-lbl">Kirim · ${mln(x.inc)} mln</div>`;
-			(x.inc_rows || []).forEach((r) => {
-				html += `<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--border-color,#eef1f3)"><span>${esc(r.nomi)} <span class="bp-note">${esc(r.mop || "")}</span></span><span class="num bp-i">+${mln(r.summa)}</span></div>`;
-			});
-			const baza = x.inc - (x.inc_rows || []).reduce((a, r) => a + r.summa, 0);
-			if (baza > 0.01e6) html += `<div style="display:flex;justify-content:space-between;padding:5px 0"><span class="bp-note">${x.fakt ? "Kassa fakti" : "Reja bo'yicha kirim prognozi"}</span><span class="num bp-i">+${mln(baza)}</span></div>`;
-			html += "</div>";
 		}
-		if ((x.rows || []).length || (x.reja_chiqim || []).length || x.paid > 0.01e6) {
-			html += `<div style="margin-top:12px"><div class="bp-lbl">Chiqim · ${mln(x.paid)} mln</div>`;
-			(x.rows || []).forEach((r) => {
-				html += `<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--border-color,#eef1f3)">
-					<span>${esc(r.nomi)} <span class="bp-note">${esc(r.modda || "")}</span></span>
-					<span class="num bp-o">${r.tolanadi > 0.01e6 ? "−" + mln(r.tolanadi) : "0"}${r.qoladi > 0.01e6 ? ` <span class="bp-note">(${mln(r.qoladi)} qoldi)</span>` : ""}</span></div>`;
+
+		// --- bugungi/kelgusi kun ---
+		const tolanganlar = x.rows.filter((r) => r.tolanadi > 0.009);
+		const tolanadiJami = x.rows.reduce((a, r) => a + r.tolanadi, 0);
+		const kerakJami = x.rows.reduce((a, r) => a + r.summa, 0);
+
+		// KPI panel (5 ta)
+		const kpi = `<div class="bp-card" style="overflow:hidden;margin-bottom:14px">
+			<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr))">
+				${[["Kun boshi qoldiq", mln(x.open), "", ""],
+				   ["Kirim", "+" + mln(x.inc), "#1366AE", x.inc_rows.length ? x.inc_rows.length + " manba + prognoz" : "prognoz"],
+				   ["To'lanadi", "−" + mln(tolanadiJami + faktOut), "#C2410C", `${x.rows.length} tadan ${tolanganlar.length} tasi`],
+				   ["Keyingi kunga", mln(x.carried), x.carried > 0.01e6 ? "#9A5B00" : "", x.carry_n ? x.carry_n + " ta" : "hammasi to'lanadi"],
+				   ["Kun oxiri qoldiq", mln(x.bal), x.bal < 0 ? "#B42318" : "", x.bal < zaxira && x.bal >= 0 ? "zaxira " + mln(zaxira) + " saqlanmadi" : ""]]
+				.map(([l, v, c, sub], i) => `
+				<div style="padding:13px 16px;${i < 4 ? "border-right:1px solid var(--border-color,#eef1f3);" : ""}${i === 3 && x.carried > 0.01e6 ? "background:#fff4e5;" : ""}">
+					<div style="font-size:11px;color:#5f6b76">${l}</div>
+					<div class="num" style="font-size:19px;font-weight:700;margin-top:2px${c ? ";color:" + c : ""}">${v}</div>
+					${sub ? `<div style="font-size:10.5px;color:${c === "#B42318" || (l.startsWith("Kun oxiri") && x.bal < zaxira) ? "#B42318" : "#8a949d"};margin-top:1px">${sub}</div>` : ""}
+				</div>`).join("")}
+			</div>
+			${waterfall(x, faktOut)}
+		</div>`;
+
+		// navbat jadvali — muhimlik seksiyalari bilan
+		const guruhlar = ["Majburiy", "Muddatli", "Suriladigan"];
+		const sarlavha = { Majburiy: "Majburiy — zaxiradan ham o'tadi", Muddatli: "Muddatli — zaxira saqlanib to'lanadi", Suriladigan: "Suriladigan — pul ortsa to'lanadi" };
+		let yugurik = x.open + x.inc - faktOut;
+		let n = 0;
+		const d1 = sel >= d.kunlar ? "keyingi oy" : (sel + 1) + ".kun";
+		let jadval = "";
+		guruhlar.forEach((g) => {
+			const rows = x.rows.filter((r) => r.muhimlik === g);
+			if (!rows.length) return;
+			jadval += `<tr><td colspan="9" style="background:var(--subtle-fg,#f8f9fa);padding:5px 12px;font-size:10.5px;font-weight:700;color:#8a949d;text-transform:uppercase;letter-spacing:.05em">${sarlavha[g]}</td></tr>`;
+			rows.forEach((r) => {
+				n++;
+				yugurik -= r.tolanadi;
+				const st = r.st === "tolanadi" ? '<span class="bp-chipst c-ok">To\'lanadi</span>'
+					: r.st === "qisman" ? `<span class="bp-chipst c-amb">Qisman · ${mln(r.qoladi)} → ${d1}</span>`
+					: `<span class="bp-chipst c-gray">Surildi → ${d1}</span>`;
+				jadval += `<tr${r.st !== "tolanadi" ? ' style="background:var(--subtle-fg,#fafbfc)"' : ""}>
+					<td class="num" style="color:#8a949d">${n}</td>
+					<td class="l"><div style="font-weight:600;font-size:13px">${r.sorov ? `<a href="/app/tolov-sorovi/${encodeURIComponent(r.sorov)}">${esc(r.nomi)}</a>` : esc(r.nomi)}${r.asl_kun !== sel ? ` <span class="bp-chipst c-gray">⟵ ${r.asl_kun}-kundan</span>` : ""}</div>
+						<div class="bp-note">${esc(r.modda || "")}${r.mop ? " · " + esc(r.mop) : ""}</div></td>
+					<td class="l">${r.tur === "reja" ? '<span class="bp-chipst c-gray">Reja</span>' : '<span class="bp-chipst" style="background:#e8f1fa;color:#1366ae">So\'rov</span>'}</td>
+					<td class="num">${mln(r.summa)}</td>
+					<td class="num" style="color:${r.tolanadi > 0.009 ? "#17632F" : "#8a949d"};font-weight:${r.tolanadi > 0.009 ? "600" : "400"}">${r.tolanadi > 0.009 ? mln(r.tolanadi) : "0"}</td>
+					<td class="num" style="color:#9A5B00">${r.qoladi > 0.009 ? mln(r.qoladi) : "—"}</td>
+					<td class="num" style="font-weight:600;color:${yugurik < 0 ? "#B42318" : "inherit"}">${mln(yugurik)}</td>
+					<td class="l">${st}</td>
+				</tr>`;
 			});
-			(x.reja_chiqim || []).forEach((r) => {
-				html += `<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--border-color,#eef1f3)"><span class="bp-note">${esc(r.nomi)} (reja)</span><span class="num bp-o">−${mln(r.summa)}</span></div>`;
-			});
-			if (x.fakt && x.paid > 0.01e6) html += `<div class="bp-note" style="padding:5px 0">Kassa fakti — tafsilot Kassa ro'yxatida</div>`;
-			html += "</div>";
-		}
-		if (x.inc < 0.01e6 && x.paid < 0.01e6) html += `<div class="bp-empty">Bu kunda hech narsa yo'q</div>`;
-		return html + "</div>";
+		});
+
+		const navbat = `<div class="bp-card" style="margin-bottom:14px">
+			<div class="bp-pad" style="padding-bottom:6px;display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px">
+				<div class="bp-h3">To'lov navbati · ${sel}-kun</div>
+				<div class="bp-note">Muhimlik bo'yicha tartiblangan · zaxira ${mln(zaxira)} mln</div>
+			</div>
+			<div class="bp-scroll"><table class="bp-table">
+				<thead><tr><th>#</th><th style="text-align:left">To'lov</th><th style="text-align:left">Tur</th><th>Kerak</th><th>To'lanadi</th><th>Qolgan</th><th>Qoldiq</th><th style="text-align:left">Qaror</th></tr></thead>
+				<tbody>${jadval || '<tr><td colspan="9" class="bp-empty">Bu kunda chiqim yo\'q</td></tr>'}</tbody>
+			</table></div>
+			<div class="bp-pad" style="padding-top:10px;border-top:1px solid var(--border-color,#eef1f3);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+				<div class="bp-note">Jami kerak <b class="num" style="color:var(--text-color,#1f272e)">${mln(kerakJami)}</b> · to'lanadi <b class="num" style="color:#17632F">${mln(tolanadiJami)}</b> · suriladi <b class="num" style="color:#9A5B00">${mln(x.carried)}</b> mln${faktOut > 0.01e6 ? ` · bugungi fakt chiqim ${mln(faktOut)}` : ""}</div>
+				${x.bugun && d.oy_ichida && !d.oy_yopilgan ? `<button class="bp-btn ok" data-act="tasdiqla">${__("Kunni tasdiqlash")}</button>` : ""}
+			</div>
+		</div>`;
+
+		// almashtirilgan reja + kirim
+		const almashgan = x.rows.filter((r) => r.tur === "sorov" && r.modda);
+		const pastki = `<div style="display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px;align-items:start">
+			<div class="bp-card bp-pad">
+				<div class="bp-h3" style="font-size:14px">So'rov bilan almashtirilgan reja</div>
+				<div class="bp-note" style="margin:4px 0 10px">So'rov kiritilgan moddaning shu kungi reja ulushi navbatga ikkinchi marta qo'shilmaydi.</div>
+				${almashgan.length ? almashgan.map((r) => `
+					<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--border-color,#eef1f3);font-size:13px">
+						<span>${esc(r.modda)}</span>
+						<span class="num">→ so'rov <b>${mln(r.summa)}</b></span>
+					</div>`).join("") : '<div class="bp-note">Bu kunda so\'rov bilan qoplangan modda yo\'q — hammasi reja taqsimoti bo\'yicha.</div>'}
+				${x.bal < zaxira && x.bal >= -0.009 ? `<div style="margin-top:10px;background:#fff1ef;border:1px solid #f3c9c0;border-radius:8px;padding:9px 12px;font-size:12.5px;color:#b42318"><b>Zaxira buzildi.</b> Majburiy to'lovlar qoldiqni ${mln(zaxira)} mln chegarasidan pastga tushirdi — qolganlari surildi.</div>` : ""}
+			</div>
+			<div class="bp-card bp-pad">
+				<div class="bp-h3" style="font-size:14px">Kirim · ${mln(x.inc)} mln</div>
+				<div style="margin-top:8px">
+					${(x.inc_rows || []).map((r) => `
+					<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--border-color,#eef1f3);font-size:13px">
+						<span>${esc(r.nomi)}<span class="bp-note"> · ${esc(r.mop || "")}</span></span>
+						<span class="num" style="color:#1366AE">+${mln(r.summa)}</span>
+					</div>`).join("")}
+					${(() => { const baza = x.inc - (x.inc_rows || []).reduce((a, r) => a + r.summa, 0);
+						return baza > 0.01e6 ? `<div style="display:flex;justify-content:space-between;padding:6px 0;font-size:13px"><span class="bp-note">${x.bugun ? "Bugungi fakt + reja prognozi" : "Reja bo'yicha kirim prognozi"}</span><span class="num" style="color:#1366AE">+${mln(baza)}</span></div>` : ""; })()}
+				</div>
+				<div class="bp-note" style="margin-top:10px;padding-top:9px;border-top:1px solid var(--border-color,#eef1f3)">Fakt kirgan sayin prognoz o'rnini fakt egallaydi.</div>
+			</div>
+		</div>`;
+
+		return nav + kpi + navbat + pastki;
+	}
+
+	// kun ichida pul qanday kamayadi — mini waterfall
+	function waterfall(x, faktOut) {
+		const bosh = x.open + x.inc;
+		const qadamlar = [];
+		if (faktOut > 0.01e6) qadamlar.push({ nomi: "bugungi fakt", summa: faktOut });
+		x.rows.filter((r) => r.tolanadi > 0.009).forEach((r) =>
+			qadamlar.push({ nomi: r.nomi, summa: r.tolanadi }));
+		if (!qadamlar.length) return "";
+		const mx = Math.max(bosh, 1);
+		const H = 46;
+		let qoldiq = bosh;
+		const tugadi = x.rows.some((r) => r.st !== "tolanadi");
+		return `<div style="padding:12px 16px 14px;border-top:1px solid var(--border-color,#eef1f3);background:var(--subtle-fg,#fafbfc)">
+			<div class="bp-lbl" style="margin-bottom:8px">Kun ichida pul qanday kamayadi</div>
+			<div style="display:flex;align-items:flex-end;gap:10px;overflow-x:auto">
+				<div style="flex:0 0 86px;text-align:center">
+					<div style="height:${H}px;display:flex;align-items:flex-end"><div style="width:100%;height:${Math.max(3, Math.round(bosh / mx * H))}px;background:#1366AE;border-radius:3px 3px 0 0"></div></div>
+					<div style="font-size:10.5px;color:#8a949d;margin-top:3px">boshi+kirim<br><b class="num" style="color:var(--text-color,#1f272e)">${mln(bosh)}</b></div>
+				</div>
+				${qadamlar.slice(0, 6).map((q) => { qoldiq -= q.summa; return `
+				<div style="flex:0 0 86px;text-align:center">
+					<div style="height:${H}px;display:flex;align-items:flex-end"><div style="width:100%;height:${Math.max(2, Math.round(q.summa / mx * H))}px;background:#C2410C;border-radius:3px"></div></div>
+					<div style="font-size:10.5px;color:#8a949d;margin-top:3px">${esc(q.nomi.length > 14 ? q.nomi.slice(0, 13) + "…" : q.nomi)}<br><b class="num" style="color:#C2410C">−${mln(q.summa)}</b></div>
+				</div>`; }).join("")}
+				<div style="flex:0 0 86px;text-align:center">
+					<div style="height:${H}px;display:flex;align-items:flex-end"><div style="width:100%;height:${Math.max(2, Math.round(Math.max(x.bal, 0) / mx * H))}px;background:#8A949D;border-radius:3px 3px 0 0"></div></div>
+					<div style="font-size:10.5px;color:#8a949d;margin-top:3px">kun oxiri<br><b class="num" style="color:${x.bal < 0 ? "#B42318" : "var(--text-color,#1f272e)"}">${mln(x.bal)}</b></div>
+				</div>
+				${tugadi ? `<div style="flex:1;min-width:150px;border-left:1px dashed var(--border-color,#d5dbe0);padding-left:12px;align-self:center">
+					<div style="font-size:12px;color:#B42318;font-weight:600">Pul hammaga yetmadi</div>
+					<div class="bp-note">${mln(x.carried)} mln (${x.carry_n} ta) keyingi kunga surildi.</div>
+				</div>` : ""}
+			</div>
+		</div>`;
 	}
 
 	// --------------------------------------------------------------- hodisalar
 
 	function ulaView() {
-		$joy.find("[data-day]").on("click", function () {
-			holat.kun = parseInt($(this).attr("data-day"), 10);
+		function kunniTanla(kun) {
+			holat.kun = kun;
 			$joy.find("[data-day]").removeClass("sel");
-			$(this).addClass("sel");
-			$joy.find("[data-day-detail]").html(kunTafsilot(holat.kun));
+			$joy.find(`[data-day="${kun}"]`).addClass("sel");
+			const $det = $joy.find("[data-day-detail]");
+			$det.html(kunTafsilot(kun));
+			if ($det.length && $det[0].scrollIntoView) $det[0].scrollIntoView({ block: "nearest", behavior: "smooth" });
+		}
+		$joy.find("[data-day]").on("click", function () {
+			kunniTanla(parseInt($(this).attr("data-day"), 10));
 		});
-		$joy.find('[data-act="tasdiqla"]').on("click", tasdiqlaDialog);
+		// tafsilot qayta chizilganda ham ishlashi uchun delegat ulanish
+		$joy.off("click.bpkun")
+			.on("click.bpkun", "[data-day-nav]", function () {
+				kunniTanla(parseInt($(this).attr("data-day-nav"), 10));
+			})
+			.on("click.bpkun", '[data-act="tasdiqla"]', tasdiqlaDialog);
 		$joy.find("[data-ceo-ok]").on("click", function () {
 			frappe.call({
 				method: "target_zenit.target_zenit.api.budjet.sorovni_tasdiqla",

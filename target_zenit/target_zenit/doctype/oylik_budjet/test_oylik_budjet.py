@@ -165,6 +165,71 @@ class TestOylikBudjet(FrappeTestCase):
 		self.assertEqual(r["st"], "tolanadi")  # 20 - 18 = 2 < zaxira, lekin Majburiy
 		self.assertAlmostEqual(kun5["bal"] / MLN, 2.0, places=1)
 
+	# -------------------------- 2b: reja ulushlari YAGONA navbatda qatnashadi
+	def test_reja_ulushi_navbatda(self):
+		"""Reja ulushi navbatga muhimligi bilan kiradi: Muddatli zaxirani buzmaydi,
+		pul yetmasa qisman to'lanib qolgani keyingi kunga suriladi."""
+		b = bosh_budjet(boshlangich=20 * MLN, sana=date(2026, 12, 5))
+		b.append("moddalar", {"nomi": "Oshxona", "turi": "Chiqim", "reja": 30 * MLN,
+							  "taqsimot": "Aniq sana", "sanalar": "5"})
+		fakt = {"modda_jami": {}, "modda_kunlik": {}, "kun_kirim": {}, "kun_chiqim": {},
+				"taqsimlanmagan": {"kirim": 0, "chiqim": 0, "yozuvlar": []},
+				"overdraft": {"olindi": 0, "qaytarildi": 0}, "yolda": {}}
+		m_name = b.moddalar[0].name
+
+		days = _kunlar_engine(b, fakt, [], bugun=5, kunlar=31,
+							  ish_kunlari=set(range(1, 32)), otgan_profil={},
+							  plan_muhimlik={m_name: "Muddatli"})
+		kun5 = next(x for x in days if x["d"] == 5)
+		r = kun5["rows"][0]
+		self.assertEqual(r["tur"], "reja")
+		self.assertIsNone(r["sorov"])
+		# 20 − zaxira 15 = 5 to'lanadi, 25 suriladi; kassa minusga TUSHMAYDI
+		self.assertEqual(r["st"], "qisman")
+		self.assertAlmostEqual(r["tolanadi"] / MLN, 5.0, places=1)
+		self.assertAlmostEqual(kun5["bal"] / MLN, 15.0, places=1)
+		self.assertAlmostEqual(kun5["carried"] / MLN, 25.0, places=1)
+		# surilgan ulush keyingi kunda ham navbatda, asl kuni saqlanadi
+		kun6 = next(x for x in days if x["d"] == 6)
+		self.assertEqual(kun6["rows"][0]["asl_kun"], 5)
+
+		# Majburiy bo'lsa — zaxiradan ham o'tadi, minusga tushadi
+		days = _kunlar_engine(b, fakt, [], bugun=5, kunlar=31,
+							  ish_kunlari=set(range(1, 32)), otgan_profil={},
+							  plan_muhimlik={m_name: "Majburiy"})
+		kun5 = next(x for x in days if x["d"] == 5)
+		self.assertEqual(kun5["rows"][0]["st"], "tolanadi")
+		self.assertAlmostEqual(kun5["bal"] / MLN, -10.0, places=1)
+
+	def test_qolda_joylashuv_engine(self):
+		"""1d ekran: qo'lda kunlarga joylashtirilgan reja qoidadan ustun, ochiq
+		so'rov xronologik tartibda ulushlardan ayiriladi."""
+		b = bosh_budjet(boshlangich=100 * MLN, sana=date(2026, 12, 5))
+		b.append("moddalar", {"nomi": "Oylik", "turi": "Chiqim", "reja": 30 * MLN,
+							  "taqsimot": "Ish kunlariga teng", "party_turi": "Employee"})
+		m_name = b.moddalar[0].name
+		s = sorov(name="S1", kun=7, summa=8 * MLN, muhimlik="Majburiy",
+				  party_type="Employee", party="X")
+		fakt = {"modda_jami": {}, "modda_kunlik": {}, "kun_kirim": {}, "kun_chiqim": {},
+				"taqsimlanmagan": {"kirim": 0, "chiqim": 0, "yozuvlar": []},
+				"overdraft": {"olindi": 0, "qaytarildi": 0}, "yolda": {}}
+
+		days = _kunlar_engine(b, fakt, [s], bugun=5, kunlar=31,
+							  ish_kunlari=set(range(1, 32)), otgan_profil={},
+							  joylashuv={m_name: {7: 10 * MLN, 9: 20 * MLN}})
+		kun5 = next(x for x in days if x["d"] == 5)
+		self.assertFalse(kun5["rows"])  # qoida emas, joylashuv ishladi — 5-kunda yo'q
+		kun7 = next(x for x in days if x["d"] == 7)
+		# so'rov 8 ayirildi: reja ulushi 10−8=2 + so'rovning o'zi 8
+		reja7 = next(r for r in kun7["rows"] if r["tur"] == "reja")
+		sorov7 = next(r for r in kun7["rows"] if r["tur"] == "sorov")
+		self.assertAlmostEqual(reja7["summa"] / MLN, 2.0, places=1)
+		self.assertAlmostEqual(sorov7["summa"] / MLN, 8.0, places=1)
+		kun9 = next(x for x in days if x["d"] == 9)
+		self.assertAlmostEqual(
+			sum(r["summa"] for r in kun9["rows"] if r["tur"] == "reja") / MLN, 20.0, places=1
+		)
+
 	# ------------------------------------------------- 3. taqsimlash
 	def test_taqsimlash(self):
 		m = frappe._dict(taqsimot="Aniq sana", sanalar="14,16")

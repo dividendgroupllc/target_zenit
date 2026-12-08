@@ -349,10 +349,60 @@ def _taqsimla(modda, qolgan, boshlanish, kunlar, ish_kunlari, profil):
 
 # ------------------------------------------------------------------- engine
 
-def _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, otgan_profil):
-	"""31 kunlik kalendar + navbat. Qaytaradi days[] ro'yxatini."""
+
+def _plan_muhimlik(budjet):
+	"""Oylik modda qatorlari uchun reja-muhimligi (katalogdan)."""
+	kodlar = [m.katalog for m in budjet.moddalar if m.get("katalog")]
+	if not kodlar:
+		return {}
+	xarita = {
+		r.name: r.muhimlik_default or "Suriladigan"
+		for r in frappe.get_all(
+			"Budjet Modda Katalogi", filters={"name": ("in", kodlar)},
+			fields=["name", "muhimlik_default"],
+		)
+	}
+	return {
+		m.name: xarita.get(m.katalog, "Suriladigan")
+		for m in budjet.moddalar if m.get("katalog")
+	}
+
+
+def _joylashuv(budjet):
+	"""Qo'lda kunlarga joylashtirilgan reja: {modda_row_name: {kun: summa}}."""
+	rows = frappe.get_all(
+		"Budjet Kun Taqsimoti", filters={"oy": budjet.oy},
+		fields=["katalog", "kun", "summa"],
+	) if frappe.db.table_exists("Budjet Kun Taqsimoti") else []
+	if not rows:
+		return {}
+	kod_kun = {}
+	for r in rows:
+		kod_kun.setdefault(r.katalog, {})[int(r.kun)] = flt(r.summa)
+	return {
+		m.name: kod_kun[m.katalog]
+		for m in budjet.moddalar if m.get("katalog") and m.katalog in kod_kun
+	}
+
+
+def _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, otgan_profil,
+				   plan_muhimlik=None, joylashuv=None):
+	"""31 kunlik kalendar + YAGONA navbat (so'rovlar + reja ulushlari).
+
+	2b dizayn modeli: REJA ulushlari ham navbatda qatnashadi — har biri modda
+	katalogidagi muhimlik bilan (plan_muhimlik: {modda_row_name: muhimlik}).
+	Pul yetmasa reja ulushi ham suriladi (qismani to'lanadi) — kassa hech
+	qachon "rejaga ko'ra" o'z-o'zidan minusga tushmaydi, minusga faqat
+	Majburiy to'lovlar tushiradi.
+
+	joylashuv: {modda_row_name: {kun: summa}} — buxgalter kunlarga QO'LDA
+	joylashtirgan reja (1d ekran). Berilgan modda uchun qoida o'rniga shu
+	ishlatiladi.
+	"""
 	zaxira = flt(budjet.zaxira)
 	yil, oy_raqam, _k = _oy_chegara(budjet.oy)
+	plan_muhimlik = plan_muhimlik or {}
+	joylashuv = joylashuv or {}
 
 	# Har moddaga ochiq so'rovlar jami (taqsimotdan ayirish uchun)
 	qoidalar = _qoidalar(budjet)
@@ -364,19 +414,44 @@ def _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, otgan_pro
 		if q:
 			sorov_modda[q["name"]] = sorov_modda.get(q["name"], 0) + s.qolgan_uzs
 
-	# Reja taqsimoti (kirim prognozi va so'rovsiz chiqim rejasi)
-	reja_kirim, reja_chiqim = {}, {}  # {kun: summa}
-	reja_chiqim_nomlari = {}  # {kun: [(nomi, summa)]} — ogohlantirish va tafsilot uchun
+	# Reja taqsimoti: kirim — prognoz oqimi; chiqim — navbatga kiradigan ulushlar
+	reja_kirim = {}  # {kun: summa}
+	chiqim_ulush = {}  # {kun: [{modda, nomi, summa, muhimlik}]}
+	reja_chiqim_nomlari = {}  # {kun: [{nomi, summa}]} — kalendar/ogohlantirish uchun
 	for m in budjet.moddalar:
 		fakt_jami = sum(
 			v for k, v in fakt["modda_kunlik"].get(m.name, {}).items() if k <= min(bugun, kunlar)
 		)
-		qolgan = max(0.0, flt(m.reja) - fakt_jami - sorov_modda.get(m.name, 0))
-		taq = _taqsimla(m, qolgan, min(bugun, kunlar), kunlar, ish_kunlari, otgan_profil.get(m.name))
-		maqsad = reja_kirim if m.turi == "Tushum" else reja_chiqim
-		for k, v in taq.items():
-			maqsad[k] = maqsad.get(k, 0) + v
-			if m.turi == "Chiqim":
+		if m.name in joylashuv and m.turi == "Chiqim":
+			# qo'lda joylashtirilgan kunlar: faqat kelgusi kunlar olinadi,
+			# ochiq so'rovlar xronologik tartibda ulushlardan ayiriladi
+			taq = {
+				k: flt(v) for k, v in joylashuv[m.name].items()
+				if min(bugun, kunlar) <= int(k) <= kunlar and flt(v) > 0.009
+			}
+			taq = {int(k): v for k, v in taq.items()}
+			ayirma = sorov_modda.get(m.name, 0)
+			for k in sorted(taq):
+				if ayirma <= 0.009:
+					break
+				olib = min(taq[k], ayirma)
+				taq[k] -= olib
+				ayirma -= olib
+			taq = {k: v for k, v in taq.items() if v > 0.009}
+		else:
+			qolgan = max(0.0, flt(m.reja) - fakt_jami - sorov_modda.get(m.name, 0))
+			taq = _taqsimla(m, qolgan, min(bugun, kunlar), kunlar, ish_kunlari,
+							otgan_profil.get(m.name))
+
+		if m.turi == "Tushum":
+			for k, v in taq.items():
+				reja_kirim[k] = reja_kirim.get(k, 0) + v
+		else:
+			muhim = plan_muhimlik.get(m.name) or "Suriladigan"
+			for k, v in taq.items():
+				chiqim_ulush.setdefault(k, []).append(
+					{"modda": m.name, "nomi": m.nomi, "summa": v, "muhimlik": muhim}
+				)
 				reja_chiqim_nomlari.setdefault(k, []).append({"nomi": m.nomi, "summa": v})
 
 	# So'rovlarni kunlarga ajratish
@@ -384,10 +459,8 @@ def _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, otgan_pro
 	for s in sorovlar:
 		kun = min(max(s.kun, 1), kunlar)
 		if s.transaction_type == "Приход":
-			# o'tib ketgan, hali kirmagan kirim — bugunga ko'chadi
 			kirim_sorov.setdefault(max(kun, bugun), []).append(s)
 		else:
-			# o'tib ketgan to'lov navbat orqali bugunga o'tadi (asl sana saqlanadi)
 			chiqim_sorov.setdefault(kun if kun >= bugun else bugun, []).append(s)
 
 	boshlanish_kuni = 1
@@ -395,8 +468,6 @@ def _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, otgan_pro
 		bs = getdate(budjet.boshlangich_sana)
 		if (bs.year, bs.month) == (yil, oy_raqam):
 			boshlanish_kuni = bs.day
-	# boshlang'ich sana bugundan keyin bo'lsa (xato kiritilgan) — bugunga
-	# bog'laymiz, aks holda oraliq kunlar "fakt" bo'lib qolardi
 	if boshlanish_kuni > bugun and bugun <= kunlar:
 		boshlanish_kuni = max(1, bugun)
 
@@ -410,7 +481,6 @@ def _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, otgan_pro
 		bayram = d not in ish_kunlari and not yakshanba
 
 		if d < bugun:
-			# o'tgan kun — faqat fakt
 			inc = fakt["kun_kirim"].get(d, 0)
 			out = fakt["kun_chiqim"].get(d, 0)
 			days.append(
@@ -437,78 +507,101 @@ def _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, otgan_pro
 
 		avail = bal + inc - fakt_out
 
-		# ---- navbat ----
-		navbat = carry + [
-			{"sorov": s, "qolgan": s.qolgan_uzs} for s in chiqim_sorov.get(d, [])
-		]
-		navbat.sort(
-			key=lambda e: (
-				1 if (e["sorov"].muhimlik == "Majburiy"
-					  or (e["sorov"].muhimlik == "Muddatli"
-						  and e["sorov"].muddat and getdate(e["sorov"].muddat) <= sana_d))
-				else MUHIMLIK_TARTIB.get(e["sorov"].muhimlik, 3),
-				getdate(e["sorov"].sana),
+		# ---- YAGONA navbat: so'rovlar + reja ulushlari ----
+		navbat = list(carry)
+		for s in chiqim_sorov.get(d, []):
+			navbat.append(
+				{
+					"tur": "sorov", "sorov": s, "nomi": s.izoh or s.modda_nomi
+						or s.party or s.expense_account or "",
+					"muhimlik": s.muhimlik, "muddat": s.muddat,
+					"sana": getdate(s.sana), "asl_kun": s.kun,
+					"qisman": bool(s.qisman_mumkin), "qolgan": s.qolgan_uzs,
+					"mop": s.mode_of_payment, "modda": s.modda_nomi,
+				}
+			)
+		for u in chiqim_ulush.get(d, []):
+			navbat.append(
+				{
+					"tur": "reja", "sorov": None, "nomi": u["nomi"],
+					"muhimlik": u["muhimlik"], "muddat": None,
+					"sana": sana_d, "asl_kun": d,
+					"qisman": True, "qolgan": u["summa"],
+					"mop": "", "modda": u["nomi"],
+				}
+			)
+
+		def _tartib(e):
+			majburiy = e["muhimlik"] == "Majburiy" or (
+				e["muhimlik"] == "Muddatli" and e["muddat"]
+				and getdate(e["muddat"]) <= sana_d
+			)
+			return (
+				1 if majburiy else MUHIMLIK_TARTIB.get(e["muhimlik"], 3),
+				e["sana"],
 				-e["qolgan"],
 			)
-		)
+
+		navbat.sort(key=_tartib)
+
 		paid = 0.0
 		rows = []
 		next_carry = []
 		for e in navbat:
-			s = e["sorov"]
-			majburiy = s.muhimlik == "Majburiy" or (
-				s.muhimlik == "Muddatli" and s.muddat and getdate(s.muddat) <= sana_d
+			majburiy = e["muhimlik"] == "Majburiy" or (
+				e["muhimlik"] == "Muddatli" and e["muddat"]
+				and getdate(e["muddat"]) <= sana_d
 			)
 			chegara = float("-inf") if majburiy else zaxira
 			mumkin = avail - chegara
 			qator = {
-				"sorov": s.name, "nomi": s.izoh or s.modda_nomi or s.party or s.expense_account or "",
-				"muhimlik": "Majburiy" if majburiy else s.muhimlik,
-				"mop": s.mode_of_payment, "modda": s.modda_nomi,
-				"asl_kun": s.kun, "summa": e["qolgan"], "tolanadi": 0.0, "qoladi": 0.0,
+				"tur": e["tur"],
+				"sorov": e["sorov"].name if e["sorov"] is not None else None,
+				"nomi": e["nomi"],
+				"muhimlik": "Majburiy" if majburiy else e["muhimlik"],
+				"mop": e["mop"], "modda": e["modda"],
+				"asl_kun": e["asl_kun"], "summa": e["qolgan"],
+				"tolanadi": 0.0, "qoladi": 0.0,
 			}
 			if mumkin <= 0.009:
 				qator["st"] = "surildi"
 				qator["qoladi"] = e["qolgan"]
-				next_carry.append({"sorov": s, "qolgan": e["qolgan"]})
+				next_carry.append(dict(e))
 			elif mumkin >= e["qolgan"] - 0.009:
 				qator["st"] = "tolanadi"
 				qator["tolanadi"] = e["qolgan"]
 				avail -= e["qolgan"]
 				paid += e["qolgan"]
-			elif s.qisman_mumkin:
+			elif e["qisman"]:
 				qator["st"] = "qisman"
 				qator["tolanadi"] = mumkin
 				qator["qoladi"] = e["qolgan"] - mumkin
 				avail -= mumkin
 				paid += mumkin
-				next_carry.append({"sorov": s, "qolgan": e["qolgan"] - mumkin})
+				qoldiq_e = dict(e)
+				qoldiq_e["qolgan"] = e["qolgan"] - mumkin
+				next_carry.append(qoldiq_e)
 			else:
 				qator["st"] = "surildi"
 				qator["qoladi"] = e["qolgan"]
-				next_carry.append({"sorov": s, "qolgan": e["qolgan"]})
+				next_carry.append(dict(e))
 			rows.append(qator)
-
-		# so'rovsiz reja chiqimi — prognoz sifatida to'g'ridan-to'g'ri ayiriladi
-		reja_out = flt(reja_chiqim.get(d, 0))
-		kun_bal = avail - reja_out
 
 		days.append(
 			{
 				"d": d, "yakshanba": yakshanba, "bayram": bayram, "fakt": False,
 				"bugun": d == bugun,
 				"open": bal, "inc": inc,
-				"paid": paid + reja_out + fakt_out,
-				"bal": kun_bal,
+				"paid": paid + fakt_out,
+				"bal": avail,
 				"carried": sum(e["qolgan"] for e in next_carry),
 				"carry_n": len(next_carry),
 				"rows": rows, "inc_rows": inc_rows,
 				"reja_chiqim": reja_chiqim_nomlari.get(d, []),
 			}
 		)
-		bal = kun_bal
+		bal = avail
 		carry = next_carry
-
 	# boshlanish kunidan OLDINGI kunlar — orqaga qarab fakt bilan to'ldiriladi
 	oldingi = []
 	open_keyingi = days[0]["open"] if days else flt(budjet.boshlangich_qoldiq)
@@ -597,7 +690,8 @@ def get_panel(oy=None, kun=None):
 	mop_valyuta = _mop_valyutalari()
 	sorovlar = _sorovlar(oy, mop_valyuta, kurs)
 
-	days = _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, otgan_profil)
+	days = _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, otgan_profil,
+						  plan_muhimlik=_plan_muhimlik(budjet), joylashuv=_joylashuv(budjet))
 	day_map = {x["d"]: x for x in days}
 
 	# ---- moddalar (reja + fakt) ----
@@ -688,15 +782,6 @@ def get_panel(oy=None, kun=None):
 						{
 							"tur": "katta_tolov",
 							"matn": f"{x['d']}-{_oy_nomi(oy_raqam)}: {r['nomi']} — {_mln(r['summa'])} mln "
-									f"(kun boshida prognoz {_mln(x['open'])} mln)",
-						}
-					)
-			for rc in x["reja_chiqim"]:
-				if rc["summa"] > 100_000_000:
-					alerts.append(
-						{
-							"tur": "katta_tolov",
-							"matn": f"{x['d']}-{_oy_nomi(oy_raqam)}: {rc['nomi']} (reja) — {_mln(rc['summa'])} mln "
 									f"(kun boshida prognoz {_mln(x['open'])} mln)",
 						}
 					)
@@ -1268,7 +1353,8 @@ def _oy_kunlari(oy, boshlangich=None):
 	qoidalar = _qoidalar(budjet)
 	fakt = _fakt_yigish(oy, qoidalar, flt(budjet.kurs))
 	sorovlar = _sorovlar(oy, _mop_valyutalari(), flt(budjet.kurs))
-	days = _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, {})
+	days = _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, {},
+						  plan_muhimlik=_plan_muhimlik(budjet), joylashuv=_joylashuv(budjet))
 	return days, (days[-1]["bal"] if days else flt(boshlangich)), manba
 
 
@@ -1340,6 +1426,187 @@ def kassa_13_hafta():
 	}
 
 
+# ------------------------------------------- 1d: kunlarga joylashtirish ekrani
+
+@frappe.whitelist()
+def joylash_malumot(oy):
+	"""«Kunlarga joylashtirish» ekrani uchun to'liq ma'lumot.
+
+	Chiqim moddalari + ularning joriy joylashuvi (saqlangan bo'lsa shu, aks
+	holda taqsimot qoidasidan avto-hisob), kirim prognozi, o'tgan oy profili
+	va fakt — mijoz tomonda qoldiqlar JONLI qayta hisoblanadi.
+	"""
+	_ruxsat()
+	_oy_chegara(oy)
+	budjet = _budjetni_top(oy)
+	if not budjet:
+		frappe.throw(_("{0} uchun oylik budjet topilmadi").format(oy))
+
+	from target_zenit.target_zenit.doctype.oy_yopilishi.oy_yopilishi import (
+		oy_yopilganmi,
+	)
+
+	yil, oy_raqam, kunlar = _oy_chegara(oy)
+	bugun, oy_ichida = _bugun_kuni(oy)
+	kurs = flt(budjet.kurs)
+	company = _kompaniya()
+	bayramlar = _bayramlar(oy, company)
+	ish_kunlari = sorted(
+		d for d in range(1, kunlar + 1)
+		if date(yil, oy_raqam, d).weekday() != 6 and d not in bayramlar
+	)
+	ish_set = set(ish_kunlari)
+
+	qoidalar = _qoidalar(budjet)
+	fakt = _fakt_yigish(oy, qoidalar, kurs)
+	otgan_oy = add_months(date(yil, oy_raqam, 1), -1).strftime("%Y-%m")
+	otgan = _fakt_yigish(otgan_oy, qoidalar, kurs)
+
+	saqlangan = _joylashuv(budjet)  # {modda_row: {kun: summa}}
+	muhimlik = _plan_muhimlik(budjet)
+
+	moddalar = []
+	for m in budjet.moddalar:
+		if m.turi != "Chiqim" or not m.get("katalog"):
+			continue
+		if m.name in saqlangan:
+			joy = {int(k): flt(v) for k, v in saqlangan[m.name].items()}
+		else:
+			joy = {
+				int(k): flt(v)
+				for k, v in _taqsimla(m, flt(m.reja), 1, kunlar, ish_set,
+									  otgan["modda_kunlik"].get(m.name)).items()
+			}
+		moddalar.append(
+			{
+				"katalog": m.katalog,
+				"nomi": m.nomi,
+				"oylik": flt(m.reja),
+				"muhimlik": muhimlik.get(m.name, "Suriladigan"),
+				"taqsimot": m.taqsimot,
+				"joylashuv": joy,
+				"profil": otgan["modda_kunlik"].get(m.name, {}),
+			}
+		)
+
+	# kirim: kunlik prognoz (to'liq oy, qoidalar bo'yicha) + profil bo'laklari
+	kirim_kunlik = {}
+	for m in budjet.moddalar:
+		if m.turi != "Tushum":
+			continue
+		for k, v in _taqsimla(m, flt(m.reja), 1, kunlar, ish_set,
+							  otgan["modda_kunlik"].get(m.name)).items():
+			kirim_kunlik[k] = kirim_kunlik.get(k, 0) + v
+
+	# o'tgan oy KIRIM profili — 5 kunlik bo'laklarda (1d dizayn bloki)
+	otgan_kirim = otgan["kun_kirim"]
+	otgan_jami = sum(otgan_kirim.values())
+	if otgan_jami < 0.01:
+		# o'tgan oy fakti yo'q — profil o'rniga ish kunlari ulushi
+		otgan_kirim = {k: 1.0 for k in ish_kunlari}
+		otgan_jami = len(ish_kunlari) or 1
+	tushum_reja = sum(flt(m.reja) for m in budjet.moddalar if m.turi == "Tushum")
+	bolaklar = []
+	for b_boshi in range(1, 31, 5):
+		b_oxiri = min(b_boshi + 4, kunlar) if b_boshi < 26 else kunlar
+		ulush = sum(v for k, v in otgan_kirim.items() if b_boshi <= k <= b_oxiri) / otgan_jami
+		ish_soni = sum(1 for k in ish_kunlari if b_boshi <= k <= b_oxiri)
+		bolaklar.append(
+			{
+				"boshi": b_boshi, "oxiri": b_oxiri,
+				"foiz": round(ulush * 100, 1),
+				"summa": tushum_reja * ulush,
+				"ish_kunlari": ish_soni,
+			}
+		)
+		if b_oxiri >= kunlar:
+			break
+
+	boshlanish_kuni = 1
+	if budjet.boshlangich_sana:
+		bs = getdate(budjet.boshlangich_sana)
+		if (bs.year, bs.month) == (yil, oy_raqam):
+			boshlanish_kuni = bs.day
+
+	return {
+		"oy": oy,
+		"budjet": budjet.name,
+		"docstatus": budjet.docstatus,
+		"oy_yopilgan": oy_yopilganmi(oy),
+		"kunlar": kunlar,
+		"bugun": bugun,
+		"oy_ichida": oy_ichida,
+		"boshlanish_kuni": boshlanish_kuni,
+		"boshlangich_qoldiq": flt(budjet.boshlangich_qoldiq),
+		"ish_kunlari": ish_kunlari,
+		"yakshanbalar": [d for d in range(1, kunlar + 1)
+						 if date(yil, oy_raqam, d).weekday() == 6],
+		"bayramlar": sorted(bayramlar),
+		"moddalar": moddalar,
+		"kirim_kunlik": kirim_kunlik,
+		"kirim_bolaklar": bolaklar,
+		"fakt_kunlik": {
+			"kirim": fakt["kun_kirim"],
+			"chiqim": fakt["kun_chiqim"],
+		},
+	}
+
+
+@frappe.whitelist()
+def joylashni_saqla(oy, taqsimot):
+	"""Joylashtirishni saqlash: {katalog: {kun: summa}} — oy yozuvlari qayta yoziladi.
+
+	Oylik summa O'ZGARMAYDI — bu faqat kunlarga bo'lish. Qoldiq (joylashtirilmagan
+	qism) bilan ham saqlash mumkin — modda "tugallanmagan" sanaladi.
+	"""
+	if not frappe.has_permission("Oylik Budjet", "write"):
+		frappe.throw(_("Joylashtirishni saqlashga ruxsat yo'q"), frappe.PermissionError)
+	_oy_chegara(oy)
+
+	from target_zenit.target_zenit.doctype.oy_yopilishi.oy_yopilishi import (
+		oy_yopilganmi,
+	)
+
+	if oy_yopilganmi(oy):
+		frappe.throw(_("{0} oyi YOPILGAN — joylashtirish o'zgartirilmaydi").format(oy))
+	if not _budjetni_top(oy):
+		frappe.throw(_("{0} uchun oylik budjet topilmadi").format(oy))
+
+	if isinstance(taqsimot, str):
+		import json
+
+		taqsimot = json.loads(taqsimot)
+
+	_yil, _oyr, kunlar = _oy_chegara(oy)
+
+	for nom in frappe.get_all("Budjet Kun Taqsimoti", filters={"oy": oy}, pluck="name"):
+		frappe.delete_doc("Budjet Kun Taqsimoti", nom, force=True, ignore_permissions=True)
+
+	soni = 0
+	for kod, kunlar_map in (taqsimot or {}).items():
+		if not frappe.db.exists("Budjet Modda Katalogi", kod):
+			frappe.throw(_("Modda katalogda topilmadi: {0}").format(kod))
+		for kun, summa in (kunlar_map or {}).items():
+			kun = int(kun)
+			summa = flt(summa)
+			if summa <= 0.009:
+				continue
+			if not (1 <= kun <= kunlar):
+				frappe.throw(_("Kun 1–{0} oralig'ida bo'lsin: {1}").format(kunlar, kun))
+			frappe.get_doc(
+				{
+					"doctype": "Budjet Kun Taqsimoti",
+					"oy": oy,
+					"katalog": kod,
+					"kun": kun,
+					"summa": summa,
+					"manba": frappe.session.user,
+				}
+			).insert(ignore_permissions=True)
+			soni += 1
+	return {"yozuvlar": soni}
+
+
 # ---------------------------------------------------------------- tasdiqlash
 
 @frappe.whitelist()
@@ -1375,8 +1642,8 @@ def tasdiqlash(oy, kun=None):
 	frappe.db.savepoint(savepoint)
 	try:
 		for r in kun_data["rows"]:
-			if r["tolanadi"] <= 0.009:
-				continue
+			if r["tolanadi"] <= 0.009 or not r.get("sorov"):
+				continue  # reja ulushlari Kassa yaratmaydi — faqat so'rovlar
 			sorov = frappe.get_doc("Tolov Sorovi", r["sorov"])
 			valyuta = mop_valyuta.get(sorov.mode_of_payment, "UZS")
 			# navbat so'mda hisoblangan — USD kassa bo'lsa valyutaga qaytariladi
