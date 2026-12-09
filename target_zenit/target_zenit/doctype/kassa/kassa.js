@@ -1032,10 +1032,15 @@ function load_customer_invoices(frm) {
             const list = r.message || [];
             const esc = frappe.utils.escape_html;
             if (!list.length) {
+                // Kitob/Forma/Yotoqxona avansi yangi nachisleniya yozilganda
+                // AVTOMATIK ulanadi (kassa.py si_avans_ulash); o'quv to'lovi
+                // avansi esa qarzdorlik panelida oylarga FIFO bo'ladi.
+                const keyin = kat === "O'quv to'lovi"
+                    ? "U qarzdorlikda oylarga eskisidan boshlab hisoblanadi"
+                    : `Keyin <b>${esc(kat)}</b> nachisleniyasi yozilganda avtomatik bog'lanadi`;
                 show(`<div class="alert alert-warning" style="padding:8px 10px;margin:0">
                     <b>${esc(kat)}</b> uchun ochiq nachisleniya yo'q — to'lov <b>avans</b> bo'lib qoladi.<br>
-                    <span class="small">Nachisleniya yozilganda keyinroq bog'lanadi; yoki kategoriyani
-                    tekshirib ko'ring.</span></div>`);
+                    <span class="small">${keyin}; kategoriya to'g'riligini tekshirib ko'ring.</span></div>`);
                 return;
             }
             const cur = (list[0] || {}).currency;

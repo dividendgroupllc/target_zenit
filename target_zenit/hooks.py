@@ -297,8 +297,13 @@ doc_events = {
 	},
 	"Sales Invoice": {
 		"validate": "target_zenit.journal_entry.sync_month_from_posting_date",
-		# Nachisleniya (Kitob/Forma...) o'zgarsa qarzdorlik qayta hisoblanadi
-		"on_submit": "target_zenit.qarzdorlik.engine.on_invoice",
+		"on_submit": [
+			# Kitob/forma/yotoqxona avansi yangi nachisleniyaga FIFO ulanadi —
+			# qarzdorlik qayta hisobidan OLDIN (bog'lanish hisobga kirsin)
+			"target_zenit.target_zenit.doctype.kassa.kassa.si_avans_ulash",
+			# Nachisleniya (Kitob/Forma...) o'zgarsa qarzdorlik qayta hisoblanadi
+			"target_zenit.qarzdorlik.engine.on_invoice",
+		],
 		"on_cancel": "target_zenit.qarzdorlik.engine.on_invoice",
 	},
 	# Kurs faqat USD→UZS yo'nalishida kiritiladi; teskari yozuv avto-yaratiladi.

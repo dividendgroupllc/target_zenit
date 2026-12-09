@@ -1,11 +1,13 @@
 # Copyright (c) 2026, Target Zenit
 """Qarzdorlik taqsimot yadrosi (`_taqsimla`) testlari.
 
-Taqsimot qoidasi (2026-10-12):
-  * Kitob/forma/yotoqxona (SI qatori) — faqat o'sha nachisleniyaga bog'langan
-    to'lov (yoki buxgalteriyada yopilgani) hisoblanadi;
+Taqsimot qoidasi (2026-10-12, kategoriya pollari 2026-12-09):
+  * Kitob/forma/yotoqxona (SI qatori) — o'sha nachisleniyaga bog'langan to'lov
+    (yoki buxgalteriyada yopilgani) + o'sha KATEGORIYA belgilangan bog'lanmagan
+    to'lovlar FIFO bilan hisoblanadi;
   * o'quv to'lovi SI'siga bog'langan pul — o'sha oy qatoriga;
-  * bog'lanmagan pul — oylik qatorlarga FIFO.
+  * kategoriyasiz bog'lanmagan pul — oylik qatorlarga FIFO;
+  * kategoriya polining ortig'i avansda qoladi, o'quv oylariga oqmaydi.
 """
 
 import frappe
@@ -30,9 +32,11 @@ def si(nomi, sana, summa, hujjat):
 	return frappe._dict(name=nomi, due_date=sana, amount=summa, manba_hujjat=hujjat)
 
 
-def taqsim(rows, tolov=0.0, qaytim=0.0, linked_t=None, linked_q=None, tuition=None, qoldiq=None):
+def taqsim(rows, tolov=0.0, qaytim=0.0, linked_t=None, linked_q=None, tuition=None,
+           qoldiq=None, kat_t=None, kat_q=None, si_kat=None):
 	return _taqsimla(
-		rows, tolov, qaytim, linked_t or {}, linked_q or {}, tuition or {}, qoldiq or {}
+		rows, tolov, qaytim, linked_t or {}, linked_q or {}, tuition or {}, qoldiq or {},
+		kat_t, kat_q, si_kat,
 	)
 
 
@@ -287,3 +291,115 @@ class TestTaqsimot(FrappeTestCase):
 			rows, qoldiq={"SI-A": (5_000_000, 0.0), "SI-B": (1_000_000, 0.0)}
 		)
 		self.assertEqual(alloc["r_sent"], 6_000_000)
+
+	# -------------------------------------- kategoriya pollari (2026-12-09)
+
+	def test_kategoriya_puli_oz_qatorlariga_fifo(self):
+		"""Yotoqxona deb belgilangan bog'lanmagan pul yotoqxona qatorlarini
+		eskisidan boshlab yopadi; o'quv oyiga tegmaydi."""
+		rows = [
+			si("r_yot1", "2026-09-01", 1_000_000, "SI-YOT1"),
+			si("r_yot2", "2026-10-01", 1_000_000, "SI-YOT2"),
+			oy("r_sent", "2026-09-05", 5_000_000),
+		]
+		alloc, _q, avans = taqsim(
+			rows, tolov=1_500_000,
+			kat_t={"Yotoqxona": 1_500_000},
+			si_kat={"SI-YOT1": ["Yotoqxona"], "SI-YOT2": ["Yotoqxona"]},
+		)
+		self.assertEqual(alloc["r_yot1"], 1_000_000)      # eskisi birinchi
+		self.assertEqual(alloc["r_yot2"], 500_000)
+		self.assertEqual(alloc["r_sent"], 0)              # o'quvga oqmadi
+		self.assertEqual(avans, 0)
+
+	def test_kategoriya_avansi_oquvga_oqmaydi(self):
+		"""5 oylik yotoqxona oldindan to'landi, nachisleniya hali bitta — ortig'i
+		avansda turadi, o'quv oylari "to'langan" bo'lib ko'rinmaydi."""
+		rows = [
+			si("r_yot", "2026-09-01", 1_000_000, "SI-YOT"),
+			oy("r_sent", "2026-09-05", 2_000_000),
+			oy("r_okt", "2026-10-05", 2_000_000),
+		]
+		alloc, _q, avans = taqsim(
+			rows, tolov=5_000_000,
+			kat_t={"Yotoqxona": 5_000_000},
+			si_kat={"SI-YOT": ["Yotoqxona"]},
+		)
+		self.assertEqual(alloc["r_yot"], 1_000_000)
+		self.assertEqual(alloc["r_sent"], 0)
+		self.assertEqual(alloc["r_okt"], 0)
+		self.assertEqual(avans, 4_000_000)                # kelgusi yotoqxona oylariga
+
+	def test_aralash_si_ikki_poldan_ichadi(self):
+		""""Forma + Kitob" birga yozilgan nachisleniya — qator bitta, ikkala
+		kategoriya puli ham shu qatorni to'ldiradi."""
+		rows = [si("r_fk", "2026-09-01", 800_000, "SI-FK")]
+		alloc, _q, avans = taqsim(
+			rows, tolov=800_000,
+			kat_t={"Kitob": 500_000, "Forma": 300_000},
+			si_kat={"SI-FK": ["Kitob", "Forma"]},
+		)
+		self.assertEqual(alloc["r_fk"], 800_000)
+		self.assertEqual(avans, 0)
+
+	def test_boglangan_va_kategoriya_puli_birga(self):
+		"""Qatorning bir qismi bog'langan to'lov bilan, qolgani kategoriya
+		polidan to'ladi — ikki marta hisoblanmaydi."""
+		rows = [si("r_yot", "2026-09-01", 1_000_000, "SI-YOT")]
+		alloc, _q, avans = taqsim(
+			rows, tolov=1_000_000,
+			linked_t={"SI-YOT": 600_000},
+			kat_t={"Yotoqxona": 400_000},
+			si_kat={"SI-YOT": ["Yotoqxona"]},
+		)
+		self.assertEqual(alloc["r_yot"], 1_000_000)
+		self.assertEqual(avans, 0)
+
+	def test_kategoriya_qaytimi_oz_polidan(self):
+		"""Kategoriya avansidan berilgan qaytim o'sha polni kamaytiradi —
+		oylarga ham, boshqa kategoriyaga ham tegmaydi."""
+		rows = [
+			si("r_yot", "2026-09-01", 1_000_000, "SI-YOT"),
+			oy("r_sent", "2026-09-05", 2_000_000),
+		]
+		alloc, qaytim, avans = taqsim(
+			rows, tolov=2_000_000, qaytim=500_000,
+			kat_t={"Yotoqxona": 2_000_000}, kat_q={"Yotoqxona": 500_000},
+			si_kat={"SI-YOT": ["Yotoqxona"]},
+		)
+		self.assertEqual(alloc["r_yot"], 1_000_000)
+		self.assertEqual(alloc["r_sent"], 0)
+		self.assertEqual(qaytim.get("r_sent", 0), 0)
+		self.assertEqual(avans, 500_000)                  # 2M - 1M qator - 500k qaytim
+
+	def test_kategoriya_qaytimi_polidan_oshsa_umumiyga(self):
+		"""Qaytim o'z kategoriya polidan katta bo'lsa, ortig'i umumiy qaytim
+		yo'liga tushadi (avans, keyin oylardan LIFO)."""
+		rows = [oy("r_sent", "2026-09-05", 1_000_000)]
+		alloc, qaytim, avans = taqsim(
+			rows, tolov=1_100_000, qaytim=300_000,
+			kat_t={"Kitob": 100_000}, kat_q={"Kitob": 300_000},
+		)
+		self.assertEqual(alloc["r_sent"], 1_000_000)
+		self.assertEqual(qaytim["r_sent"], 200_000)       # 300k - 100k (kitob polidan)
+		self.assertEqual(avans, 0)
+
+	def test_pul_yoqolmaydi_kategoriya_bilan(self):
+		"""Kategoriya pollari bilan ham: taqsimlangan + avans = sof to'lov."""
+		rows = [
+			si("r_yot", "2026-09-01", 1_000_000, "SI-YOT"),
+			si("r_kitob", "2026-09-02", 700_000, "SI-K"),
+			oy("r_sent", "2026-09-05", 3_000_000),
+		]
+		tolov = 6_000_000
+		alloc, qaytim, avans = taqsim(
+			rows, tolov=tolov,
+			linked_t={"SI-K": 200_000},
+			kat_t={"Yotoqxona": 2_500_000, "Kitob": 300_000},
+			si_kat={"SI-YOT": ["Yotoqxona"], "SI-K": ["Kitob"]},
+		)
+		self.assertAlmostEqual(sum(alloc.values()) + avans, tolov, places=2)
+		self.assertEqual(alloc["r_yot"], 1_000_000)       # yotoqxona polidan
+		self.assertEqual(alloc["r_kitob"], 500_000)       # 200k bog'langan + 300k pol
+		self.assertEqual(alloc["r_sent"], 3_000_000)      # kategoriyasiz 3M o'quvga
+		self.assertEqual(avans, 1_500_000)                # yotoqxona polining ortig'i

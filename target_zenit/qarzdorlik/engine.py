@@ -266,6 +266,89 @@ def _si_outstanding(customer: str, from_date) -> dict:
 	return {r.name: (flt(r.grand_total), flt(r.outstanding_amount)) for r in rows}
 
 
+def _kassa_kategoriya_avanslari(customer: str, from_date):
+	"""Kategoriya belgilangan (Kitob/Forma/Yotoqxona) kassa to'lovlarining
+	BOG'LANMAGAN qismi, UZS'da: ({kategoriya: to'lov}, {kategoriya: qaytim}).
+
+	Nega kerak (2026-12-09 qarori): o'quvchi yotoqxonaning bir necha oyini
+	oldindan to'laydi — to'lov paytida hali yozilmagan nachisleniyalar uchun
+	qism bog'lanmay (avans bo'lib) qoladi. Bu pul o'quv to'lovi poliga tushsa,
+	o'quv oylari noto'g'ri "to'langan" ko'rinadi. Shuning uchun u o'z
+	kategoriyasining polida turadi: o'sha kategoriyadagi qatorlarni FIFO yopadi,
+	ortig'i avansda qoladi (kassa.si_avans_ulash yangi nachisleniya yozilganda
+	uni haqiqiy bog'lanishga aylantiradi).
+
+	O'quv to'lovi (default) kategoriyasi bu yerda YO'Q — uning avansi
+	avvalgidek umumiy polda oylik qatorlarga FIFO bo'ladi.
+	"""
+	if not customer:
+		return {}, {}
+	rows = frappe.db.sql(
+		"""SELECT pe.name, pe.posting_date, pe.payment_type,
+		          pe.paid_from_account_currency f, pe.paid_to_account_currency t,
+		          pe.paid_amount, pe.received_amount, k.payment_category kat,
+		          (SELECT IFNULL(SUM(per.allocated_amount), 0)
+		           FROM `tabPayment Entry Reference` per
+		           WHERE per.parent = pe.name) refs
+		   FROM `tabKassa` k
+		   JOIN `tabPayment Entry` pe ON pe.name = k.linked_entry
+		   WHERE k.linked_doctype='Payment Entry' AND k.docstatus=1
+		     AND k.payment_category IN ('Kitob', 'Forma', 'Yotoqxona')
+		     AND pe.docstatus=1 AND pe.party_type='Customer'
+		     AND pe.payment_type IN ('Receive', 'Pay')
+		     AND pe.party=%s AND pe.posting_date >= %s""",
+		(customer, from_date),
+		as_dict=True,
+	)
+	tolov, qaytim = {}, {}
+	for r in rows:
+		jami = _pe_uzs(r)
+		# references summasi kontragent hisobi valyutasida (_ref_uzs bilan bir xil)
+		cur = r.f if r.payment_type == "Receive" else r.t
+		refs = flt(r.refs) if cur == "UZS" else flt(r.refs) * _usd_uzs_rate(r.posting_date)
+		unlinked = max(jami - refs, 0.0)
+		if unlinked <= 0.005:
+			continue
+		hedef = qaytim if r.payment_type == "Pay" else tolov
+		hedef[r.kat] = hedef.get(r.kat, 0.0) + unlinked
+	return tolov, qaytim
+
+
+def _si_kategoriyalar(si_names) -> dict:
+	"""SI -> undagi itemlarga mos kategoriyalar ro'yxati (Kitob/Forma/Yotoqxona).
+
+	Bitta nachisleniya aralash bo'ladi (bazada 276 ta "Forma + Kitob" birga) —
+	shuning uchun ro'yxat. O'quv to'lovi itemlari bu xaritaga kirmaydi: o'quv
+	avansi umumiy polda qoladi.
+	"""
+	si_names = [s for s in si_names if s]
+	if not si_names:
+		return {}
+	from target_zenit.target_zenit.doctype.kassa.kassa import (
+		DEFAULT_TOLOV_KATEGORIYASI,
+		KATEGORIYA_ITEMLAR,
+	)
+
+	rows = frappe.db.sql(
+		"""SELECT sii.parent si, sii.item_code, it.item_group
+		   FROM `tabSales Invoice Item` sii
+		   LEFT JOIN `tabItem` it ON it.name = sii.item_code
+		   WHERE sii.parent IN %s""",
+		(tuple(si_names),),
+		as_dict=True,
+	)
+	out = {}
+	for r in rows:
+		for kat, cfg in KATEGORIYA_ITEMLAR.items():
+			if kat == DEFAULT_TOLOV_KATEGORIYASI:
+				continue
+			if r.item_code in cfg["itemlar"] or (r.item_group and r.item_group in cfg["guruhlar"]):
+				katlar = out.setdefault(r.si, [])
+				if kat not in katlar:
+					katlar.append(kat)
+	return out
+
+
 def _tuition_si_months(customer: str, from_date, cfg) -> dict:
 	"""O'quv to'lovi Sales Invoice -> "YYYY-MM".
 
@@ -597,14 +680,21 @@ def _taqsimot(tr, rows, jami_tolov: float, jami_qaytim: float):
 
 	Qoida (2026-10-12 qarori — `kassa.py` dagi mantiq bilan bir xil):
 
-	  * **Kitob / Forma / Yotoqxona** (SI asosidagi qator) — FAQAT kassir o'sha
-	    Sales Invoice'ga bog'lab submit qilgan to'lov hisoblanadi. Bog'lanmagan
-	    bo'lsa qator to'lanmagan qoladi. Sabab: o'quvchida ikki xil to'lov bor
-	    va avtomatik (FIFO) taqsimot noto'g'ri nachisleniyani yopib qo'yardi.
+	  * **Kitob / Forma / Yotoqxona** (SI asosidagi qator) — kassir o'sha
+	    Sales Invoice'ga bog'lab submit qilgan to'lov, USTIGA o'sha KATEGORIYA
+	    belgilangan bog'lanmagan to'lovlar FIFO bilan hisoblanadi. Kategoriyasiz
+	    (eski) bog'lanmagan pul bu qatorlarga tushmaydi. Sabab: o'quvchida ikki
+	    xil to'lov bor va kategoriyasiz avtomatik (FIFO) taqsimot noto'g'ri
+	    nachisleniyani yopib qo'yardi.
 	  * **O'quv to'lovi SI'siga** bog'langan to'lov — o'sha SI oyining qatoriga
 	    yoziladi (o'quv SI'si qator sifatida qo'shilmaydi, chunki oylik qator
 	    allaqachon shu oyni ifodalaydi).
-	  * **Bog'lanmagan to'lov** — oylik qatorlarga FIFO, eskisidan boshlab.
+	  * **Kategoriya belgilangan bog'lanmagan to'lov** (Kitob/Forma/Yotoqxona
+	    kassasi, SI tanlanmagan yoki avans qolgan) — FAQAT o'z kategoriyasidagi
+	    SI qatorlariga FIFO; ortig'i avansda qoladi, o'quv oylariga OQMAYDI
+	    (2026-12-09: yotoqxonaning 5 oyi oldindan to'langanda o'quv to'lovi
+	    noto'g'ri "to'langan" ko'rinmasligi uchun).
+	  * **Qolgan bog'lanmagan to'lov** — oylik qatorlarga FIFO, eskisidan boshlab.
 
 	Bog'langan pul FIFO polidan chiqariladi (ikki marta hisoblanmasligi uchun),
 	lekin egasi topilmasa polga QAYTARILADI — pul jadvaldan yo'qolmasligi kerak.
@@ -621,6 +711,7 @@ def _taqsimot(tr, rows, jami_tolov: float, jami_qaytim: float):
 		for si, oy in _tuition_si_months(tr.customer, window, cfg).items()
 		if si not in qator_manba
 	}
+	kat_tolov, kat_qaytim = _kassa_kategoriya_avanslari(tr.customer, window)
 	return _taqsimla(
 		rows,
 		jami_tolov,
@@ -628,6 +719,9 @@ def _taqsimot(tr, rows, jami_tolov: float, jami_qaytim: float):
 		*_linked_allocations(tr.customer, window),
 		oquv_si,
 		_si_outstanding(tr.customer, window),
+		kat_tolov,
+		kat_qaytim,
+		_si_kategoriyalar(list(qator_manba)),
 	)
 
 
@@ -639,21 +733,43 @@ def _taqsimla(
 	linked_q: dict,
 	tuition_si: dict,
 	si_qoldiq: dict,
+	kat_tolov: dict | None = None,
+	kat_qaytim: dict | None = None,
+	si_kat: dict | None = None,
 ):
 	"""Taqsimotning toza (bazaga murojaat qilmaydigan) yadrosi.
 
 	Bazadan ajratilgani ataylab: bu pul hisobi, shuning uchun alohida
 	test qilinishi kerak — har bir qoida va chegara holati tekshiriladi.
+
+	`kat_tolov`/`kat_qaytim` — kategoriya belgilangan kassa to'lovlarining
+	BOG'LANMAGAN qismi ({kategoriya: UZS}); u `jami_tolov`/`jami_qaytim`
+	ichida HAM bor, shuning uchun umumiy poldan ayiriladi. `si_kat` —
+	{SI: [kategoriya,...]} (qatorning nachisleniyasi qaysi pollardan ichishi
+	mumkinligi).
 	"""
 	si_rows = [r for r in rows if r.manba_hujjat]
 	oy_rows = [r for r in rows if not r.manba_hujjat]
+	si_kat = si_kat or {}
 
 	alloc, qaytim = {}, {}
-	pool = jami_tolov - sum(linked_t.values())
-	q_pool = jami_qaytim - sum(linked_q.values())
+	pool = jami_tolov - sum(linked_t.values()) - sum((kat_tolov or {}).values())
+	q_pool = jami_qaytim - sum(linked_q.values()) - sum((kat_qaytim or {}).values())
+
+	# Kategoriya pollari: to'lov − qaytim (kitob avansi bor, undan qaytim
+	# berilgan — sof qoldiq ishlaydi). Qaytim o'z polidan oshsa, ortig'i
+	# umumiy qaytim yo'liga qaytadi (avans/oylardan yechiladi).
+	kat_pool = {}
+	for k in set(kat_tolov or {}) | set(kat_qaytim or {}):
+		net = (kat_tolov or {}).get(k, 0.0) - (kat_qaytim or {}).get(k, 0.0)
+		if net >= 0:
+			kat_pool[k] = net
+		else:
+			q_pool += -net
 	ishlangan = set()
 
-	# 1) SI qatorlari — faqat bog'langan to'lov, qaytim ham faqat bog'langan
+	# 1) SI qatorlari — bog'langan to'lov + O'Z KATEGORIYASI polidan FIFO
+	#    (qatorlar yuqorida due_date bo'yicha tartiblangan — eskisi birinchi ichadi)
 	for r in si_rows:
 		si = r.manba_hujjat
 		ishlangan.add(si)
@@ -668,6 +784,19 @@ def _taqsimla(
 		if jami_qold:
 			yopilgan = max(jami_qold[0] - jami_qold[1], 0.0)
 			a = max(a, min(yopilgan, flt(r.amount)))
+
+		# Kategoriya polidan to'ldirish. Aralash "Forma + Kitob" nachisleniyasida
+		# qator bitta — ikkala pol ham shu qatorni to'ldira oladi (pol o'z
+		# kategoriyasining item ulushi bilan cheklanmaydi: pul baribir shu
+		# hujjatning qarzini yopyapti, item kesimi esa hisobot ko'rinishi).
+		for k in si_kat.get(si, ()):
+			qoldi = flt(r.amount) - a
+			if qoldi <= 0.005:
+				break
+			take = min(kat_pool.get(k, 0.0), qoldi)
+			if take > 0:
+				a += take
+				kat_pool[k] -= take
 
 		alloc[r.name] = a
 		pool += got - min(got, flt(r.amount))   # qator summasidan ortig'i polga qaytadi
@@ -758,7 +887,10 @@ def _taqsimla(
 		b = oy_rows[0].name
 		qaytim[b] = qaytim.get(b, 0.0) + left_q
 
-	return alloc, qaytim, max(pool, 0.0)
+	# Kategoriya pollarida qolgan pul ham avans — lekin u o'quv oylariga
+	# tushmaydi: egasi (kelgusi kitob/forma/yotoqxona nachisleniyasi) yozilganda
+	# yeyiladi (si_avans_ulash haqiqiy bog'lanishni ham o'zi qiladi).
+	return alloc, qaytim, max(pool, 0.0) + sum(v for v in kat_pool.values() if v > 0)
 
 
 # ---------------------------------------------------------------- recompute

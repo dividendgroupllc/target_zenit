@@ -129,6 +129,80 @@ def get_invoice_category(invoice, category=None):
     return aniqla_kategoriya(invoice, category)
 
 
+def si_avans_ulash(doc, method=None):
+    """Sales Invoice submit bo'lganda — shu KATEGORIYADAGI bog'lanmagan (avans)
+    kassa to'lovlarini yangi nachisleniyaga FIFO bilan ulash.
+
+    Oqim (2026-12-09): o'quvchi yotoqxonaning bir necha oyini oldindan to'laydi,
+    nachisleniya esa har oy yoziladi. To'lov paytida allocate_customer_invoices
+    faqat O'SHANDA ochiq nachisleniyalarga bog'laydi — qolgani avans. Yangi
+    nachisleniya yozilgach o'sha avans shu yerda ulanadi (xodimlardagi
+    journal_entry.link_employee_advances bilan bir xil naqsh): submit bo'lgan
+    Payment Entry'ga bog'lanish faqat ERPNext'ning Payment Reconciliation
+    vositasi orqali qo'shiladi.
+
+    Faqat kategoriyasi ATAYLAB belgilangan to'lovlar olinadi (Kitob / Forma /
+    Yotoqxona) — o'quv to'lovi avansi avvalgidek qarzdorlik enginesida oylik
+    qatorlarga virtual FIFO bo'ladi, uni bog'lash shart emas. Eski
+    (kategoriyasiz) to'lovlar tasodifan ilinib ketmasligi uchun ham shu filtr.
+    """
+    try:
+        _si_avans_ulash(doc)
+    except Exception:
+        frappe.log_error(frappe.get_traceback(), f"kassa si_avans_ulash: {doc.name}")
+
+
+def _si_avans_ulash(doc):
+    if doc.docstatus != 1 or not doc.customer or flt(doc.outstanding_amount) <= 0.005:
+        return
+
+    kats = [k for k in si_kategoriyalari(doc.name) if k != DEFAULT_TOLOV_KATEGORIYASI]
+    if not kats:
+        return
+
+    # Shu kategoriyadagi kassa to'lovlari (PE) — FIFO uchun sanasi bilan
+    pes = frappe.db.sql(
+        """SELECT pe.name, pe.posting_date
+           FROM `tabKassa` k
+           JOIN `tabPayment Entry` pe ON pe.name = k.linked_entry
+           WHERE k.linked_doctype = 'Payment Entry' AND k.docstatus = 1
+             AND k.payment_category IN %(kats)s
+             AND pe.docstatus = 1 AND pe.party_type = 'Customer'
+             AND pe.party = %(c)s AND pe.payment_type = 'Receive'
+             AND pe.company = %(co)s""",
+        {"kats": tuple(kats), "c": doc.customer, "co": doc.company},
+        as_dict=True,
+    )
+    if not pes:
+        return
+    fifo = {r.name: (str(r.posting_date), r.name) for r in pes}
+
+    pr = frappe.new_doc("Payment Reconciliation")
+    pr.company = doc.company
+    pr.party_type = "Customer"
+    pr.party = doc.customer
+    pr.receivable_payable_account = doc.debit_to
+    pr.get_unreconciled_entries()
+
+    if not pr.get("payments") or not pr.get("invoices"):
+        return
+
+    tolovlar = [p for p in pr.payments
+                if p.reference_type == "Payment Entry" and p.reference_name in fifo]
+    tolovlar.sort(key=lambda p: fifo[p.reference_name])      # eski to'lov birinchi yeyiladi
+    pr.set("payments", tolovlar)
+    pr.set("invoices", [i for i in pr.invoices if i.invoice_number == doc.name])
+    if not pr.payments or not pr.invoices:
+        return
+
+    pr.allocate_entries({
+        "payments": [p.as_dict() for p in pr.payments],
+        "invoices": [i.as_dict() for i in pr.invoices],
+    })
+    if pr.get("allocation"):
+        pr.reconcile()
+
+
 # party_name shu maydonlardan olinadi — hujjat nomidan (docname) emas.
 # Customer nomi keyin tahrirlansa ham party_name yangi customer_name'ni oladi.
 PARTY_NAME_FIELDS = {
