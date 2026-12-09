@@ -21,18 +21,18 @@
   },
   {
    "columns": 5,
-   "description": "tzdirektor = Direktor (zavuch/zam direktor ham shu), tzceo = CEO (murojaatlar), tzkoordinator = O'quv koordinatori (BSB/CHSB), tzpsixolog = Psixolog. «Imtihon operatsiyalari» (tzexamops) bu yerda YO'Q — u kurs kategoriyasiga beriladi, cli/koordinator_rol.php bilan.",
+   "description": "tzdirektor = Direktor, tzzam = Zam direktor/zavuch (bildirishnomalar aynan zamga boradi, 2026-12-08), tzceo = CEO (murojaatlar), tzkoordinator = O'quv koordinatori (BSB/CHSB), tzpsixolog = Psixolog. «Imtihon operatsiyalari» (tzexamops) bu yerda YO'Q — u kurs kategoriyasiga beriladi, cli/koordinator_rol.php bilan.",
    "fieldname": "moodle_rol",
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Moodle tizim roli",
-   "options": "tzdirektor\ntzceo\ntzkoordinator\ntzpsixolog",
+   "options": "tzdirektor\ntzzam\ntzceo\ntzkoordinator\ntzpsixolog",
    "reqd": 1
   }
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-12-02 12:00:00.000000",
+ "modified": "2026-12-09 01:00:00.000000",
  "modified_by": "Administrator",
  "module": "target_zenit",
  "name": "Moodle Rol Mapping",
