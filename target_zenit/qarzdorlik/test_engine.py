@@ -392,7 +392,7 @@ class TestTaqsimot(FrappeTestCase):
 			oy("r_sent", "2026-09-05", 3_000_000),
 		]
 		tolov = 6_000_000
-		alloc, qaytim, avans = taqsim(
+		alloc, _q, avans = taqsim(
 			rows, tolov=tolov,
 			linked_t={"SI-K": 200_000},
 			kat_t={"Yotoqxona": 2_500_000, "Kitob": 300_000},
