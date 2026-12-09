@@ -199,6 +199,14 @@ doc_events = {
 	"Turniket Checkin": {
 		"after_insert": "target_zenit.integrations.moodle_turniket.on_checkin_insert",
 	},
+	# Yo'qlamadagi sabab qaydi (Davomat Sabab) — direktorning Moodle'dagi
+	# oylik turniket tahliliga DARHOL uzatiladi (kun bo'yicha to'liq
+	# almashtirish, o'chirish ham qamraladi). Kunlik cron — zaxira.
+	"Davomat Sabab": {
+		"after_insert": "target_zenit.integrations.moodle_sabab.on_sabab_change",
+		"on_update": "target_zenit.integrations.moodle_sabab.on_sabab_change",
+		"on_trash": "target_zenit.integrations.moodle_sabab.on_sabab_change",
+	},
 	# Chorak oralig'i yoki bayram o'zgarsa — Moodle kalendari DARHOL
 	# yangilanadi (u yerda slotlar va KTP mavzulari qayta taqsimlanadi).
 	# Avval bu faqat kunlik 07:20 sinxroni bilan ketardi, ya'ni tuzatish
@@ -381,6 +389,9 @@ scheduler_events = {
 		# Murojaat: mas'ulsiz qolgan ochiq murojaatlarni rahbarga biriktirish
 		# (rol keyin tayinlangan hollar uchun o'z-o'zini tuzatish)
 		"target_zenit.murojaat.api.biriktirilmaganlarni_biriktir",
+		# Davomat sabablari -> Moodle: oxirgi 40 kunni tekislash (zaxira;
+		# asosiy yo'l — o'zgarish zahoti doc_events orqali)
+		"target_zenit.integrations.moodle_sabab.daily_sync",
 	],
 	"cron": {
 		# Telefoniya: transkript qilinmay qolgan qo'ng'iroq yozuvlarini yig'ib olish.
