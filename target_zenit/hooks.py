@@ -257,8 +257,15 @@ doc_events = {
 	# To'lov tushishi bilan qarzdorlik qayta hisoblanadi — ota-ona to'lagan
 	# zahoti o'quvchi menejer ro'yxatidan tushadi (ertalabgacha kutilmaydi)
 	"Payment Entry": {
-		"on_submit": "target_zenit.qarzdorlik.engine.on_payment",
-		"on_cancel": "target_zenit.qarzdorlik.engine.on_payment",
+		"on_submit": [
+			"target_zenit.qarzdorlik.engine.on_payment",
+			# To'lov hisobot o'zgardi — o'quvchi/ota-ona portaliga darhol push
+			"target_zenit.integrations.moodle_tolov.on_payment",
+		],
+		"on_cancel": [
+			"target_zenit.qarzdorlik.engine.on_payment",
+			"target_zenit.integrations.moodle_tolov.on_payment",
+		],
 	},
 	# Shartnoma oyligi (custom_oylik, Overview tabida) to'ldirilib saqlansa —
 	# Salary Structure Assignment avto-yaratiladi (oylik tabel/payroll uchun;
@@ -300,8 +307,12 @@ doc_events = {
 			# Buxgalter o'quvchi to'lovini Journal Entry bilan yozsa ham
 			# qarzdorlik darhol qayta hisoblanadi
 			"target_zenit.qarzdorlik.engine.on_journal_entry",
+			"target_zenit.integrations.moodle_tolov.on_journal_entry",
 		],
-		"on_cancel": "target_zenit.qarzdorlik.engine.on_journal_entry",
+		"on_cancel": [
+			"target_zenit.qarzdorlik.engine.on_journal_entry",
+			"target_zenit.integrations.moodle_tolov.on_journal_entry",
+		],
 	},
 	"Sales Invoice": {
 		"validate": "target_zenit.journal_entry.sync_month_from_posting_date",
@@ -311,8 +322,12 @@ doc_events = {
 			"target_zenit.target_zenit.doctype.kassa.kassa.si_avans_ulash",
 			# Nachisleniya (Kitob/Forma...) o'zgarsa qarzdorlik qayta hisoblanadi
 			"target_zenit.qarzdorlik.engine.on_invoice",
+			"target_zenit.integrations.moodle_tolov.on_invoice",
 		],
-		"on_cancel": "target_zenit.qarzdorlik.engine.on_invoice",
+		"on_cancel": [
+			"target_zenit.qarzdorlik.engine.on_invoice",
+			"target_zenit.integrations.moodle_tolov.on_invoice",
+		],
 	},
 	# Kurs faqat USD→UZS yo'nalishida kiritiladi; teskari yozuv avto-yaratiladi.
 	# Aks holda ikki yo'nalishdagi kurslar mos kelmay, sun'iy gain/loss chiqadi.
@@ -420,6 +435,13 @@ scheduler_events = {
 		# oldin tahlil qilinganlar va worker uzilgan hollar uchun)
 		"30 8 * * *": [
 			"target_zenit.murojaat.ai.qolganlarni_qil",
+		],
+		# Har kuni 06:30 — o'quvchi to'lov hisobotlari Moodle portaliga
+		# (asosiy yo'l to'lov/nachisleniya submit zahoti doc_events orqali;
+		# bu to'liq sinxron: o'zgarmaganlar hash bo'yicha o'tkazib yuboriladi,
+		# kunlik holat o'zgarishlari — «N kun kechikdi» — yangilanadi).
+		"30 6 * * *": [
+			"target_zenit.integrations.moodle_tolov.push_all",
 		],
 		# Har kuni 07:00 — Moodle'ga o'quvchi/o'qituvchi sinxroni (Frappe -> Moodle)
 		"0 7 * * *": [

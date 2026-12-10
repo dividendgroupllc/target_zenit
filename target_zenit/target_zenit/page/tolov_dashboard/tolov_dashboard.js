@@ -186,6 +186,21 @@ frappe.pages["tolov-dashboard"].on_page_load = function (wrapper) {
 		return { body, foot };
 	}
 
+	// Excel: ekranda ko'rinib turgan (barcha filtrlar qo'llangan) jadval —
+	// server ustun filtrlarini xuddi shu mantiqda qayta qo'llaydi.
+	function excelYukla() {
+		const args = new URLSearchParams();
+		args.set("sinflar", JSON.stringify(holat.sinflar));
+		args.set("oylar", JSON.stringify(holat.oylar));
+		args.set("yotoqxona", holat.yotoqxona);
+		args.set("f_kol", JSON.stringify(holat.f_kol));
+		if (holat.qidiruv) args.set("qidiruv", holat.qidiruv);
+		if (holat.f_sinf) args.set("f_sinf", holat.f_sinf);
+		if (holat.f_ism) args.set("f_ism", holat.f_ism);
+		window.open("/api/method/target_zenit.target_zenit.page.tolov_dashboard.tolov_dashboard.excel?"
+			+ args.toString());
+	}
+
 	// Matn filtri yozilayotganda butun sahifani qayta chizsak input fokusdan
 	// chiqadi — shuning uchun faqat tbody/tfoot va hisoblagich yangilanadi.
 	function qaytaChiz($input) {
@@ -215,7 +230,9 @@ frappe.pages["tolov-dashboard"].on_page_load = function (wrapper) {
 				<span class="td-bosh-guruh">(${d.yotoqxona_soni})</span>
 			</label>
 			<div class="td-qidiruv"><input type="text" placeholder="🔍 Поиск: ученик / группа" value="${esc(holat.qidiruv)}"></div>
+			<button class="td-btn td-excel" title="Скачать видимую (отфильтрованную) таблицу в Excel">📥 Excel</button>
 		</div>`);
+		$bosh.find(".td-excel").on("click", excelYukla);
 
 		$bosh.find(".td-spacer").after(
 			filtrMenyu({
@@ -318,6 +335,7 @@ frappe.pages["tolov-dashboard"].on_page_load = function (wrapper) {
 		});
 
 		page.clear_inner_toolbar();
+		page.add_inner_button("📥 Excel", excelYukla);
 		page.add_inner_button("↻ Обновить", () => yukla());
 		balandlikOlchash();
 	}

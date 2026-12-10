@@ -259,3 +259,90 @@ def get_data(sinflar=None, oylar=None, yotoqxona=0):
 		"yotoqxona": faqat_yotoqxona,
 		"yotoqxona_soni": len(yotoqxonalilar),
 	}
+
+
+@frappe.whitelist()
+def excel(sinflar=None, oylar=None, yotoqxona=0, qidiruv=None, f_sinf=None, f_ism=None, f_kol=None):
+	"""Ko'rinayotgan jadvalni Excel qilib beradi (window.open bilan GET chaqiriladi).
+
+	Server filtrlari (sinflar/oylar/yotoqxona) get_data'ga uzatiladi; sahifadagi
+	USTUN filtrlari (qidiruv, f_sinf, f_ism, f_kol) shu yerda JS'dagi
+	filtrlangan() bilan aynan bir xil mantiqda qayta qo'llanadi — fayl ekranda
+	ko'rinib turgan qatorlarni beradi, ИТОГО ham o'shalar bo'yicha.
+	"""
+	d = get_data(sinflar=sinflar, oylar=oylar, yotoqxona=yotoqxona)  # ruxsat shu yerda
+	f_kol = frappe.parse_json(f_kol or "{}") or {}
+
+	bloklar = [("forma", "Форма"), ("kitob", "Книга")]
+	if d["yotoqxona"]:
+		bloklar.append(("yotoqxona", "Общежитие"))
+	bloklar += [(o["kalit"], o["label"]) for o in d["oylar"]]
+	oy_kalitlari = {o["kalit"] for o in d["oylar"]}
+
+	def qiymat(q, kalit):
+		x = (q["oylar"].get(kalit) if kalit in oy_kalitlari else q.get(kalit)) or {}
+		return flt(x.get("ostatka")), flt(x.get("tolangan"))
+
+	rows = d["qatorlar"]
+	if qidiruv:
+		past = str(qidiruv).lower()
+		rows = [q for q in rows if past in f"{q.get('sinf') or ''} {q.get('ism') or ''}".lower()]
+	if f_sinf:
+		past = str(f_sinf).lower()
+		rows = [q for q in rows if past in (q.get("sinf") or "").lower()]
+	if f_ism:
+		past = str(f_ism).lower()
+		rows = [q for q in rows if past in (q.get("ism") or "").lower()]
+	for fkalit, v in f_kol.items():
+		if v not in ("bor", "yoq") or "|" not in str(fkalit):
+			continue
+		kol, tur = str(fkalit).split("|", 1)
+		if kol not in {b[0] for b in bloklar} or tur not in ("ost", "tol"):
+			continue
+		idx = 0 if tur == "ost" else 1
+		rows = [
+			q for q in rows
+			if (abs(qiymat(q, kol)[idx]) >= 0.5) == (v == "bor")
+		]
+
+	from io import BytesIO
+
+	from openpyxl import Workbook
+	from openpyxl.styles import Font
+
+	wb = Workbook()
+	ws = wb.active
+	ws.title = "Оплаты"
+	sarlavha = ["№", "Группа", "Ученик"]
+	for _kol, nom in bloklar:
+		sarlavha += [f"{nom} остатка", nom]
+	ws.append(sarlavha)
+	for cell in ws[1]:
+		cell.font = Font(bold=True)
+
+	for i, q in enumerate(rows, start=1):
+		qator = [i, q.get("sinf") or "", q.get("ism") or ""]
+		for kol, _nom in bloklar:
+			ost, tol = qiymat(q, kol)
+			qator += [round(ost), round(tol)]
+		ws.append(qator)
+
+	# ИТОГО — fayldagi (filtrlangan) qatorlar bo'yicha
+	jami = ["", "ИТОГО", f"{len(rows)} ученик"]
+	for kol, _nom in bloklar:
+		jami += [
+			round(sum(qiymat(q, kol)[0] for q in rows)),
+			round(sum(qiymat(q, kol)[1] for q in rows)),
+		]
+	ws.append(jami)
+	for cell in ws[ws.max_row]:
+		cell.font = Font(bold=True)
+
+	ws.column_dimensions["B"].width = 14
+	ws.column_dimensions["C"].width = 34
+
+	buf = BytesIO()
+	wb.save(buf)
+	frappe.response["filename"] = f"Oplaty_uchenikov_{nowdate()}.xlsx"
+	frappe.response["filecontent"] = buf.getvalue()
+	frappe.response["type"] = "binary"
