@@ -1,0 +1,74 @@
+/* O'qituvchilar ro'yxati — fan/sinf/soat yuklamasi */
+
+.oq-full .container { max-width: 100% !important; padding-left: 14px; padding-right: 14px; }
+.oq-full .layout-main-section-wrapper { margin-bottom: 0; }
+
+.oq-wrap { padding: 4px 0 10px; }
+.oq-bosh { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:6px 0 10px; }
+.oq-bosh h1 { font-size:18px; font-weight:700; margin:0; }
+.oq-sub { font-size:12px; color:var(--text-muted); }
+.oq-spacer { margin-left:auto; }
+.oq-qidiruv input { border:1px solid var(--border-color); border-radius:6px; padding:5px 10px;
+  background:var(--card-bg); color:var(--text-color); width:280px; max-width:100%; }
+
+/* KPI plitkalar */
+.oq-plitkalar { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+.oq-plitka { border:1px solid var(--border-color); border-radius:8px; padding:8px 14px;
+  background:var(--card-bg); min-width:130px; cursor:pointer; }
+.oq-plitka:hover { border-color:var(--primary); }
+.oq-plitka .son { font-size:17px; font-weight:700; }
+.oq-plitka .son.qizil { color:#c0392b; }
+.oq-plitka .son.sariq { color:#b8860b; }
+.oq-plitka .nom { font-size:11px; color:var(--text-muted); }
+
+/* Varaqlar (tablar) */
+.oq-tablar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+.oq-tab { border:1px solid var(--border-color); background:var(--card-bg); color:var(--text-color);
+  border-radius:6px; padding:4px 10px; cursor:pointer; font-size:12.5px;
+  display:inline-flex; align-items:center; gap:6px; }
+.oq-tab.faol { border-color:var(--primary); color:var(--primary); font-weight:700; }
+.oq-tab.ogoh { border-color:#b8860b; color:#b8860b; }
+.oq-tab.qizil { border-color:#c0392b; color:#c0392b; }
+.oq-tab-son { font-size:11px; color:var(--text-muted); font-weight:600;
+  background:rgba(128,128,128,.12); border-radius:8px; padding:0 6px; }
+
+/* Jadval */
+.oq-orab { overflow:auto; max-height:calc(100vh - 300px); min-height:260px; max-width:100%;
+  border:1px solid var(--border-color); border-radius:8px; background:var(--card-bg);
+  overscroll-behavior:contain; }
+table.oq-jadval { border-collapse:separate; border-spacing:0; width:max-content; min-width:100%; font-size:12.5px; }
+.oq-jadval th, .oq-jadval td { border-bottom:1px solid var(--border-color);
+  border-right:1px solid var(--border-color); padding:6px 10px;
+  background:var(--card-bg); text-align:left; vertical-align:top; }
+.oq-jadval thead th { position:sticky; top:0; z-index:3; font-weight:600; white-space:nowrap;
+  background:var(--control-bg, var(--card-bg)); }
+.oq-jadval .oq-c-nr { min-width:42px; text-align:right; color:var(--text-muted);
+  font-variant-numeric:tabular-nums; white-space:nowrap; }
+.oq-jadval .oq-c-ism { min-width:200px; white-space:nowrap; }
+.oq-jadval .oq-c-ism a { color:var(--text-color); font-weight:600; }
+.oq-jadval .oq-c-ism a:hover { color:var(--primary); text-decoration:underline; }
+.oq-jadval .oq-c-fan { max-width:340px; }
+.oq-jadval .oq-c-sinf { max-width:360px; }
+.oq-jadval .oq-c-soat { text-align:center; white-space:nowrap; font-size:14px; }
+.oq-jadval .oq-c-kun { white-space:nowrap; }
+.oq-jadval tbody tr:hover td { background:rgba(128,128,128,.06); }
+.oq-empty { padding:20px; text-align:center; color:var(--text-muted); }
+
+/* Chiplar va belgilar */
+.oq-chip { display:inline-block; font-size:11px; border-radius:4px; padding:1px 6px; margin:1px 0; }
+.oq-chip.fan { background:#e8f0fe; color:#1a56db; }
+.oq-chip.sinf { background:rgba(128,128,128,.1); color:var(--text-color); }
+.oq-chip b { font-weight:700; }
+.oq-kun { display:inline-block; font-size:11px; color:var(--text-muted); margin-right:4px; }
+.oq-kun b { color:var(--text-color); }
+.oq-norma { font-size:11px; color:var(--text-muted); font-weight:400; }
+.oq-badge { font-size:10px; font-weight:700; border-radius:4px; padding:1px 5px; margin-left:4px; }
+.oq-badge.vakant { background:#fde8e8; color:#c0392b; }
+.oq-badge.yoq { background:#fef3e8; color:#b45309; }
+
+.oq-izoh { margin-top:8px; max-width:900px; }
+
+@media (max-width: 900px) {
+  .oq-qidiruv input { width:200px; }
+  .oq-jadval .oq-c-ism { min-width:150px; }
+}

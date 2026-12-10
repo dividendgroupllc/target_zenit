@@ -1,6 +1,6 @@
 {
  "charts": [],
- "content": "[{\"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Panellar</b></span>\", \"col\": 12}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"\\u041e\\u043f\\u043b\\u0430\\u0442\\u044b \\u0443\\u0447\\u0435\\u043d\\u0438\\u043a\\u043e\\u0432\", \"col\": 4}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Oylik tabel\", \"col\": 4}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Xodimlar qarzdorligi\", \"col\": 4}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"O'quvchilar qarzdorligi\", \"col\": 4}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Investor paneli\", \"col\": 4}}, {\"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Hujjatlar</b></span>\", \"col\": 12}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Kassa\", \"col\": 4}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Mijozlar\", \"col\": 4}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Ta'minotchilar\", \"col\": 4}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"O'quvchilar\", \"col\": 4}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Ota-onalar (Guardian)\", \"col\": 4}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Xodimlar\", \"col\": 4}}, {\"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Hisobotlar</b></span>\", \"col\": 12}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"DDS\", \"col\": 4}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"O'quvchilar ro'yxati\", \"col\": 3}}]",
+ "content": "[{\"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Panellar</b></span>\", \"col\": 12}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"\\u041e\\u043f\\u043b\\u0430\\u0442\\u044b \\u0443\\u0447\\u0435\\u043d\\u0438\\u043a\\u043e\\u0432\", \"col\": 4}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Oylik tabel\", \"col\": 4}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Xodimlar qarzdorligi\", \"col\": 4}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"O'quvchilar qarzdorligi\", \"col\": 4}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Investor paneli\", \"col\": 4}}, {\"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Hujjatlar</b></span>\", \"col\": 12}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Kassa\", \"col\": 4}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Mijozlar\", \"col\": 4}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Ta'minotchilar\", \"col\": 4}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"O'quvchilar\", \"col\": 4}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Ota-onalar (Guardian)\", \"col\": 4}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Xodimlar\", \"col\": 4}}, {\"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Hisobotlar</b></span>\", \"col\": 12}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"DDS\", \"col\": 4}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"O'quvchilar ro'yxati\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"O'qituvchilar ro'yxati\", \"col\": 3}}]",
  "creation": "2026-10-16 13:00:00",
  "custom_blocks": [],
  "docstatus": 0,
@@ -13,7 +13,7 @@
  "is_hidden": 0,
  "label": "Kassa Nigora",
  "links": [],
- "modified": "2026-12-10 12:00:00.000000",
+ "modified": "2026-12-10 14:10:00.000000",
  "modified_by": "Administrator",
  "module": "target_zenit",
  "name": "Kassa Nigora",
@@ -118,6 +118,12 @@
    "color": "Blue",
    "label": "O'quvchilar ro'yxati",
    "link_to": "oquvchilar-royxati",
+   "type": "Page"
+  },
+  {
+   "color": "Green",
+   "label": "O'qituvchilar ro'yxati",
+   "link_to": "oqituvchilar-royxati",
    "type": "Page"
   }
  ],
