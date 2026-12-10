@@ -56,6 +56,14 @@ table.td-jadval { border-collapse:separate; border-spacing:0; width:max-content;
   min-width:var(--td-ism); max-width:calc(var(--td-ism) + 40px);
   overflow:hidden; text-overflow:ellipsis; box-shadow:2px 0 3px rgba(0,0,0,.06); }
 .td-jadval thead .td-c-nr, .td-jadval thead .td-c-sinf, .td-jadval thead .td-c-ism { z-index:4; }
+
+/* Ustun filtrlari qatori — sarlavha ostida yopishqoq (top JS'da o'lchanadi) */
+.td-jadval thead tr.td-filtr th { padding:3px 4px; }
+.td-filtr input, .td-filtr select { width:100%; min-width:84px; font-size:11.5px; font-weight:400;
+  border:1px solid var(--border-color); border-radius:5px; padding:2px 5px;
+  background:var(--card-bg); color:var(--text-color); }
+.td-filtr .td-c-nr input, .td-filtr input[data-f="sinf"] { min-width:60px; }
+.td-filtr select.faol { border-color:var(--primary); color:var(--primary); font-weight:600; }
 .td-jadval td.ost { color:#c0392b; font-weight:600; }
 .td-jadval td.ost.nol { color:var(--text-muted); font-weight:400; }
 .td-jadval td.tol { color:#1a7f4e; }

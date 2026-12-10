@@ -1,7 +1,10 @@
-// O'quvchilar ro'yxati — Google Sheets'dagi «Umumiy + sinf varaqlari»ning
-// jonli o'rnini bosuvchi sahifa. Varaqlar (tablar): Umumiy, har bir sinf
-// guruhi, Guruhsiz, Ketganlar. Panel FAQAT KO'RSATKICH — hech narsa yozmaydi.
-// Manba: target_zenit...oquvchilar_royxati.get_data
+// O'quvchilar ro'yxati — FAQAT shartnoma qilingan faol o'quvchilar (maktabda
+// faqat shartnomalilar o'qishadi). Tepadagi guruh kartalari KO'P TANLOVLI:
+// 2-3 tasini bosib birga ko'rish mumkin (filtr avto qo'llanadi), «Umumiy»
+// hammasini qaytaradi. Har ustunda filtr: o'quvchi/ota-ona/telefon.
+// «Excel» tugmasi filtrlangan ro'yxatni har sinf alohida varaq qilib beradi
+// (Google Sheets'dagi kabi — o'qituvchilarga berish uchun). Faqat ko'rsatkich.
+// Manba: target_zenit...oquvchilar_royxati.get_data / .excel
 
 frappe.pages["oquvchilar-royxati"].on_page_load = function (wrapper) {
 	const page = frappe.ui.make_app_page({
@@ -11,19 +14,25 @@ frappe.pages["oquvchilar-royxati"].on_page_load = function (wrapper) {
 	});
 	$(wrapper).addClass("or-full");
 
+	const METOD = "target_zenit.target_zenit.page.oquvchilar_royxati.oquvchilar_royxati";
+
 	const holat = {
 		data: null,
-		tab: "umumiy", // umumiy | guruh:<nom> | guruhsiz | ketganlar
-		qidiruv: "",
+		// ustun filtrlari (mijoz tomonda ishlaydi); guruhlar — bir nechtasi birdan
+		f_guruhlar: [],
+		f_ism: "",
+		f_ota: "",
+		f_tel: "",
 	};
 
 	const $joy = $('<div class="or-wrap"></div>').appendTo(page.main);
 	const esc = (s) => frappe.utils.escape_html(String(s == null ? "" : s));
-	const sana = (s) => (s ? frappe.datetime.str_to_user(s) : "—");
+	// telefonni solishtirish uchun faqat raqamlarini olamiz (93-555-11-44 = 935551144)
+	const raqamlar = (s) => String(s || "").replace(/\D/g, "");
 
 	function yukla() {
 		frappe.call({
-			method: "target_zenit.target_zenit.page.oquvchilar_royxati.oquvchilar_royxati.get_data",
+			method: METOD + ".get_data",
 			freeze: true,
 			freeze_message: "Yuklanmoqda…",
 			callback: (r) => {
@@ -34,179 +43,188 @@ frappe.pages["oquvchilar-royxati"].on_page_load = function (wrapper) {
 		});
 	}
 
-	// Qidiruv — serverga bormaydi, qatorlar data-q bo'yicha yashirinadi
-	function filtrla() {
-		const q = (holat.qidiruv || "").toLowerCase();
-		let korinadi = 0;
-		$joy.find("tbody tr").each(function () {
-			const mos = !q || String($(this).data("q") || "").includes(q);
-			$(this).toggle(mos);
-			if (mos) {
-				korinadi += 1;
-				$(this).find("td.or-c-nr").text(korinadi);
-			}
+	// ---- filtrlangan qatorlar (server tomondagi _filtrla bilan bir xil mantiq) ----
+	function filtrlangan() {
+		let rows = holat.data.faol;
+		if (holat.f_guruhlar.length) {
+			rows = rows.filter((s) => holat.f_guruhlar.includes(s.custom_sinf_guruh));
+		}
+		const ism = holat.f_ism.toLowerCase();
+		if (ism) rows = rows.filter((s) => (s.student_name || "").toLowerCase().includes(ism));
+		const ota = holat.f_ota.toLowerCase();
+		if (ota) rows = rows.filter((s) =>
+			s.ota_onalar.some((o) => (o.ism || "").toLowerCase().includes(ota)));
+		const tel = raqamlar(holat.f_tel);
+		if (tel) rows = rows.filter((s) =>
+			s.telefonlar.some((t) => raqamlar(t).includes(tel)));
+		return rows;
+	}
+
+	// ---- Excel: filtrlangan ro'yxat, har sinf alohida varaq ----
+	function excelYukla() {
+		const args = new URLSearchParams();
+		args.set("guruhlar", JSON.stringify(holat.f_guruhlar));
+		if (holat.f_ism) args.set("ism", holat.f_ism);
+		if (holat.f_ota) args.set("ota", holat.f_ota);
+		if (holat.f_tel) args.set("tel", holat.f_tel);
+		window.open("/api/method/" + METOD + ".excel?" + args.toString());
+	}
+
+	// ---- guruh ko'p tanlovli filtr menyusi (ustun sarlavhasida) ----
+	function guruhMenyu() {
+		const d = holat.data;
+		const n = holat.f_guruhlar.length;
+		const $f = $(`<div class="or-f">
+			<button class="or-f-btn ${n ? "faol" : ""}">${n ? n + " ta guruh" : "Barchasi"} ▾</button>
+			<div class="or-f-menu" style="display:none">
+				<div class="or-f-list">${d.guruhlar.map((g) => `<label>
+					<input type="checkbox" value="${esc(g.nom)}" ${holat.f_guruhlar.includes(g.nom) ? "checked" : ""}>
+					<span>${esc(g.nom)} <span class="or-f-son">${g.soni}</span></span></label>`).join("")}</div>
+				<div class="or-f-foot">
+					<button class="or-f-toza">✕ Tozalash</button>
+					<button class="or-f-ok">Qo'llash</button>
+				</div>
+			</div></div>`);
+		const $btn = $f.find(".or-f-btn"), $menu = $f.find(".or-f-menu");
+		$btn.on("click", (e) => { e.stopPropagation(); $menu.toggle(); });
+		$menu.on("click", (e) => e.stopPropagation());
+		$menu.find(".or-f-ok").on("click", () => {
+			holat.f_guruhlar = $menu.find("input:checked").map((i, el) => el.value).get();
+			chiz();
 		});
-		$joy.find(".or-soni").text(korinadi);
+		$menu.find(".or-f-toza").on("click", () => { holat.f_guruhlar = []; chiz(); });
+		return $f;
 	}
 
 	function badge(s) {
-		let b = "";
-		if (s.yangi) b += ' <span class="or-badge yangi">Yangi</span>';
-		return b;
+		return s.yangi ? ' <span class="or-badge yangi">Yangi</span>' : "";
 	}
 
-	// Bitta o'quvchi qatori uchun qidiruv indeksi
-	function qidiruvMatn(s) {
-		return [s.student_name, s.custom_sinf_guruh, s.custom_payer_name,
-			s.custom_payer_phone, s.custom_contract_no]
-			.map((v) => v || "").join(" ").toLowerCase();
-	}
-
-	function ismKatak(s) {
-		return `<td class="or-c-ism"><a href="/app/student/${encodeURIComponent(s.name)}"
-			title="${esc(s.name)}">${esc(s.student_name)}</a>${badge(s)}</td>`;
-	}
-
-	// ---- jadval: faol o'quvchilar (umumiy / bitta guruh / guruhsiz) ----
-	function faolJadval(qatorlar, guruhKorinsin) {
+	function jadval(qatorlar, guruhKorinsin) {
+		// --- sarlavha ---
 		let th = `<tr><th class="or-c-nr">№</th><th>O'quvchi</th>`;
 		if (guruhKorinsin) th += `<th>Sinf (guruh)</th>`;
-		th += `<th>To'lovchi</th><th>Telefon</th><th>Shartnoma №</th>
-			<th>Shartnoma sanasi</th><th>Tarif</th><th>Holat</th></tr>`;
+		th += `<th>Ota-ona</th><th>Telefon</th></tr>`;
 
+		// --- ustun filtrlari qatori (sarlavha ostida yopishqoq) ---
+		let fr = `<tr class="or-filtr"><th class="or-c-nr"></th>
+			<th><input type="text" data-f="ism" placeholder="🔍 Ism…" value="${esc(holat.f_ism)}"></th>`;
+		if (guruhKorinsin) fr += `<th class="or-f-guruh"></th>`;
+		fr += `<th><input type="text" data-f="ota" placeholder="🔍 Ota-ona…" value="${esc(holat.f_ota)}"></th>
+			<th><input type="text" data-f="tel" placeholder="🔍 Raqam…" value="${esc(holat.f_tel)}"></th></tr>`;
+
+		// --- qatorlar ---
 		let rows = "";
 		qatorlar.forEach((s, i) => {
-			rows += `<tr data-q="${esc(qidiruvMatn(s))}">
+			const ota = s.ota_onalar.map((o) =>
+				`<div class="or-ota">${esc(o.ism)}${o.kimligi ? ` <span class="or-kimligi">(${esc(o.kimligi)})</span>` : ""}</div>`
+			).join("") || "—";
+			const tel = s.telefonlar.map((t) => `<div class="or-tel">${esc(t)}</div>`).join("") || "—";
+			rows += `<tr>
 				<td class="or-c-nr">${i + 1}</td>
-				${ismKatak(s)}
+				<td class="or-c-ism"><a href="/app/student/${encodeURIComponent(s.name)}"
+					title="${esc(s.name)}">${esc(s.student_name)}</a>${badge(s)}</td>
 				${guruhKorinsin ? `<td class="or-c-guruh">${esc(s.custom_sinf_guruh || "—")}</td>` : ""}
-				<td>${esc(s.custom_payer_name || "—")}</td>
-				<td class="or-c-tel">${esc(s.custom_payer_phone || "—")}</td>
-				<td>${esc(s.custom_contract_no || "—")}</td>
-				<td>${sana(s.custom_contract_date)}</td>
-				<td>${esc(s.custom_tariff || "—")}</td>
-				<td>${esc(s.custom_student_holat || "—")}</td>
+				<td class="or-c-ota">${ota}</td>
+				<td class="or-c-tel">${tel}</td>
 			</tr>`;
 		});
-		if (!rows) rows = `<tr><td colspan="9" class="or-empty">O'quvchi yo'q</td></tr>`;
-		return `<table class="or-jadval"><thead>${th}</thead><tbody>${rows}</tbody></table>`;
+		const ustun = guruhKorinsin ? 5 : 4;
+		if (!rows) rows = `<tr><td colspan="${ustun}" class="or-empty">Hech kim topilmadi</td></tr>`;
+		return `<table class="or-jadval"><thead>${th}${fr}</thead><tbody>${rows}</tbody></table>`;
 	}
 
-	// ---- jadval: ketganlar ----
-	function ketganJadval(qatorlar) {
-		const th = `<tr><th class="or-c-nr">№</th><th>O'quvchi</th><th>Sinf (oxirgi guruh)</th>
-			<th>Ketgan sana</th><th>Sabab</th><th>To'lovchi</th><th>Telefon</th></tr>`;
-		let rows = "";
-		qatorlar.forEach((s, i) => {
-			rows += `<tr data-q="${esc(qidiruvMatn(s))}">
-				<td class="or-c-nr">${i + 1}</td>
-				${ismKatak(s)}
-				<td class="or-c-guruh">${esc(s.custom_sinf_guruh || "—")}</td>
-				<td>${sana(s.ketgan_sana)}${s.sana_taxminiy ? ' <span class="or-sub" title="Ketgan sanasi kiritilmagan — oxirgi oʼzgartirish sanasi">≈</span>' : ""}</td>
-				<td class="or-c-sabab" title="${esc(s.reason_for_leaving || "")}">${esc(s.reason_for_leaving || "—")}</td>
-				<td>${esc(s.custom_payer_name || "—")}</td>
-				<td class="or-c-tel">${esc(s.custom_payer_phone || "—")}</td>
-			</tr>`;
-		});
-		if (!rows) rows = `<tr><td colspan="7" class="or-empty">Ketganlar yo'q</td></tr>`;
-		return `<table class="or-jadval"><thead>${th}</thead><tbody>${rows}</tbody></table>`;
-	}
-
-	function tabMazmun() {
-		const d = holat.data;
-		if (holat.tab === "ketganlar") return ketganJadval(d.ketganlar);
-		if (holat.tab === "guruhsiz") {
-			const guruhNomlari = new Set(d.guruhlar.map((g) => g.nom));
-			return faolJadval(d.faol.filter((s) => !guruhNomlari.has(s.custom_sinf_guruh)), true);
-		}
-		if (holat.tab.startsWith("guruh:")) {
-			const nom = holat.tab.slice(6);
-			return faolJadval(d.faol.filter((s) => s.custom_sinf_guruh === nom), false);
-		}
-		return faolJadval(d.faol, true); // umumiy
-	}
-
-	function tabSoni() {
-		const d = holat.data;
-		if (holat.tab === "ketganlar") return d.ketganlar.length;
-		if (holat.tab === "guruhsiz") return d.kpi.guruhsiz;
-		if (holat.tab.startsWith("guruh:")) {
-			const g = d.guruhlar.find((g) => g.nom === holat.tab.slice(6));
-			return g ? g.soni : 0;
-		}
-		return d.kpi.faol;
-	}
-
-	function tanla(tab) {
-		holat.tab = tab;
+	// Guruh kartasi bosilganda: tanlovga qo'shadi/chiqaradi (filtr avto qo'llanadi)
+	function guruhToggle(nom) {
+		const i = holat.f_guruhlar.indexOf(nom);
+		if (i === -1) holat.f_guruhlar.push(nom);
+		else holat.f_guruhlar.splice(i, 1);
 		chiz();
 	}
 
 	function chiz() {
 		const d = holat.data;
+		const qatorlar = filtrlangan();
+		// bitta guruh tanlanganda guruh ustuni ortiqcha (sheetsdagi varaq kabi)
+		const guruhKorinsin = holat.f_guruhlar.length !== 1;
 		$joy.empty();
 
-		// ---- sarlavha + qidiruv ----
-		$joy.append(`<div class="or-bosh">
+		// ---- sarlavha ----
+		const $bosh = $(`<div class="or-bosh">
 			<div>
 				<h1>O'quvchilar ro'yxati</h1>
-				<div class="or-sub">Sinf guruhlari bo'yicha jonli ro'yxat ·
-					ko'rinayotgan: <b class="or-soni">${tabSoni()}</b></div>
+				<div class="or-sub">Shartnoma qilingan faol o'quvchilar ·
+					ko'rinayotgan: <b class="or-soni">${qatorlar.length}</b> / ${d.kpi.faol}</div>
 			</div>
 			<div class="or-spacer"></div>
-			<div class="or-qidiruv"><input type="text"
-				placeholder="🔍 O'quvchi / to'lovchi / telefon / shartnoma №" value="${esc(holat.qidiruv)}"></div>
+			<button class="or-excel" title="Filtrlangan ro'yxatni Excel qilib yuklab olish — har sinf alohida varaqda">📥 Excel</button>
 		</div>`);
-		$joy.find(".or-qidiruv input").on("input", function () {
-			holat.qidiruv = $(this).val().toLowerCase();
-			filtrla();
-		});
+		$bosh.find(".or-excel").on("click", excelYukla);
+		$joy.append($bosh);
 
-		// ---- KPI kartalar (bosilsa — tegishli varaqqa o'tadi) ----
+		// ---- KPI kartalar ----
 		const kpi = [
-			{ tab: "umumiy", son: d.kpi.faol, nom: "Faol o'quvchilar", rang: "" },
-			{ tab: "umumiy", son: d.kpi.guruh_soni, nom: "Sinf guruhlari", rang: "" },
-			{ tab: "umumiy", son: d.kpi.yangi, nom: `Yangi (${d.yangi_kun} kun)`, rang: "yashil" },
-			{ tab: "guruhsiz", son: d.kpi.guruhsiz, nom: "Guruhsiz", rang: d.kpi.guruhsiz ? "sariq" : "" },
-			{ tab: "ketganlar", son: d.kpi.ketgan_30, nom: `Ketgan (${d.ketgan_kun} kun)`, rang: d.kpi.ketgan_30 ? "qizil" : "" },
-			{ tab: "ketganlar", son: d.kpi.ketgan_jami, nom: "Ketganlar jami", rang: "" },
+			{ son: d.kpi.faol, nom: "Faol o'quvchilar (shartnomali)", rang: "" },
+			{ son: d.kpi.guruh_soni, nom: "Sinf guruhlari", rang: "" },
+			{ son: d.kpi.yangi, nom: `Yangi (${d.yangi_kun} kun)`, rang: "yashil" },
 		];
-		const $kpi = $(`<div class="or-plitkalar"></div>`).append(kpi.map((k) =>
-			$(`<div class="or-plitka" role="button">
-				<div class="son ${k.rang}">${k.son}</div><div class="nom">${k.nom}</div>
-			</div>`).on("click", () => tanla(k.tab))
-		));
-		$joy.append($kpi);
+		$joy.append(`<div class="or-plitkalar">${kpi.map((k) =>
+			`<div class="or-plitka"><div class="son ${k.rang}">${k.son}</div><div class="nom">${k.nom}</div></div>`
+		).join("")}</div>`);
 
-		// ---- varaqlar (tablar) — sheetsdagi pastki varaqlar kabi ----
-		const tablar = [{ kalit: "umumiy", nom: "Umumiy", soni: d.kpi.faol }]
-			.concat(d.guruhlar.map((g) => ({
-				kalit: "guruh:" + g.nom, nom: g.nom, soni: g.soni, format: g.format,
-			})));
-		if (d.kpi.guruhsiz) tablar.push({ kalit: "guruhsiz", nom: "Guruhsiz", soni: d.kpi.guruhsiz, ogoh: 1 });
-		tablar.push({ kalit: "ketganlar", nom: "Ketganlar", soni: d.kpi.ketgan_jami, qizil: 1 });
-
-		const $tablar = $(`<div class="or-tablar"></div>`).append(tablar.map((t) =>
-			$(`<button class="or-tab ${holat.tab === t.kalit ? "faol" : ""} ${t.ogoh ? "ogoh" : ""} ${t.qizil ? "qizil" : ""}"
-				title="${esc(t.nom)}">${esc(t.nom)}
-				${t.format ? `<span class="or-format ${t.format.toLowerCase()}">${t.format}</span>` : ""}
-				<span class="or-tab-son">${t.soni}</span></button>`)
-				.on("click", () => tanla(t.kalit))
-		));
+		// ---- guruh kartalari — KO'P TANLOVLI (bosib qo'shasiz/chiqarasiz) ----
+		const $tablar = $(`<div class="or-tablar"></div>`);
+		$tablar.append(
+			$(`<button class="or-tab ${holat.f_guruhlar.length ? "" : "faol"}"
+				title="Hamma guruhlar">Umumiy <span class="or-tab-son">${d.kpi.faol}</span></button>`)
+				.on("click", () => { holat.f_guruhlar = []; chiz(); })
+		);
+		d.guruhlar.forEach((g) => {
+			const tanlangan = holat.f_guruhlar.includes(g.nom);
+			$tablar.append(
+				$(`<button class="or-tab ${tanlangan ? "faol" : ""}"
+					title="${tanlangan ? "Tanlovdan chiqarish" : "Tanlovga qo'shish"}">${tanlangan ? "✓ " : ""}${esc(g.nom)}
+					${g.format ? `<span class="or-format ${g.format.toLowerCase()}">${g.format}</span>` : ""}
+					<span class="or-tab-son">${g.soni}</span></button>`)
+					.on("click", () => guruhToggle(g.nom))
+			);
+		});
 		$joy.append($tablar);
 
 		// ---- jadval ----
-		$joy.append(`<div class="or-orab">${tabMazmun()}</div>`);
+		$joy.append(`<div class="or-orab">${jadval(qatorlar, guruhKorinsin)}</div>`);
 		$joy.append(`<div class="or-sub or-izoh">
-			Ro'yxat jonli: yangi o'quvchi kiritilsa (Student + «Sinf (guruh)» maydoni) shu yerda
-			o'zi paydo bo'ladi; o'quvchi o'chirilsa (enabled belgisi olinsa) «Ketganlar»ga tushadi.
-			«Yangi» belgisi — oxirgi ${d.yangi_kun} kunda kelganlar. «Guruhsiz» — faol, lekin sinf
-			guruhi biriktirilmaganlar: ularni o'quvchi kartochkasida «Sinf (guruh)» maydonidan biriktiring.
+			Ro'yxat jonli: yangi o'quvchi «Shartnoma qilindi» belgisi bilan kiritilsa shu yerda
+			o'zi paydo bo'ladi. «Yangi» belgisi — oxirgi ${d.yangi_kun} kunda kelganlar.
+			Guruh kartalarini bosib bir nechtasini birga tanlash mumkin («Umumiy» — hammasi).
+			«📥 Excel» hozirgi filtrdagi o'quvchilarni har sinf alohida varaq qilib yuklab beradi.
+			Ota-ona ma'lumoti o'quvchi kartochkasidagi Guardian bo'limidan olinadi.
 		</div>`);
 
-		filtrla();
+		// ---- filtr hodisalari ----
+		$joy.find(".or-f-guruh").append(guruhMenyu());
+		$(document).off("click.orf").on("click.orf", () => $(".or-f-menu").hide());
+		const KALIT = { ism: "f_ism", ota: "f_ota", tel: "f_tel" };
+		$joy.find(".or-filtr input[data-f]").on("input",
+			frappe.utils.debounce(function () {
+				holat[KALIT[$(this).data("f")]] = $(this).val();
+				qaytaChiz($(this));
+			}, 200));
+
 		page.clear_inner_toolbar();
+		page.add_inner_button("📥 Excel", excelYukla);
 		page.add_inner_button("↻ Yangilash", () => yukla());
+	}
+
+	// Matn filtri yozilayotganda butun sahifani qayta chizsak input fokusdan
+	// chiqadi — shuning uchun faqat tbody va hisoblagich yangilanadi.
+	function qaytaChiz($input) {
+		const qatorlar = filtrlangan();
+		const guruhKorinsin = holat.f_guruhlar.length !== 1;
+		const $yangi = $(jadval(qatorlar, guruhKorinsin));
+		$joy.find(".or-jadval tbody").replaceWith($yangi.find("tbody"));
+		$joy.find(".or-soni").text(qatorlar.length);
+		if ($input) $input.focus();
 	}
 
 	yukla();

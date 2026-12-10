@@ -2,6 +2,10 @@
 // oyma-oy nachisleniya qoldig'i + to'langan summa.
 // Manba: target_zenit...tolov_dashboard.get_data (qarzdorlik enginesi rejalari).
 // Panel FAQAT KO'RSATKICH — hech narsa yozmaydi.
+// Har ustunda filtr (sarlavha ostidagi qator): Группа/Ученик matn bo'yicha,
+// har "остатка" ustunida Есть долг/Нет долга, har to'lov ustunida
+// Оплачено/Не оплачено — qarzdorlarni yoki to'laganlarni ajratib ko'rish uchun.
+// ИТОГО qatori filtrlangan qatorlar bo'yicha qayta hisoblanadi.
 
 frappe.pages["tolov-dashboard"].on_page_load = function (wrapper) {
 	const page = frappe.ui.make_app_page({
@@ -15,10 +19,13 @@ frappe.pages["tolov-dashboard"].on_page_load = function (wrapper) {
 
 	const holat = {
 		data: null,
-		sinflar: [],        // tanlangan sinflar (bo'sh = hammasi)
+		sinflar: [],        // tanlangan sinflar (bo'sh = hammasi) — serverga boradi
 		oylar: [],          // tanlangan oy kalitlari "YYYY-MM" (bo'sh = default)
 		yotoqxona: 0,       // tepadagi belgi: yotoqxona ustunlari + ro'yxati
 		qidiruv: "",
+		f_sinf: "",         // ustun filtrlari (mijoz tomonda)
+		f_ism: "",
+		f_kol: {},          // "forma|ost" -> "" | "bor" | "yoq"
 	};
 
 	const $joy = $('<div class="td-wrap"></div>').appendTo(page.main);
@@ -37,6 +44,11 @@ frappe.pages["tolov-dashboard"].on_page_load = function (wrapper) {
 		const izoh = $joy.find(".td-izoh").outerHeight(true) || 0;
 		const h = Math.max(240, window.innerHeight - tepa - izoh - 24);
 		$orab.css("max-height", h + "px");
+		// filtr qatori sarlavha ostiga yopishadi — sarlavha balandligi ekranga qarab
+		// o'zgaradi (media query), shuning uchun JS'da o'lchaymiz
+		const thH = $joy.find(".td-jadval thead tr:first th:first").outerHeight() || 29;
+		$joy.find(".td-filtr th").css({ position: "sticky", top: thH + "px", "z-index": 3 });
+		$joy.find(".td-filtr .td-c-nr, .td-filtr .td-c-sinf, .td-filtr .td-c-ism").css("z-index", 4);
 	}
 	$(window).off("resize.td").on("resize.td", frappe.utils.debounce(balandlikOlchash, 120));
 
@@ -53,25 +65,54 @@ frappe.pages["tolov-dashboard"].on_page_load = function (wrapper) {
 			callback: (r) => {
 				if (!r.message) return;
 				holat.data = r.message;
+				holat.f_kol = {}; // ustunlar o'zgargan bo'lishi mumkin (oylar/yotoqxona)
 				chiz();
 			},
 		});
 	}
 
-	// Qidiruv bo'yicha qatorlarni ko'rsatish/yashirish (serverga bormaydi)
-	function filtrla() {
-		const q = (holat.qidiruv || "").toLowerCase();
-		let korinadi = 0;
-		$joy.find("tbody tr").each(function () {
-			const mos = !q || String($(this).data("q") || "").includes(q);
-			$(this).toggle(mos);
-			if (mos) {
-				korinadi += 1;
-				// tartib raqam ko'rinib turgan qatorlar bo'yicha qayta yoziladi
-				$(this).find("td.td-c-nr").text(korinadi);
-			}
+	// ---- ustun bloklari (forma/kitob/[yotoqxona] + oylar) ----
+	function bloklarRoyxati() {
+		const d = holat.data;
+		const bloklar = [
+			{ kalit: "forma", nom: "Форма" },
+			{ kalit: "kitob", nom: "Книга" },
+		];
+		if (d.yotoqxona) bloklar.push({ kalit: "yotoqxona", nom: "Общежитие" });
+		return { bloklar, oyBloklar: d.oylar.map((o) => ({ kalit: o.kalit, nom: o.label, oy: true })) };
+	}
+
+	function qiymat(q, blok) {
+		if (blok.oy) return q.oylar[blok.kalit] || { ostatka: 0, tolangan: 0 };
+		return q[blok.kalit] || { ostatka: 0, tolangan: 0 };
+	}
+
+	// ---- filtrlangan qatorlar ----
+	function filtrlangan() {
+		const d = holat.data;
+		const { bloklar, oyBloklar } = bloklarRoyxati();
+		const hammasi = bloklar.concat(oyBloklar);
+		let rows = d.qatorlar;
+		const qs = holat.qidiruv.toLowerCase();
+		if (qs) rows = rows.filter((q) =>
+			((q.sinf || "") + " " + (q.ism || "")).toLowerCase().includes(qs));
+		const fs = holat.f_sinf.toLowerCase();
+		if (fs) rows = rows.filter((q) => (q.sinf || "").toLowerCase().includes(fs));
+		const fi = holat.f_ism.toLowerCase();
+		if (fi) rows = rows.filter((q) => (q.ism || "").toLowerCase().includes(fi));
+		Object.keys(holat.f_kol).forEach((fkalit) => {
+			const v = holat.f_kol[fkalit];
+			if (!v) return;
+			const kol = fkalit.split("|")[0], tur = fkalit.split("|")[1];
+			const blok = hammasi.find((b) => b.kalit === kol);
+			if (!blok) return;
+			rows = rows.filter((q) => {
+				const x = qiymat(q, blok);
+				const s = tur === "ost" ? x.ostatka : x.tolangan;
+				return v === "bor" ? Math.abs(s || 0) >= 0.5 : Math.abs(s || 0) < 0.5;
+			});
 		});
-		$joy.find(".td-soni").text(korinadi);
+		return rows;
 	}
 
 	// Ko'p tanlovli filtr (sinflar / oylar) — checkbox ro'yxat + ichki qidiruv
@@ -102,6 +143,58 @@ frappe.pages["tolov-dashboard"].on_page_load = function (wrapper) {
 		$menu.find(".td-f-toza").on("click", () => { $menu.hide(); ozgardi([]); });
 		$f.attr("data-nom", nom);
 		return $f;
+	}
+
+	// ---- jadval tanasi + ИТОГО (filtrlangan qatorlar bo'yicha) ----
+	function tanaVaJami(rows) {
+		const d = holat.data;
+		const { bloklar, oyBloklar } = bloklarRoyxati();
+		const hammasi = bloklar.concat(oyBloklar);
+
+		const katak = (v, tur) =>
+			`<td class="${tur}${Math.abs(v || 0) < 0.5 ? " nol" : ""}">${son(v)}</td>`;
+		let body = "";
+		rows.forEach((q, i) => {
+			let tr = `<tr>
+				<td class="td-c-nr">${i + 1}</td>
+				<td class="td-c-sinf">${esc(q.sinf || "—")}</td>
+				<td class="td-c-ism" title="${esc(q.ism)}">${esc(q.ism)}</td>`;
+			hammasi.forEach((b) => {
+				const x = qiymat(q, b);
+				tr += katak(x.ostatka, "ost") + katak(x.tolangan, "tol");
+			});
+			body += tr + "</tr>";
+		});
+		if (!body) {
+			const ustun = 3 + hammasi.length * 2;
+			body = `<tr><td colspan="${ustun}" class="td-empty">Ничего не найдено</td></tr>`;
+		}
+
+		// ИТОГО — ko'rinayotgan (filtrlangan) qatorlar yig'indisi
+		let foot = `<tr><td class="td-c-nr"></td><td class="td-c-sinf">ИТОГО</td>
+			<td class="td-c-ism">${rows.length} ученик</td>`;
+		hammasi.forEach((b) => {
+			let ost = 0, tol = 0;
+			rows.forEach((q) => {
+				const x = qiymat(q, b);
+				ost += x.ostatka || 0;
+				tol += x.tolangan || 0;
+			});
+			foot += `<td class="ost">${son(ost)}</td><td>${son(tol)}</td>`;
+		});
+		foot += "</tr>";
+		return { body, foot };
+	}
+
+	// Matn filtri yozilayotganda butun sahifani qayta chizsak input fokusdan
+	// chiqadi — shuning uchun faqat tbody/tfoot va hisoblagich yangilanadi.
+	function qaytaChiz($input) {
+		const rows = filtrlangan();
+		const { body, foot } = tanaVaJami(rows);
+		$joy.find(".td-jadval tbody").html(body);
+		$joy.find(".td-jadval tfoot").html(foot);
+		$joy.find(".td-soni").text(rows.length);
+		if ($input) $input.focus();
 	}
 
 	function chiz() {
@@ -145,14 +238,14 @@ frappe.pages["tolov-dashboard"].on_page_load = function (wrapper) {
 			holat.yotoqxona = this.checked ? 1 : 0;
 			yukla();
 		});
-		$bosh.find(".td-qidiruv input").on("input", function () {
+		$bosh.find(".td-qidiruv input").on("input", frappe.utils.debounce(function () {
 			holat.qidiruv = $(this).val().toLowerCase();
-			filtrla();
-		});
+			qaytaChiz($(this));
+		}, 200));
 		$joy.append($bosh);
 		$(document).off("click.tdf").on("click.tdf", () => $(".td-f-menu").hide());
 
-		// ---- plitkalar: jami ostatka / to'lovlar ----
+		// ---- plitkalar: jami ostatka / to'lovlar (server filtri bo'yicha umumiy) ----
 		const oyOst = d.oylar.reduce((s, o) => s + d.jami.oylar[o.kalit].ostatka, 0);
 		const oyTol = d.oylar.reduce((s, o) => s + d.jami.oylar[o.kalit].tolangan, 0);
 		const jamiOst = d.jami.forma.ostatka + d.jami.kitob.ostatka + oyOst
@@ -168,62 +261,61 @@ frappe.pages["tolov-dashboard"].on_page_load = function (wrapper) {
 
 		// ---- jadval sarlavhasi ----
 		// Har bir blok (forma / kitob / yotoqxona / oy) ikki ustun: остатка + оплата
-		const bloklar = [
-			{ kalit: "forma", nom: "Форма" },
-			{ kalit: "kitob", nom: "Книга" },
-		];
-		if (d.yotoqxona) bloklar.push({ kalit: "yotoqxona", nom: "Общежитие" });
-		const oyBloklar = d.oylar.map((o) => ({ kalit: o.kalit, nom: o.label, oy: true }));
+		const { bloklar, oyBloklar } = bloklarRoyxati();
+		const hammasi = bloklar.concat(oyBloklar);
 
 		let th = `<tr><th class="td-c-nr">№</th><th class="td-c-sinf">Группа</th><th class="td-c-ism">Ученик</th>`;
-		bloklar.concat(oyBloklar).forEach((b) => {
+		hammasi.forEach((b) => {
 			th += `<th class="ost-bosh${b.oy ? " oy-bosh" : ""}">${esc(b.nom)} остатка</th>`;
 			th += `<th${b.oy ? ' class="oy-bosh"' : ""}>${esc(b.nom)}</th>`;
 		});
 		th += "</tr>";
 
-		// ---- qatorlar ----
-		const katak = (v, tur) =>
-			`<td class="${tur}${Math.abs(v || 0) < 0.5 ? " nol" : ""}">${son(v)}</td>`;
-		let rows = "";
-		d.qatorlar.forEach((q, i) => {
-			let tr = `<tr data-q="${esc(((q.sinf || "") + " " + (q.ism || "")).toLowerCase())}">
-				<td class="td-c-nr">${i + 1}</td>
-				<td class="td-c-sinf">${esc(q.sinf || "—")}</td>
-				<td class="td-c-ism" title="${esc(q.ism)}">${esc(q.ism)}</td>`;
-			bloklar.forEach((b) => {
-				tr += katak(q[b.kalit].ostatka, "ost") + katak(q[b.kalit].tolangan, "tol");
-			});
-			d.oylar.forEach((o) => {
-				const v = q.oylar[o.kalit] || { ostatka: 0, tolangan: 0 };
-				tr += katak(v.ostatka, "ost") + katak(v.tolangan, "tol");
-			});
-			rows += tr + "</tr>";
+		// ---- ustun filtrlari qatori ----
+		const sel = (fkalit, bor, yoq) => {
+			const v = holat.f_kol[fkalit] || "";
+			return `<select data-fk="${esc(fkalit)}">
+				<option value="">Все</option>
+				<option value="bor" ${v === "bor" ? "selected" : ""}>${bor}</option>
+				<option value="yoq" ${v === "yoq" ? "selected" : ""}>${yoq}</option>
+			</select>`;
+		};
+		let fr = `<tr class="td-filtr">
+			<th class="td-c-nr"></th>
+			<th class="td-c-sinf"><input type="text" data-f="sinf" placeholder="🔍 Группа…" value="${esc(holat.f_sinf)}"></th>
+			<th class="td-c-ism"><input type="text" data-f="ism" placeholder="🔍 Ученик…" value="${esc(holat.f_ism)}"></th>`;
+		hammasi.forEach((b) => {
+			fr += `<th>${sel(b.kalit + "|ost", "Есть долг", "Нет долга")}</th>`;
+			fr += `<th>${sel(b.kalit + "|tol", "Оплатившие", "Не оплатившие")}</th>`;
 		});
-		if (!rows) {
-			const ustun = 3 + (bloklar.length + d.oylar.length) * 2;
-			rows = `<tr><td colspan="${ustun}" class="td-empty">Ничего не найдено</td></tr>`;
-		}
+		fr += "</tr>";
 
-		// ---- jami qatori ----
-		let foot = `<tr><td class="td-c-nr"></td><td class="td-c-sinf">ИТОГО</td><td class="td-c-ism">${d.soni} ученик</td>`;
-		bloklar.forEach((b) => {
-			foot += `<td class="ost">${son(d.jami[b.kalit].ostatka)}</td><td>${son(d.jami[b.kalit].tolangan)}</td>`;
-		});
-		d.oylar.forEach((o) => {
-			const j = d.jami.oylar[o.kalit];
-			foot += `<td class="ost">${son(j.ostatka)}</td><td>${son(j.tolangan)}</td>`;
-		});
-		foot += "</tr>";
-
+		const rows = filtrlangan();
+		const { body, foot } = tanaVaJami(rows);
 		$joy.append(`<div class="td-orab"><table class="td-jadval">
-			<thead>${th}</thead><tbody>${rows}</tbody><tfoot>${foot}</tfoot></table></div>`);
+			<thead>${th}${fr}</thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table></div>`);
+		$joy.find(".td-soni").text(rows.length);
 		$joy.append(`<div class="td-sub td-izoh" style="margin-top:8px">
 			«Остатка» — начислено минус оплачено (красным). Месяцы берутся из начислений:
 			по умолчанию текущий месяц и следующие; в фильтре можно выбрать любые прошлые месяцы.
+			Фильтры под заголовком действуют на каждый столбец: «Есть долг / Нет долга» по остатку,
+			«Оплатившие / Не оплатившие» по оплате; строка ИТОГО пересчитывается по отфильтрованным.
 			Форма и книга считаются по позициям счёта (Forma / Kitob) пропорционально.
 		</div>`);
-		filtrla();
+
+		// ---- filtr hodisalari ----
+		$joy.find(".td-filtr input[data-f]").on("input", frappe.utils.debounce(function () {
+			holat[$(this).data("f") === "sinf" ? "f_sinf" : "f_ism"] = $(this).val();
+			qaytaChiz($(this));
+		}, 200));
+		$joy.find(".td-filtr select[data-fk]").on("change", function () {
+			holat.f_kol[$(this).data("fk")] = $(this).val();
+			$(this).toggleClass("faol", !!$(this).val());
+			qaytaChiz();
+		});
+		$joy.find(".td-filtr select[data-fk]").each(function () {
+			$(this).toggleClass("faol", !!(holat.f_kol[$(this).data("fk")] || ""));
+		});
 
 		page.clear_inner_toolbar();
 		page.add_inner_button("↻ Обновить", () => yukla());

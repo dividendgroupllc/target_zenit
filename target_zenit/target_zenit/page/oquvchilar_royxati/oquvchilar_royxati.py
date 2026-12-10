@@ -2,24 +2,27 @@
 """O'quvchilar ro'yxati — Google Sheets'dagi «Umumiy + sinf varaqlari»
 jadvalining Frappe'dagi jonli o'rnini bosuvchi sahifa.
 
-Tuzilish (sheets bilan bir xil):
-  * «Umumiy» — barcha faol o'quvchilar bitta jadvalda;
-  * har bir SINF guruhi (1 A(full) ... 11 B(hybrid), Pre school) — alohida
-    varaq (tab), xuddi sheetsdagi «1 full», «11hybrid» kabi;
-  * «Guruhsiz» — faol, lekin sinf guruhi biriktirilmaganlar (sheetsdagi
-    «bazada yo'q» muammosining teskarisi — bular bazada bor, guruhda yo'q);
-  * «Ketganlar» — enabled=0 qilinganlar, ketgan sanasi va sababi bilan.
+FAQAT SHARTNOMA QILINGAN faol o'quvchilar ko'rsatiladi
+(enabled=1 + custom_shartnoma_qilindi=1) — maktabda faqat shartnoma qilgan
+o'quvchilar o'qishadi (foydalanuvchi qarori, 2026-12-10; o'shanda Guruhsiz /
+Ketganlar varaqlari ham olib tashlangan).
 
-Manba — jonli baza: yangi o'quvchi kiritilsa (Student + custom_sinf_guruh)
-ro'yxatda o'zi paydo bo'ladi; o'chirilsa (enabled=0) «Ketganlar»ga tushadi.
-Sinf a'zoligining yagona manbai — Student.custom_sinf_guruh maydoni
-(student_group_sync shu maydonni Student Group a'zoligi bilan tenglab turadi).
+Har o'quvchi yonida OTA-ONA ma'lumoti (Student Guardian -> Guardian:
+ism + kimligi + telefon) — custom_payer_name deyarli bo'sh (2/287), Guardian
+esa to'liq (277/287). Telefon: ota-ona telefonlari, bo'lmasa
+custom_payer_phone zaxira.
+
+Tuzilish: «Umumiy» + har bir SINF guruhi varaq (tab) sifatida; ustun
+filtrlari (jumladan bir nechta guruhni birdan tanlash) mijoz tomonda.
+
+Manba — jonli baza: yangi o'quvchi shartnoma qilinishi bilan ro'yxatda
+o'zi paydo bo'ladi. Sinf a'zoligining yagona manbai —
+Student.custom_sinf_guruh (student_group_sync tenglab turadi).
 
 Panel FAQAT KO'RSATKICH — hech narsa yozmaydi.
 
-Ruxsat: sahifa (Page) rollari bo'sh — barcha desk foydalanuvchilariga ochiq
-(foydalanuvchi talabi: hammaga ko'rish). Rol qo'shilsa, faqat o'sha rollarga
-qoladi — tekshiruv Page.is_permitted bilan bir xil mantiqda.
+Ruxsat: sahifa (Page) rollari bo'sh — barcha desk foydalanuvchilariga ochiq.
+Rol qo'shilsa, faqat o'sha rollarga qoladi (Page.is_permitted mantiqida).
 """
 from __future__ import annotations
 
@@ -32,10 +35,21 @@ from frappe.utils import add_days, getdate, nowdate
 SAHIFA = "oquvchilar-royxati"
 
 YANGI_KUN = 30  # shu oraliqda kelgan — «Yangi» belgisi
-KETGAN_KUN = 30  # shu oraliqda ketgan — KPI kartadagi hisob
 
 # "10 A(full)" -> (10, "A"); "Pre school" kabi nomlar raqamsiz — eng boshiga
 GURUH_RE = re.compile(r"^(\d{1,2})\s*([A-Za-z]*)")
+
+KIMLIGI = {
+	"Father": "Ota",
+	"Mother": "Ona",
+	"Grandfather": "Bobo",
+	"Grandmother": "Buvi",
+	"Brother": "Aka",
+	"Sister": "Opa",
+	"Uncle": "Amaki/Tog'a",
+	"Aunt": "Amma/Xola",
+	"Others": "Boshqa",
+}
 
 
 def _ruxsat_tekshir():
@@ -65,28 +79,37 @@ def _format(nom: str) -> str:
 	return ""
 
 
-STUDENT_FIELDS = [
-	"name",
-	"student_name",
-	"custom_sinf_guruh",
-	"custom_payer_name",
-	"custom_payer_phone",
-	"custom_contract_no",
-	"custom_contract_date",
-	"custom_student_holat",
-	"custom_tariff",
-	"joining_date",
-]
+def _ota_onalar(student_names: list[str]) -> dict[str, list[dict]]:
+	"""Student -> [{ism, kimligi, tel}, ...] (Student Guardian -> Guardian)."""
+	if not student_names:
+		return {}
+	rows = frappe.db.sql(
+		"""
+		SELECT sg.parent AS student, sg.relation,
+		       g.guardian_name, g.mobile_number
+		FROM `tabStudent Guardian` sg
+		JOIN `tabGuardian` g ON g.name = sg.guardian
+		WHERE sg.parent IN %(students)s
+		ORDER BY sg.idx
+		""",
+		{"students": student_names},
+		as_dict=True,
+	)
+	natija: dict[str, list[dict]] = {}
+	for r in rows:
+		natija.setdefault(r.student, []).append({
+			"ism": r.guardian_name or "",
+			"kimligi": KIMLIGI.get(r.relation, r.relation or ""),
+			"tel": (r.mobile_number or "").strip(),
+		})
+	return natija
 
 
-@frappe.whitelist()
-def get_data():
-	_ruxsat_tekshir()
+def _royxat():
+	"""Sinf guruhlari (tartibli) + shartnoma qilingan faol o'quvchilar (boyitilgan)."""
 	bugun = getdate(nowdate())
 	yangi_chegara = add_days(bugun, -YANGI_KUN)
-	ketgan_chegara = add_days(bugun, -KETGAN_KUN)
 
-	# ---- sinf guruhlari (sheetsdagi varaqlar tartibida) ----
 	guruhlar = frappe.get_all(
 		"Student Group",
 		filters={"custom_guruh_turi": "Sinf", "disabled": 0},
@@ -94,57 +117,135 @@ def get_data():
 	)
 	guruhlar.sort(key=_guruh_kalit)
 
-	# ---- faol o'quvchilar ----
 	faol = frappe.get_all(
 		"Student",
-		filters={"enabled": 1},
-		fields=STUDENT_FIELDS,
+		filters={"enabled": 1, "custom_shartnoma_qilindi": 1},
+		fields=[
+			"name",
+			"student_name",
+			"custom_sinf_guruh",
+			"custom_payer_phone",
+			"joining_date",
+		],
 		order_by="student_name",
 		limit_page_length=0,
 	)
-	soni = {g: 0 for g in guruhlar}
-	yangi_soni = guruhsiz_soni = 0
+
+	ota_onalar = _ota_onalar([s.name for s in faol])
 	for s in faol:
 		s["yangi"] = 1 if (s.joining_date and getdate(s.joining_date) >= yangi_chegara) else 0
-		yangi_soni += s["yangi"]
-		g = s.custom_sinf_guruh
-		if g in soni:
-			soni[g] += 1
-		else:
-			# guruhi yo'q yoki nostandart (o'chirilgan guruhga ishora) — Guruhsizga
+		s["ota_onalar"] = ota_onalar.get(s.name, [])
+		# Telefon: ota-ona telefonlari; bo'lmasa to'lovchi telefoni zaxira
+		tellar = [o["tel"] for o in s["ota_onalar"] if o["tel"]]
+		if not tellar and s.custom_payer_phone:
+			tellar = [s.custom_payer_phone]
+		s["telefonlar"] = tellar
+		s.pop("custom_payer_phone", None)
+		if s.custom_sinf_guruh not in guruhlar:
 			s["custom_sinf_guruh"] = s.custom_sinf_guruh or ""
-			guruhsiz_soni += 1
+	return guruhlar, faol
 
-	# ---- ketganlar (enabled=0) ----
-	ketganlar = frappe.get_all(
-		"Student",
-		filters={"enabled": 0},
-		fields=[*STUDENT_FIELDS, "date_of_leaving", "reason_for_leaving", "modified"],
-		limit_page_length=0,
-	)
-	ketgan_30 = 0
-	for s in ketganlar:
-		# ketgan sanasi kiritilmagan bo'lsa — oxirgi o'zgartirish sanasi (taxminiy)
-		s["ketgan_sana"] = str(s.date_of_leaving or getdate(s.modified))
-		s["sana_taxminiy"] = 0 if s.date_of_leaving else 1
-		if getdate(s["ketgan_sana"]) >= ketgan_chegara:
-			ketgan_30 += 1
-	ketganlar.sort(key=lambda s: s["ketgan_sana"], reverse=True)
+
+def _raqamlar(s: str) -> str:
+	return re.sub(r"\D", "", s or "")
+
+
+def _filtrla(faol, guruhlar=None, ism=None, ota=None, tel=None):
+	"""Sahifadagi ustun filtrlarining server tomondagi aynan o'zi (Excel uchun)."""
+	rows = faol
+	if guruhlar:
+		rows = [s for s in rows if s["custom_sinf_guruh"] in guruhlar]
+	if ism:
+		past = ism.lower()
+		rows = [s for s in rows if past in (s["student_name"] or "").lower()]
+	if ota:
+		past = ota.lower()
+		rows = [s for s in rows if any(past in (o["ism"] or "").lower() for o in s["ota_onalar"])]
+	if tel:
+		raqam = _raqamlar(tel)
+		if raqam:
+			rows = [s for s in rows if any(raqam in _raqamlar(t) for t in s["telefonlar"])]
+	return rows
+
+
+@frappe.whitelist()
+def get_data():
+	_ruxsat_tekshir()
+	guruhlar, faol = _royxat()
+
+	soni = dict.fromkeys(guruhlar, 0)
+	for s in faol:
+		if s.custom_sinf_guruh in soni:
+			soni[s.custom_sinf_guruh] += 1
 
 	return {
 		"guruhlar": [
 			{"nom": g, "soni": soni[g], "format": _format(g)} for g in guruhlar
 		],
 		"faol": faol,
-		"ketganlar": ketganlar,
 		"kpi": {
 			"faol": len(faol),
 			"guruh_soni": len(guruhlar),
-			"yangi": yangi_soni,
-			"guruhsiz": guruhsiz_soni,
-			"ketgan_30": ketgan_30,
-			"ketgan_jami": len(ketganlar),
+			"yangi": sum(s["yangi"] for s in faol),
 		},
 		"yangi_kun": YANGI_KUN,
-		"ketgan_kun": KETGAN_KUN,
 	}
+
+
+@frappe.whitelist()
+def excel(guruhlar=None, ism=None, ota=None, tel=None):
+	"""Filtrlangan ro'yxatni Excel qilib beradi — Google Sheets'dagi kabi HAR SINF
+	ALOHIDA VARAQ (o'qituvchiga o'z sinfi ro'yxatini berish uchun).
+
+	Chaqiruv: GET /api/method/...excel?guruhlar=["7 A(full)"]&ism=... (window.open).
+	"""
+	_ruxsat_tekshir()
+	if isinstance(guruhlar, str):
+		guruhlar = frappe.parse_json(guruhlar or "[]")
+
+	hamma_guruhlar, faol = _royxat()
+	rows = _filtrla(faol, guruhlar=guruhlar, ism=ism, ota=ota, tel=tel)
+
+	# guruh -> o'quvchilar (sheetsdagi varaqlar tartibida)
+	tartib = {g: i for i, g in enumerate(hamma_guruhlar)}
+	boyicha: dict[str, list] = {}
+	for s in rows:
+		boyicha.setdefault(s["custom_sinf_guruh"] or "Guruhsiz", []).append(s)
+
+	from io import BytesIO
+
+	from openpyxl import Workbook
+	from openpyxl.styles import Font
+
+	wb = Workbook()
+	wb.remove(wb.active)
+	qalin = Font(bold=True)
+	for guruh in sorted(boyicha, key=lambda g: tartib.get(g, 999)):
+		# Excel varaq nomi: maks 31 belgi, []:*?/\ taqiqlangan
+		varaq_nom = re.sub(r"[\[\]:*?/\\]", "", guruh)[:31] or "Royxat"
+		ws = wb.create_sheet(varaq_nom)
+		ws.append(["№", "O'quvchi", "Ota-ona", "Telefon", "Sinf (guruh)"])
+		for cell in ws[1]:
+			cell.font = qalin
+		for i, s in enumerate(boyicha[guruh], start=1):
+			ota_str = "; ".join(
+				f"{o['ism']} ({o['kimligi']})" if o["kimligi"] else o["ism"]
+				for o in s["ota_onalar"] if o["ism"]
+			)
+			ws.append([
+				i, s["student_name"], ota_str,
+				"; ".join(s["telefonlar"]), s["custom_sinf_guruh"],
+			])
+		# ustun kengliklari — o'qilishi qulay bo'lsin
+		for ustun, eni in zip("ABCDE", (5, 36, 40, 26, 16), strict=True):
+			ws.column_dimensions[ustun].width = eni
+
+	if not wb.sheetnames:
+		ws = wb.create_sheet("Royxat")
+		ws.append(["Hech kim topilmadi"])
+
+	buf = BytesIO()
+	wb.save(buf)
+	frappe.response["filename"] = f"Oquvchilar_royxati_{nowdate()}.xlsx"
+	frappe.response["filecontent"] = buf.getvalue()
+	frappe.response["type"] = "binary"

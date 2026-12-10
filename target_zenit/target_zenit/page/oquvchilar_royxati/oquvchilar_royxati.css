@@ -1,4 +1,4 @@
-/* O'quvchilar ro'yxati — sinf guruhlari bo'yicha jonli ro'yxat */
+/* O'quvchilar ro'yxati — shartnoma qilingan faol o'quvchilar, ustun filtrlari bilan */
 
 /* Ekranni to'liq egallash: desk konteyneri kengligi cheklovini olib tashlaymiz */
 .or-full .container { max-width: 100% !important; padding-left: 14px; padding-right: 14px; }
@@ -9,18 +9,16 @@
 .or-bosh h1 { font-size:18px; font-weight:700; margin:0; }
 .or-sub { font-size:12px; color:var(--text-muted); }
 .or-spacer { margin-left:auto; }
-.or-qidiruv input { border:1px solid var(--border-color); border-radius:6px; padding:5px 10px;
-  background:var(--card-bg); color:var(--text-color); width:300px; max-width:100%; }
+.or-excel { border:1px solid #1a7f4e; background:var(--card-bg); color:#1a7f4e;
+  border-radius:6px; padding:5px 14px; cursor:pointer; font-size:13px; font-weight:600; }
+.or-excel:hover { background:#e6f6ec; }
 
 /* KPI plitkalar */
 .or-plitkalar { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
 .or-plitka { border:1px solid var(--border-color); border-radius:8px; padding:8px 14px;
-  background:var(--card-bg); min-width:130px; cursor:pointer; }
-.or-plitka:hover { border-color:var(--primary); }
+  background:var(--card-bg); min-width:130px; }
 .or-plitka .son { font-size:17px; font-weight:700; }
-.or-plitka .son.qizil { color:#c0392b; }
 .or-plitka .son.yashil { color:#1a7f4e; }
-.or-plitka .son.sariq { color:#b8860b; }
 .or-plitka .nom { font-size:11px; color:var(--text-muted); }
 
 /* Varaqlar (tablar) — sheetsdagi pastki varaqlar kabi */
@@ -30,8 +28,6 @@
   display:inline-flex; align-items:center; gap:6px; }
 .or-tab.faol { border-color:var(--primary); color:var(--primary); font-weight:700;
   background:rgba(var(--primary-rgb, 59,130,246), .06); }
-.or-tab.ogoh { border-color:#b8860b; color:#b8860b; }
-.or-tab.qizil { border-color:#c0392b; color:#c0392b; }
 .or-tab-son { font-size:11px; color:var(--text-muted); font-weight:600;
   background:rgba(128,128,128,.12); border-radius:8px; padding:0 6px; }
 .or-format { font-size:10px; font-weight:700; border-radius:4px; padding:0 4px; }
@@ -39,24 +35,54 @@
 .or-format.hybrid { background:#fef3e8; color:#b45309; }
 
 /* Jadval */
-.or-orab { overflow:auto; max-height:calc(100vh - 330px); min-height:260px; max-width:100%;
+.or-orab { overflow:auto; max-height:calc(100vh - 290px); min-height:280px; max-width:100%;
   border:1px solid var(--border-color); border-radius:8px; background:var(--card-bg);
   overscroll-behavior:contain; }
 table.or-jadval { border-collapse:separate; border-spacing:0; width:max-content; min-width:100%; font-size:12.5px; }
 .or-jadval th, .or-jadval td { border-bottom:1px solid var(--border-color);
   border-right:1px solid var(--border-color); padding:5px 10px; white-space:nowrap;
-  background:var(--card-bg); text-align:left; }
-.or-jadval thead th { position:sticky; top:0; z-index:3; font-weight:600;
+  background:var(--card-bg); text-align:left; vertical-align:top; }
+.or-jadval thead tr:first-child th { position:sticky; top:0; z-index:3; font-weight:600;
   background:var(--control-bg, var(--card-bg)); }
+/* Ustun filtrlari qatori — sarlavha ostida yopishqoq */
+.or-jadval thead tr.or-filtr th { position:sticky; top:29px; z-index:3; padding:4px 6px;
+  background:var(--control-bg, var(--card-bg)); }
+.or-filtr input, .or-filtr select { width:100%; min-width:110px; font-size:12px; font-weight:400;
+  border:1px solid var(--border-color); border-radius:5px; padding:3px 7px;
+  background:var(--card-bg); color:var(--text-color); }
+.or-filtr .or-c-nr { min-width:42px; }
+
 .or-jadval .or-c-nr { min-width:42px; text-align:right; color:var(--text-muted);
   font-variant-numeric:tabular-nums; }
 .or-jadval .or-c-ism { min-width:200px; }
 .or-jadval .or-c-ism a { color:var(--text-color); font-weight:600; }
 .or-jadval .or-c-ism a:hover { color:var(--primary); text-decoration:underline; }
 .or-jadval .or-c-tel { font-variant-numeric:tabular-nums; }
-.or-jadval .or-c-sabab { max-width:320px; overflow:hidden; text-overflow:ellipsis; }
 .or-jadval tbody tr:hover td { background:rgba(128,128,128,.06); }
 .or-empty { padding:20px; text-align:center; color:var(--text-muted); }
+
+/* Ota-ona katagi */
+.or-ota { line-height:1.5; }
+.or-kimligi { font-size:11px; color:var(--text-muted); }
+.or-tel { line-height:1.5; }
+
+/* Guruh ko'p tanlovli filtr menyusi */
+.or-f { position:relative; }
+.or-f-btn { width:100%; min-width:120px; border:1px solid var(--border-color); background:var(--card-bg);
+  color:var(--text-color); border-radius:5px; padding:3px 7px; cursor:pointer; font-size:12px;
+  font-weight:400; text-align:left; }
+.or-f-btn.faol { border-color:var(--primary); color:var(--primary); font-weight:600; }
+.or-f-menu { position:absolute; top:110%; left:0; z-index:1055; width:240px; max-height:340px;
+  overflow:auto; background:var(--card-bg); border:1px solid var(--border-color); border-radius:10px;
+  box-shadow:0 8px 24px rgba(0,0,0,.18); padding:8px; }
+.or-f-menu label { display:flex; gap:8px; align-items:center; padding:3px 5px; border-radius:6px;
+  cursor:pointer; font-size:12.5px; margin:0; color:var(--text-color); font-weight:400; }
+.or-f-menu label:hover { background:rgba(128,128,128,.08); }
+.or-f-son { font-size:11px; color:var(--text-muted); }
+.or-f-foot { display:flex; justify-content:space-between; margin-top:6px;
+  border-top:1px solid var(--border-color); padding-top:6px; }
+.or-f-foot button { border:0; background:transparent; color:var(--primary); cursor:pointer;
+  font-size:12px; font-weight:600; }
 
 /* Belgilar */
 .or-badge { font-size:10px; font-weight:700; border-radius:4px; padding:1px 5px; margin-left:4px; }
@@ -65,6 +91,6 @@ table.or-jadval { border-collapse:separate; border-spacing:0; width:max-content;
 .or-izoh { margin-top:8px; max-width:900px; }
 
 @media (max-width: 900px) {
-  .or-qidiruv input { width:200px; }
   .or-jadval .or-c-ism { min-width:150px; }
+  .or-filtr input, .or-filtr select { min-width:80px; }
 }
