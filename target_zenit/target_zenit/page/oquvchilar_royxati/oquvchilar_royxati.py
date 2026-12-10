@@ -119,7 +119,7 @@ def get_data():
 	ketganlar = frappe.get_all(
 		"Student",
 		filters={"enabled": 0},
-		fields=STUDENT_FIELDS + ["date_of_leaving", "reason_for_leaving", "modified"],
+		fields=[*STUDENT_FIELDS, "date_of_leaving", "reason_for_leaving", "modified"],
 		limit_page_length=0,
 	)
 	ketgan_30 = 0
