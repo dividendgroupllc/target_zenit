@@ -1,0 +1,70 @@
+/* O'quvchilar ro'yxati — sinf guruhlari bo'yicha jonli ro'yxat */
+
+/* Ekranni to'liq egallash: desk konteyneri kengligi cheklovini olib tashlaymiz */
+.or-full .container { max-width: 100% !important; padding-left: 14px; padding-right: 14px; }
+.or-full .layout-main-section-wrapper { margin-bottom: 0; }
+
+.or-wrap { padding: 4px 0 10px; }
+.or-bosh { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:6px 0 10px; }
+.or-bosh h1 { font-size:18px; font-weight:700; margin:0; }
+.or-sub { font-size:12px; color:var(--text-muted); }
+.or-spacer { margin-left:auto; }
+.or-qidiruv input { border:1px solid var(--border-color); border-radius:6px; padding:5px 10px;
+  background:var(--card-bg); color:var(--text-color); width:300px; max-width:100%; }
+
+/* KPI plitkalar */
+.or-plitkalar { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+.or-plitka { border:1px solid var(--border-color); border-radius:8px; padding:8px 14px;
+  background:var(--card-bg); min-width:130px; cursor:pointer; }
+.or-plitka:hover { border-color:var(--primary); }
+.or-plitka .son { font-size:17px; font-weight:700; }
+.or-plitka .son.qizil { color:#c0392b; }
+.or-plitka .son.yashil { color:#1a7f4e; }
+.or-plitka .son.sariq { color:#b8860b; }
+.or-plitka .nom { font-size:11px; color:var(--text-muted); }
+
+/* Varaqlar (tablar) — sheetsdagi pastki varaqlar kabi */
+.or-tablar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+.or-tab { border:1px solid var(--border-color); background:var(--card-bg); color:var(--text-color);
+  border-radius:6px; padding:4px 10px; cursor:pointer; font-size:12.5px;
+  display:inline-flex; align-items:center; gap:6px; }
+.or-tab.faol { border-color:var(--primary); color:var(--primary); font-weight:700;
+  background:rgba(var(--primary-rgb, 59,130,246), .06); }
+.or-tab.ogoh { border-color:#b8860b; color:#b8860b; }
+.or-tab.qizil { border-color:#c0392b; color:#c0392b; }
+.or-tab-son { font-size:11px; color:var(--text-muted); font-weight:600;
+  background:rgba(128,128,128,.12); border-radius:8px; padding:0 6px; }
+.or-format { font-size:10px; font-weight:700; border-radius:4px; padding:0 4px; }
+.or-format.full { background:#e8f0fe; color:#1a56db; }
+.or-format.hybrid { background:#fef3e8; color:#b45309; }
+
+/* Jadval */
+.or-orab { overflow:auto; max-height:calc(100vh - 330px); min-height:260px; max-width:100%;
+  border:1px solid var(--border-color); border-radius:8px; background:var(--card-bg);
+  overscroll-behavior:contain; }
+table.or-jadval { border-collapse:separate; border-spacing:0; width:max-content; min-width:100%; font-size:12.5px; }
+.or-jadval th, .or-jadval td { border-bottom:1px solid var(--border-color);
+  border-right:1px solid var(--border-color); padding:5px 10px; white-space:nowrap;
+  background:var(--card-bg); text-align:left; }
+.or-jadval thead th { position:sticky; top:0; z-index:3; font-weight:600;
+  background:var(--control-bg, var(--card-bg)); }
+.or-jadval .or-c-nr { min-width:42px; text-align:right; color:var(--text-muted);
+  font-variant-numeric:tabular-nums; }
+.or-jadval .or-c-ism { min-width:200px; }
+.or-jadval .or-c-ism a { color:var(--text-color); font-weight:600; }
+.or-jadval .or-c-ism a:hover { color:var(--primary); text-decoration:underline; }
+.or-jadval .or-c-tel { font-variant-numeric:tabular-nums; }
+.or-jadval .or-c-sabab { max-width:320px; overflow:hidden; text-overflow:ellipsis; }
+.or-jadval tbody tr:hover td { background:rgba(128,128,128,.06); }
+.or-empty { padding:20px; text-align:center; color:var(--text-muted); }
+
+/* Belgilar */
+.or-badge { font-size:10px; font-weight:700; border-radius:4px; padding:1px 5px; margin-left:4px; }
+.or-badge.yangi { background:#e6f6ec; color:#1a7f4e; }
+
+.or-izoh { margin-top:8px; max-width:900px; }
+
+@media (max-width: 900px) {
+  .or-qidiruv input { width:200px; }
+  .or-jadval .or-c-ism { min-width:150px; }
+}

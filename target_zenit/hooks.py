@@ -370,6 +370,8 @@ after_migrate = [
 	"target_zenit.setup.budjet_rol.after_migrate",
 	# Budjet yorliqlari: Rahbariyat (CEO/investor) va Operator (kassir) workspace'lari
 	"target_zenit.setup.budjet_workspace.after_migrate",
+	# "O'quvchilar ro'yxati" yorlig'i — Sotuv Menejr workspace'iga (DB'da yaratilgan)
+	"target_zenit.setup.oquvchilar_workspace.after_migrate",
 ]
 
 # Scheduled Tasks

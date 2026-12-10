@@ -1,6 +1,6 @@
 {
  "charts": [],
- "content": "[{\"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Zavuch paneli</b></span>\", \"col\": 12}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Yo'qlama\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Dars jadvali\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Mening jadvalim\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"O'qituvchilar bandligi\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Yetarlilik tahlili\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"O'rinbosarlik\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Kunlik jadval\", \"col\": 3}}, {\"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h5\\\">O'quv reja (KTP)</span>\", \"col\": 12}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"O'quv rejalar (KTP)\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Dars bajarilishi\", \"col\": 3}}, {\"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h5\\\">Jadval tuzish</span>\", \"col\": 12}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Jadval versiyalari\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Jadval yozuvlari\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Dars bloklari\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Qo'ng'iroq jadvali\", \"col\": 3}}, {\"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h5\\\">Ma'lumotnoma</span>\", \"col\": 12}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"O'qituvchilar\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Fanlar\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sinflar va guruhlar\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Xonalar\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"O'quvchilar\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Dars kunlari (Course Schedule)\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Uy vazifalar\", \"col\": 3}}, {\"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h5\\\">Baho / davomat</span>\", \"col\": 12}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Baho jurnali\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Baholar hisoboti\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Dars natijalari\", \"col\": 3}}]",
+ "content": "[{\"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Zavuch paneli</b></span>\", \"col\": 12}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Yo'qlama\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Dars jadvali\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Mening jadvalim\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"O'qituvchilar bandligi\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Yetarlilik tahlili\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"O'rinbosarlik\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Kunlik jadval\", \"col\": 3}}, {\"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h5\\\">O'quv reja (KTP)</span>\", \"col\": 12}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"O'quv rejalar (KTP)\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Dars bajarilishi\", \"col\": 3}}, {\"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h5\\\">Jadval tuzish</span>\", \"col\": 12}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Jadval versiyalari\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Jadval yozuvlari\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Dars bloklari\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Qo'ng'iroq jadvali\", \"col\": 3}}, {\"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h5\\\">Ma'lumotnoma</span>\", \"col\": 12}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"O'qituvchilar\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Fanlar\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sinflar va guruhlar\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Xonalar\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"O'quvchilar\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Dars kunlari (Course Schedule)\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Uy vazifalar\", \"col\": 3}}, {\"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h5\\\">Baho / davomat</span>\", \"col\": 12}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Baho jurnali\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Baholar hisoboti\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Dars natijalari\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"O'quvchilar ro'yxati\", \"col\": 3}}]",
  "creation": "2026-10-08 20:00:00.000000",
  "custom_blocks": [],
  "docstatus": 0,
@@ -12,7 +12,7 @@
  "is_hidden": 0,
  "label": "Zavuch",
  "links": [],
- "modified": "2026-11-09 10:00:00.000000",
+ "modified": "2026-12-10 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "target_zenit",
  "name": "Zavuch",
@@ -43,21 +43,21 @@
   {
    "color": "Blue",
    "label": "Dars jadvali",
-   "type": "Page",
-   "link_to": "dars-jadvali"
+   "link_to": "dars-jadvali",
+   "type": "Page"
   },
   {
    "color": "Blue",
+   "doc_view": "",
    "label": "Yo'qlama",
    "link_to": "yoqlama",
-   "type": "Page",
-   "doc_view": ""
+   "type": "Page"
   },
   {
    "color": "Grey",
    "label": "Mening jadvalim",
-   "type": "Page",
-   "link_to": "mening-jadvalim"
+   "link_to": "mening-jadvalim",
+   "type": "Page"
   },
   {
    "color": "Orange",
@@ -130,31 +130,37 @@
   },
   {
    "color": "Green",
+   "doc_view": "",
    "label": "Mavzularni yuklash (KTP)",
-   "type": "Page",
    "link_to": "oquv-reja-yuklash",
-   "doc_view": ""
+   "type": "Page"
   },
   {
    "color": "Blue",
+   "doc_view": "",
    "label": "O'qituvchilar bandligi",
    "link_to": "oqituvchi-jadval",
-   "type": "Page",
-   "doc_view": ""
+   "type": "Page"
   },
   {
    "color": "Red",
+   "doc_view": "",
    "label": "Yetarlilik tahlili",
    "link_to": "jadval-tahlil",
-   "type": "Page",
-   "doc_view": ""
+   "type": "Page"
   },
   {
    "color": "Orange",
+   "doc_view": "",
    "label": "O'rinbosarlik",
    "link_to": "orinbosarlik",
-   "type": "Page",
-   "doc_view": ""
+   "type": "Page"
+  },
+  {
+   "color": "Blue",
+   "label": "O'quvchilar ro'yxati",
+   "link_to": "oquvchilar-royxati",
+   "type": "Page"
   }
  ],
  "title": "Zavuch"
