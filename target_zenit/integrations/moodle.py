@@ -463,6 +463,21 @@ def sync(trigger="Qo'lda", limit=0):
 				f"Tabel xodimlari qo'shildi: jami {len(people) - oldin} yangi kalit "
 				f"(takrorlar Instructor yozuvi hisobiga tashlandi)."
 			)
+		vasiy_boglanish = []
+		if s.get("sync_guardians"):
+			# O'quvchilardan KEYIN: faol o'quvchilar ro'yxati kerak.
+			from target_zenit.integrations import moodle_vasiy
+
+			faol = {p["reference_name"] for p in _students() if p["active"]}
+			v_people, vasiy_boglanish, v_ogoh = moodle_vasiy.yigish(faol)
+			people += v_people
+			lines.append(
+				f"Vasiylar (ota-onalar): {len(v_people)} akkaunt, "
+				f"{len(vasiy_boglanish)} farzand bog'lanishi"
+			)
+			lines += [f"OGOHLANTIRISH {w}" for w in v_ogoh[:50]]
+			if len(v_ogoh) > 50:
+				lines.append(f"  ... va yana {len(v_ogoh) - 50} ta ogohlantirish")
 		if not people:
 			lines.append("Sinxron qamrovi bo'sh — hech qaysi guruh belgilanmagan.")
 
@@ -584,8 +599,14 @@ def sync(trigger="Qo'lda", limit=0):
 					# Moodle'da yo'q va faol emas — yaratmaymiz
 					stat["skipped"] += 1
 					continue
-				username = (link.moodle_username if link and link.moodle_username
-							else _make_username(p["full_name"], key, taken))
+				if link and link.moodle_username:
+					username = link.moodle_username
+				elif p.get("username") and p["username"] not in taken and _username_free(p["username"]):
+					# Vasiy: login = telefon raqami (ota-ona ilovaga shu bilan kiradi)
+					username = p["username"]
+					taken.add(username)
+				else:
+					username = _make_username(p["full_name"], key, taken)
 				email = (link.moodle_email if link and link.moodle_email
 						 else f"{username}@{domain}")
 				password = _password()
@@ -693,6 +714,24 @@ def sync(trigger="Qo'lda", limit=0):
 						# sinxronining natijasi bekor bo'lmasin.
 						stat["errors"] += 1
 						lines.append(f"XATO rollarni sinxronlashda: {e}")
+
+		# --- Ota-ona <-> farzand juftliklari (akkauntlar yaratilgach: Moodle
+		# push paytida idnumber'ni user.id ga yechadi)
+		if s.get("sync_guardians") and vasiy_boglanish and not limit:
+			if dry:
+				lines.append(f"[test] OTA-ONALAR: {len(vasiy_boglanish)} juftlik yuboriladi")
+			else:
+				from target_zenit.integrations import moodle_vasiy
+
+				try:
+					res = moodle_vasiy.yubor_juftliklar(_call, vasiy_boglanish)
+					lines.append(
+						f"OTA-ONALAR: {res['yangi']} juftlik yozildi, akkaunti hali "
+						f"yo'q tomoni bor: {res['topilmadi']}"
+					)
+				except MoodleError as e:
+					stat["errors"] += 1
+					lines.append(f"XATO ota-ona juftliklarini yuborishda: {e}")
 
 		stat["suspended"] = sum(1 for v in new_links.values() if v.get("suspended"))
 
@@ -1006,6 +1045,7 @@ def preview(limit=10):
 		"o_quvchi": sum(1 for p in people if p["person_type"] == "Student"),
 		"o_qituvchi": sum(1 for p in people if p["person_type"] == "Instructor"),
 		"xodim": sum(1 for p in people if p["person_type"] == "Employee"),
+		"ota_ona": sum(1 for p in people if p["person_type"] == "Guardian"),
 		"employee_yo_q_o_qituvchi": sum(1 for p in people if p.get("no_employee")),
 		"namuna": namuna,
 	}
