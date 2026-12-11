@@ -60,7 +60,7 @@ class TestVasiy(unittest.TestCase):
 		self.assertIn("Telefonsiz vasiy: G1", warn)
 
 	def test_faol_emas(self):
-		people, links, _ = vasiylar(
+		people, _links, _ = vasiylar(
 			[{"name": "G1", "guardian_name": "Ota", "mobile_number": "901234567"}],
 			[{"student": "S9", "guardian": "G1", "relation": "Father"}],
 			set(),
