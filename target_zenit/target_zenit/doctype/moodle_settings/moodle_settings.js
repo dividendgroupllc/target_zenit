@@ -131,6 +131,30 @@ frappe.ui.form.on("Moodle Settings", {
 			});
 		}, __("Login/Parol"));
 
+		// --- Ota-ona (Guardian) login/parollari — xuddi shu fayl shakli.
+		// Login = telefon raqami; parollar ham prod kaliti bilan (faylni
+		// PRODDA yarating). Tarqatish: sinf rahbari/menejer orqali.
+		frm.add_custom_button(__("Ota-ona login/parollar (Excel)"), () => {
+			frappe.call({
+				method: "target_zenit.integrations.moodle.oqituvchi_parollari_fayl",
+				args: { person_type: "Guardian" },
+				freeze: true,
+				freeze_message: __("Fayl tayyorlanmoqda..."),
+				callback: (r) => {
+					const m = r.message || {};
+					if (!m.file_url) return;
+					window.open(m.file_url);
+					frappe.msgprint({
+						title: __("Fayl tayyor"),
+						indicator: m.parolsiz ? "orange" : "green",
+						message: __("{0} ta ota-ona faylga chiqarildi.", [m.soni]) +
+							(m.parolsiz ? "<br>" + __("Diqqat: {0} tasida parol bo'sh (faylni PRODDA yarating).", [m.parolsiz]) : "") +
+							`<br><br><a href="${m.file_url}" download>⬇ ${frappe.utils.escape_html(m.fayl || "yuklab olish")}</a>`,
+					});
+				},
+			});
+		}, __("Login/Parol"));
+
 		frm.add_custom_button(__("Sinov: bir nechta kurs"), () => {
 			frappe.prompt(
 				{

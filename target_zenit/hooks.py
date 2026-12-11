@@ -403,6 +403,9 @@ scheduler_events = {
 		"target_zenit.qarzdorlik.engine.nightly",
 		# Telefoniya: saqlash muddati o'tgan ovoz yozuvlarini o'chirish
 		"target_zenit.telefoniya.api.eski_yozuvlarni_ochir",
+		# Turniket: 30 kundan eski kirdi-chiqdi rasmlarini o'chirish
+		# (yozuvning o'zi qoladi; Turniket Yuz tegilmaydi)
+		"target_zenit.integrations.hikvision_tozalash.eski_rasmlarni_ochir",
 		# Murojaat: mas'ulsiz qolgan ochiq murojaatlarni rahbarga biriktirish
 		# (rol keyin tayinlangan hollar uchun o'z-o'zini tuzatish)
 		"target_zenit.murojaat.api.biriktirilmaganlarni_biriktir",
