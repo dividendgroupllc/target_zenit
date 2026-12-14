@@ -342,6 +342,37 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		const prognoz = d.kpi.oy_oxiri_prognoz;
 		const farqReja = prognoz - b.yakuniy_qoldiq;
 
+		// moddaning CoA bog'lami — fakt aynan shu qoida bilan Kassa'dan yig'iladi
+		const bogYozuv = (m) => {
+			const bog = m.bog || {};
+			let matn = "", rang = "#8a949d";
+			if (m.turi === "Chiqim") {
+				if ((bog.schyotlar || []).length) matn = bog.schyotlar[0] + (bog.schyotlar.length > 1 ? ` +${bog.schyotlar.length - 1} schyot` : "");
+				else if (bog.party_turi) matn = "kontragent turi: " + bog.party_turi;
+				else if (bog.kalit) matn = "kalit so'z: " + bog.kalit;
+			} else if (bog.kirim_turi) matn = "kirim turi: " + bog.kirim_turi;
+			else if (bog.kalit) matn = "kalit so'z: " + bog.kalit;
+			if (m.bog_yoq) { matn = "schyotga BOG'LANMAGAN — fakt tushmaydi"; rang = "#b42318"; }
+			else if (m.bog_takror) { matn += " · TAKROR bog'lam (fakt birinchi moddada)"; rang = "#9a5b00"; }
+			if (!matn) return "";
+			const ochiladi = Object.keys(m.fakt_schyot || {}).length;
+			return `<div class="bp-note" style="margin-top:1px;font-size:10.5px;color:${rang}">⛓ ${esc(matn)}${ochiladi ? ' · <span style="color:#1366ae">▾ fakt kesimi</span>' : ""}</div>`;
+		};
+
+		// yashirin qator: fakt AYNAN qaysi CoA schyotidan va qaysi kassadan
+		const kesimQator = (m) => {
+			const sch = Object.entries(m.fakt_schyot || {}).sort((a, b) => b[1] - a[1]);
+			const mop = Object.entries(m.fakt_mop || {}).sort((a, b) => b[1] - a[1]);
+			if (!sch.length && !mop.length) return "";
+			const royxat = (juft) => juft.map(([a, s]) =>
+				`<div style="display:flex;justify-content:space-between;gap:18px"><span>${esc(a)}</span><b class="num">${mln(s)}</b></div>`).join("");
+			return `<tr data-accrow="${esc(m.name)}" hidden><td colspan="8" style="background:var(--subtle-fg,#fafbfc);padding:8px 16px 10px">
+				<div style="display:flex;gap:34px;flex-wrap:wrap;font-size:11.5px">
+					<div style="min-width:240px"><div style="font-weight:700;font-size:10px;text-transform:uppercase;color:#8a949d;margin-bottom:4px">${__("Fakt — harajat schyoti (CoA) kesimida")}</div>${royxat(sch)}</div>
+					<div style="min-width:200px"><div style="font-weight:700;font-size:10px;text-transform:uppercase;color:#8a949d;margin-bottom:4px">${__("Fakt — kassa kesimida")}</div>${royxat(mop)}</div>
+				</div></td></tr>`;
+		};
+
 		const qator = (m) => {
 			const rang = m.turi === "Tushum" ? "#1366AE" : "#C2410C";
 			const foiz = m.foiz == null ? null : Math.round(m.foiz * 10) / 10;
@@ -352,8 +383,9 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			const mavjudTd = m.mavjud == null
 				? '<td class="num">—</td>'
 				: `<td class="num" style="font-weight:600;color:${m.mavjud < -0.009e6 ? "#B42318" : "#17632F"}">${mln(m.mavjud)}${m.band > 0.01e6 ? `<div class="bp-note" style="font-weight:400">band ${mln(m.band)}</div>` : ""}</td>`;
-			return `<tr>
-				<td class="l">${esc(m.nomi)}</td>
+			const ochiladi = Object.keys(m.fakt_schyot || {}).length;
+			return `<tr${ochiladi ? ` data-acc="${esc(m.name)}" style="cursor:pointer"` : ""}>
+				<td class="l">${esc(m.nomi)}${bogYozuv(m)}</td>
 				<td class="num">${m.reja ? mln(m.reja) : '<span style="color:#B42318">—</span>'}</td>
 				<td class="num">${mln(m.fakt)}</td>
 				<td class="num" style="color:${farqRang}">${m.reja ? mln(m.farq) : "—"}</td>
@@ -361,7 +393,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 				<td class="num">${foiz == null ? "—" : foiz.toLocaleString("ru-RU") + " %"}</td>
 				<td><div class="bp-pb"><div style="width:${Math.min(100, foiz || 0)}%;background:${(foiz || 0) > 100 ? "#B42318" : rang}"></div></div></td>
 				<td class="l">${chipHolat(m.holat)}</td>
-			</tr>`;
+			</tr>${kesimQator(m)}`;
 		};
 
 		const secQator = (nom, reja, fakt, rang) => `<tr class="sec">
@@ -430,10 +462,13 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 							<div style="display:flex;gap:10px"><div class="bp-dot" style="background:#B42318"></div>
 							<div><div style="font-weight:600">${esc(m.nomi)} — ${m.holat === "Reja yo'q" ? "reja kiritilmagan" : m.foiz != null ? Math.round(m.foiz) + " %" : ""}</div>
 							<div class="bp-note" style="margin-top:2px">${m.holat === "Reja yo'q" ? `Fakt ${mln(m.fakt)} mln, budjetga summa qo'yish kerak.` : `Reja ${mln(m.reja)} mln, fakt ${mln(m.fakt)} mln.`}</div></div></div>`).join("")}
+						${(d.bog_ogohlar || []).slice(0, 5).map((a) => `
+							<div style="display:flex;gap:10px"><div class="bp-dot" style="background:#D97706"></div>
+							<div style="font-size:12.5px">${esc(a.matn)}</div></div>`).join("")}
 						${(d.alerts || []).filter((a) => a.tur === "katta_tolov").slice(0, 3).map((a) => `
 							<div style="display:flex;gap:10px"><div class="bp-dot" style="background:#1366AE"></div>
 							<div style="font-weight:500">${esc(a.matn)}</div></div>`).join("")}
-						${!etibor.length && !(d.alerts || []).length ? '<div class="bp-note">Hammasi rejada.</div>' : ""}
+						${!etibor.length && !(d.alerts || []).length && !(d.bog_ogohlar || []).length ? '<div class="bp-note">Hammasi rejada.</div>' : ""}
 					</div>
 				</div>
 				<div class="bp-card bp-pad">
@@ -1269,6 +1304,14 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 	// --------------------------------------------------------------- hodisalar
 
 	function ulaView() {
+		// reja-fakt: modda qatori bosilganda fakt schyot/kassa kesimi ochiladi
+		$joy.find("[data-acc]").on("click", function (e) {
+			if ($(e.target).closest("a").length) return;
+			const n = $(this).attr("data-acc");
+			$joy.find("[data-accrow]").each(function () {
+				if (this.getAttribute("data-accrow") === n) this.hidden = !this.hidden;
+			});
+		});
 		function kunniTanla(kun) {
 			holat.kun = kun;
 			$joy.find("[data-day]").removeClass("sel");
@@ -1366,8 +1409,17 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			title: __("Taqsimlanmagan yozuvlar"),
 			size: "large",
 		});
+		// qaysi CoA schyotlari hech bir moddaga bog'lanmagan — bog'lash ro'yxati
+		const kesim = Object.entries(t.schyot_kesim || {}).sort((a, b) => b[1].summa - a[1].summa);
+		const kesimJadval = kesim.length ? `
+			<div style="font-weight:700;font-size:11px;text-transform:uppercase;color:#8a949d;margin-bottom:5px">${__("Schyotlar kesimida — shu schyotlarni moddaga bog'lang")}</div>
+			<table class="bp-table" style="margin-bottom:14px"><thead><tr><th style="text-align:left">Schyot / kategoriya</th><th style="text-align:left">Tur</th><th>Yozuv</th><th>Summa, mln</th></tr></thead><tbody>
+				${kesim.map(([nom, k]) => `<tr><td class="l" style="font-weight:600">${esc(nom)}</td><td class="l">${k.tur === "kirim" ? "Kirim" : "Chiqim"}</td><td class="num" style="text-align:right">${k.soni}</td><td class="num" style="text-align:right;color:#9a5b00;font-weight:600">${mln(k.summa)}</td></tr>`).join("")}
+			</tbody></table>` : "";
 		dlg.$body.html(`
 			<div class="bp-note" style="margin-bottom:10px">Bu Kassa yozuvlari hech bir moddaga bog'lanmagan — modda qoidalarini (schyotlar, kirim turi, kontragent turi) to'ldiring. Oy oxirida bu ro'yxat bo'sh bo'lishi kerak.</div>
+			${kesimJadval}
+			<div style="font-weight:700;font-size:11px;text-transform:uppercase;color:#8a949d;margin-bottom:5px">${__("Oxirgi yozuvlar")}</div>
 			<table class="bp-table"><thead><tr><th style="text-align:left">Kun</th><th style="text-align:left">Tur</th><th style="text-align:left">Kim</th><th style="text-align:left">Schyot / kategoriya</th><th>Summa, mln</th></tr></thead><tbody>${rows}</tbody></table>`);
 		dlg.show();
 	}

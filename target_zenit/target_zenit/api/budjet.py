@@ -219,15 +219,19 @@ def _fakt_yigish(oy, qoidalar, kurs):
 	Qaytaradi:
 	  modda_jami   {modda_name: fakt}
 	  modda_kunlik {modda_name: {kun: fakt}}
+	  modda_schyot {modda_name: {CoA schyot / kirim turi: fakt}} — reja-fakt
+	               bog'lamini tekshirish uchun: pul AYNAN qaysi schyotdan ketdi
+	  modda_mop    {modda_name: {kassa (MOP): fakt}} — qaysi kassadan to'landi
 	  kun_kirim / kun_chiqim {kun: fakt} — overdraftsiz umumiy oqim
-	  taqsimlanmagan {kirim, chiqim, yozuvlar[]}
+	  taqsimlanmagan {kirim, chiqim, yozuvlar[], schyot_kesim{label: {...}}}
 	  overdraft {olindi, qaytarildi}
 	  yolda {kun: summa} — Payme/Click/terminal orqali kirgan fakt (yo'ldagi pul)
 	"""
 	rows = _kassa_yozuvlari(oy)
 	modda_jami, modda_kunlik = {}, {}
+	modda_schyot, modda_mop = {}, {}
 	kun_kirim, kun_chiqim, yolda = {}, {}, {}
-	taqsimlanmagan = {"kirim": 0.0, "chiqim": 0.0, "yozuvlar": []}
+	taqsimlanmagan = {"kirim": 0.0, "chiqim": 0.0, "yozuvlar": [], "schyot_kesim": {}}
 	overdraft = {"olindi": 0.0, "qaytarildi": 0.0}
 
 	for r in rows:
@@ -248,14 +252,31 @@ def _fakt_yigish(oy, qoidalar, kurs):
 		else:
 			kun_chiqim[kun] = kun_chiqim.get(kun, 0) + summa
 
+		# yozuvning CoA darajasidagi belgisi: chiqimda xarajat schyoti,
+		# kirimda kirim turi; schyotsiz (oylik kabi) — kontragent turi bilan
+		if r.transaction_type == "Расход":
+			schyot_label = r.expense_account or f"Schyotsiz · {r.party_type or '—'}"
+		else:
+			schyot_label = r.payment_category or f"Kirim · {r.party_type or '—'}"
+
 		q = _yozuv_moddasi(r, qoidalar)
 		if q:
 			modda_jami[q["name"]] = modda_jami.get(q["name"], 0) + summa
 			modda_kunlik.setdefault(q["name"], {})
 			modda_kunlik[q["name"]][kun] = modda_kunlik[q["name"]].get(kun, 0) + summa
+			sch = modda_schyot.setdefault(q["name"], {})
+			sch[schyot_label] = sch.get(schyot_label, 0) + summa
+			mop = modda_mop.setdefault(q["name"], {})
+			mop_nomi = r.mode_of_payment or "—"
+			mop[mop_nomi] = mop.get(mop_nomi, 0) + summa
 		else:
 			kalit = "kirim" if r.transaction_type == "Приход" else "chiqim"
 			taqsimlanmagan[kalit] += summa
+			kesim = taqsimlanmagan["schyot_kesim"].setdefault(
+				schyot_label, {"summa": 0.0, "soni": 0, "tur": kalit}
+			)
+			kesim["summa"] += summa
+			kesim["soni"] += 1
 			if len(taqsimlanmagan["yozuvlar"]) < 30:
 				taqsimlanmagan["yozuvlar"].append(
 					{
@@ -272,6 +293,8 @@ def _fakt_yigish(oy, qoidalar, kurs):
 	return {
 		"modda_jami": modda_jami,
 		"modda_kunlik": modda_kunlik,
+		"modda_schyot": modda_schyot,
+		"modda_mop": modda_mop,
 		"kun_kirim": kun_kirim,
 		"kun_chiqim": kun_chiqim,
 		"taqsimlanmagan": taqsimlanmagan,
@@ -717,8 +740,66 @@ def get_panel(oy=None, kun=None):
 				"foiz": (f / reja * 100) if reja else None,
 				"otgan_oy_fakt": flt(m.otgan_oy_fakt) or otgan_fakt["modda_jami"].get(m.name, 0),
 				"holat": _modda_holati(m, f, oy_otishi, keyingi),
+				# CoA bog'lami: fakt aynan shu qoidalar bilan Kassa'dan yig'iladi
+				"bog": {
+					"schyotlar": qatorlar(m.schyotlar),
+					"kirim_turi": m.kirim_turi or "",
+					"party_turi": m.party_turi or "",
+					"kalit": m.kalit or "",
+					"kassalar": qatorlar(m.kassalar),
+				},
+				# fakt kesimlari: pul AYNAN qaysi schyotdan va qaysi kassadan ketdi
+				"fakt_schyot": fakt["modda_schyot"].get(m.name, {}),
+				"fakt_mop": fakt["modda_mop"].get(m.name, {}),
 			}
 		)
+
+	# ---- bog'lam auditi: reja-fakt to'g'ri yurishi uchun ----
+	# Bitta schyot/kirim turi bir nechta moddaga bog'langan bo'lsa, fakt faqat
+	# birinchi (hujjat tartibidagi) moddaga tushadi — qolganlari 0 ko'rinadi.
+	bog_ogohlar = []
+	manba_egalari = {}
+	for m in budjet.moddalar:
+		if m.turi == "Chiqim":
+			for acc in qatorlar(m.schyotlar):
+				manba_egalari.setdefault(f"schyot «{acc}»", []).append(m.name)
+			if m.party_turi:
+				manba_egalari.setdefault(f"kontragent turi «{m.party_turi}»", []).append(m.name)
+		else:
+			katlar = (
+				("O'quv to'lovi", "Yotoqxona")
+				if m.kirim_turi == "O'quv to'lovi va Yotoqxona"
+				else ((m.kirim_turi,) if m.kirim_turi else ())
+			)
+			for kat in katlar:
+				manba_egalari.setdefault(f"kirim turi «{kat}»", []).append(m.name)
+	takror_nomlar = set()
+	nom_map = {x["name"]: x["nomi"] for x in moddalar}
+	for manba, egalar in manba_egalari.items():
+		if len(egalar) > 1:
+			takror_nomlar.update(egalar[1:])
+			bog_ogohlar.append(
+				{
+					"tur": "takror_bog",
+					"matn": f"{manba} {len(egalar)} moddaga bog'langan "
+					f"({', '.join(nom_map[e] for e in egalar)}) — fakt faqat birinchisiga tushadi",
+				}
+			)
+	for x in moddalar:
+		bog = x["bog"]
+		x["bog_takror"] = x["name"] in takror_nomlar
+		if x["turi"] == "Chiqim":
+			x["bog_yoq"] = not (bog["schyotlar"] or bog["party_turi"] or bog["kalit"])
+		else:
+			x["bog_yoq"] = not (bog["kirim_turi"] or bog["kalit"])
+		if x["bog_yoq"] and x["reja"]:
+			bog_ogohlar.append(
+				{
+					"tur": "bog_yoq",
+					"matn": f"«{x['nomi']}» hech bir schyot/qoidaga bog'lanmagan — "
+					"fakti Taqsimlanmaganga tushadi",
+				}
+			)
 
 	# commitment control: band (tasdiqlangan ochiq so'rovlar) va mavjud qoldiq
 	# asos = oy limiti (yillik bor bo'lsa), aks holda oylik reja
@@ -870,6 +951,7 @@ def get_panel(oy=None, kun=None):
 		"tushum_qolgan": tushum_qolgan,
 		"chiqim_qolgan": chiqim_qolgan,
 		"taqsimlanmagan": fakt["taqsimlanmagan"],
+		"bog_ogohlar": bog_ogohlar,
 		"overdraft": fakt["overdraft"],
 		"days": days,
 		"kpi": kpi,
