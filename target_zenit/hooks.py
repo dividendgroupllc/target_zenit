@@ -278,6 +278,9 @@ doc_events = {
 			# employee_name tahrirlansa — Instructor, Tabel *, Attendance,
 			# Salary Slip, Kassa.party_name … zanjir bo'ylab yangilanadi
 			"target_zenit.ism_sync.employee_on_update",
+			# Kartochkadagi «Moodle tizim roli» o'zgarsa — Moodle'ga darhol
+			# (kadrlar xodimi 07:00 sinxronini kutmasin)
+			"target_zenit.setup.moodle_rol.on_employee_update",
 		],
 	},
 	# Jadvalda dars (yoki uning o'qituvchisi) o'zgarsa — Student Group'dagi
@@ -387,6 +390,8 @@ after_migrate = [
 	"target_zenit.setup.budjet_workspace.after_migrate",
 	# "O'quvchilar ro'yxati" yorlig'i — Sotuv Menejr workspace'iga (DB'da yaratilgan)
 	"target_zenit.setup.oquvchilar_workspace.after_migrate",
+	# Xodim kartochkasidagi «Moodle tizim roli» tanlovi (CEO/direktor/psixolog)
+	"target_zenit.setup.moodle_rol.after_migrate",
 ]
 
 # Scheduled Tasks

@@ -56,6 +56,20 @@ avtomatik qayta tasdiqqa qaytadi.
 6. Keyingi oyda «**Yangi oy rejasi**» tugmasi: moddalar nusxalanadi, har
    moddaning yoniga o'tgan oy FAKTI taklif sifatida chiqadi.
 
+## Uch ekranning vazifa chegarasi
+
+| Ekran | Gorizont | Pul manbasi | Javob beradigan savoli | Egasi |
+| --- | --- | --- | --- | --- |
+| **Kunlik** (panel) | joriy oy, kun donaligi | reja zanjiri (prognoz) | «Bu oy qachon qiyin bo'ladi, navbat qanday yotadi?» | moliyachi + CEO |
+| **13 hafta** (panel) | 91 kun, hafta donaligi | reja zanjiri, oylar ulangan | «Chorakda kassa uziladimi — qachon, qancha?» | CEO + moliyachi (investor ko'radi) |
+| **Kassir navbati** (/app/kassir-navbati) | faqat bugun + kechikkanlar | REAL kassa qoldig'i | «Hozir qo'ldagi pul bilan nimani to'layman?» | kassir |
+
+Qoida: **Kunlik — rejalashtirish va CEO tasdig'i; 13 hafta — strategik likvidlik
+(qizil haftani 1–2 oy oldin ko'rsatadi, rejasiz oylarni fosh qiladi); Kassir
+navbati — ijro** (kutilayotgan kirim ko'rsatiladi, lekin hisobga olinmaydi,
+kelgusi kunlar ko'rinmaydi). Kunlikdagi «Tasdiqlash» butun kunni birda to'laydi,
+kassir ekranida esa har to'lov alohida bajariladi.
+
 ## Kunlik ish (buxgalter)
 
 1. Panel → **Kunlik** → «+ To'lov so'rovi». Maydonlar Kassa'dagidek

@@ -20,6 +20,7 @@ JOYLASHUV = {
 		"rollar": ("CEO", "investor", "Budjet ko'ruvchi"),
 		"yorliqlar": [
 			{"label": "Budjet paneli", "type": "Page", "link_to": "budjet-paneli", "color": "Blue"},
+			{"label": "Kassir navbati", "type": "Page", "link_to": "kassir-navbati", "color": "Green"},
 			{"label": "Yillik Budjet", "type": "DocType", "link_to": "Yillik Budjet", "doc_view": "List", "color": "Green"},
 			{"label": "Kunlarga joylashtirish", "type": "Page", "link_to": "kunlarga-joylash", "color": "Orange"},
 			{"label": "To'lov so'rovlari", "type": "DocType", "link_to": "Tolov Sorovi", "doc_view": "List", "color": "Orange"},
@@ -35,6 +36,7 @@ JOYLASHUV = {
 		"sarlavha": "Budjet (kassir)",
 		"rollar": (),
 		"yorliqlar": [
+			{"label": "Kassir navbati", "type": "Page", "link_to": "kassir-navbati", "color": "Green"},
 			{"label": "Budjet paneli", "type": "Page", "link_to": "budjet-paneli", "color": "Blue"},
 			{"label": "To'lov so'rovlari", "type": "DocType", "link_to": "Tolov Sorovi", "doc_view": "List", "color": "Orange"},
 			{"label": "Kunlarga joylashtirish", "type": "Page", "link_to": "kunlarga-joylash", "color": "Orange"},

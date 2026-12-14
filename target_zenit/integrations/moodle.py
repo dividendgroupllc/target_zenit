@@ -282,6 +282,10 @@ def _instructors():
 	return out
 
 
+# Employee kartochkasidagi «Moodle tizim roli» maydoni (setup/moodle_rol.py).
+MOODLE_ROL_MAYDON = "custom_moodle_rol"
+
+
 def _staff():
 	"""Oylik tabelda yuritiladigan BARCHA xodim.
 
@@ -297,10 +301,15 @@ def _staff():
 	Kalit — `Employee.name` (barqaror). `Instructor` lar ham aynan shu kalit
 	bilan ketadi, shuning uchun chaqiruvchi joy TAKRORLARNI olib tashlaydi.
 	"""
+	# «Moodle tizim roli» — Employee kartochkasidagi tanlov (setup/moodle_rol.py).
+	# has_column: maydon migrate'dan OLDIN hali yo'q bo'lishi mumkin, o'shanda
+	# sinxron eski xatti-harakatda (faqat lavozim xaritasi) ishlayveradi.
+	rol_maydoni = frappe.db.has_column("Employee", MOODLE_ROL_MAYDON)
 	rows = frappe.get_all(
 		"Employee",
 		filters={"custom_tabelda": 1},
-		fields=["name", "employee_name", "status", "relieving_date", "designation"],
+		fields=["name", "employee_name", "status", "relieving_date", "designation"]
+		+ ([MOODLE_ROL_MAYDON] if rol_maydoni else []),
 		limit_page_length=0,
 	)
 	out = []
@@ -316,22 +325,33 @@ def _staff():
 			"full_name": (r.employee_name or "").strip(),
 			"active": r.status == "Active",
 			"designation": r.designation or "",
+			"moodle_rol": (r.get(MOODLE_ROL_MAYDON) or "") if rol_maydoni else "",
 		})
 	return out
 
 
 def _rollar_qatorlari(s, xodimlar):
-	"""«Lavozim -> Moodle rol» xaritasi bo'yicha push_roles qatorlari.
+	"""push_roles qatorlari: xodim kartochkasi USTUN, lavozim xaritasi zaxira.
+
+	IKKI MANBA, ANIQ USTUNLIK (2026-12-14):
+	  1. Employee kartochkasidagi «Moodle tizim roli» (setup/moodle_rol.py) —
+	     ATAYLAB qo'yilgan tanlov, shuning uchun u lavozimdan USTUN. Shu
+	     jumladan «Rol berilmasin» — u lavozim xaritasini bekor qiladi;
+	  2. bo'sh qoldirilgan bo'lsa — «Lavozim -> Moodle rol» xaritasi (eski
+	     xatti-harakat, lavozim o'zgarsa rol o'zi ko'chadi).
 
 	Qamrov — _staff() (tabeldagi Employee'lar); Instructor-only (INSTR-*)
-	odamlarga tegilmaydi. Xaritada yo'q lavozim yoki nofaol xodim rol=''
-	bilan ketadi: Moodle tomoni boshqariladigan rollardan (tzdirektor/
-	tzceo/tzpsixolog) ortiqcha turganini oladi. Boshqa rollarga tegilmaydi.
+	odamlarga tegilmaydi. Ikkala manbada ham hech narsa yo'q bo'lsa yoki
+	xodim nofaol bo'lsa rol='' ketadi: Moodle tomoni boshqariladigan
+	rollardan (tzdirektor/tzzam/tzceo/tzkoordinator/tzpsixolog) ortiqcha
+	turganini oladi. Boshqa rollarga tegilmaydi.
 
 	MOSLASH — lavozim nomi bo'yicha, katta-kichik harf farqisiz. Bu unikal
 	ID qoidasiga zid emas: ODAM baribir Employee ID bilan topiladi, lavozim
 	esa rolni tanlash mezoni xolos.
 	"""
+	from target_zenit.setup.moodle_rol import shortname, tanlangan
+
 	xarita = {}
 	for m in (s.get("rol_mapping") or []):
 		if m.designation and m.moodle_rol:
@@ -341,7 +361,11 @@ def _rollar_qatorlari(s, xodimlar):
 	for p in xodimlar:
 		rol = ""
 		if p["active"]:
-			rol = xarita.get((p.get("designation") or "").strip().lower(), "")
+			tanlov = p.get("moodle_rol") or ""
+			if tanlangan(tanlov):
+				rol = shortname(tanlov)
+			else:
+				rol = xarita.get((p.get("designation") or "").strip().lower(), "")
 		rows.append({"idnumber": p["idnumber"], "rol": rol})
 	return rows
 
@@ -680,14 +704,18 @@ def sync(trigger="Qo'lda", limit=0):
 		# --- Rollar: lavozim -> Moodle tizim roli (foydalanuvchilar yaratilib
 		# bo'lgach, idnumber bo'yicha hamma Moodle'da topilsin deb SHU yerda).
 		if s.sync_staff and s.get("sync_roles") and xodimlar:
-			if not (s.get("rol_mapping") or []):
+			rows = _rollar_qatorlari(s, xodimlar)
+			rolli = [r for r in rows if r["rol"]]
+			# IKKALA manba ham bo'sh bo'lsa HECH NARSA qilmaymiz: aks holda
+			# sinxron qo'lda berilgan barcha boshqariladigan rollarni (CLI
+			# bilan berilganlarini ham) olib tashlardi.
+			if not rolli and not (s.get("rol_mapping") or []):
 				lines.append(
-					"ROLLAR: «Lavozim -> Moodle rol» jadvali bo'sh — hech narsa "
-					"qilinmadi. Jadvalni to'ldiring, aks holda belgini o'chiring."
+					"ROLLAR: na xodim kartochkalarida «Moodle tizim roli» "
+					"tanlangan, na «Lavozim -> Moodle rol» jadvali to'ldirilgan "
+					"— hech narsa qilinmadi."
 				)
 			else:
-				rows = _rollar_qatorlari(s, xodimlar)
-				rolli = [r for r in rows if r["rol"]]
 				if dry:
 					lines.append(
 						f"[test] ROLLAR: {len(rolli)} xodimga lavozimidan rol tegadi, "

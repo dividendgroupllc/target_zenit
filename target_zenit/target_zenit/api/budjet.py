@@ -1607,6 +1607,258 @@ def joylashni_saqla(oy, taqsimot):
 	return {"yozuvlar": soni}
 
 
+# ----------------------------------------------------------- kassir navbati
+
+def _real_kassa_qoldiqlari(kurs):
+	"""Hozirgi REAL kassa qoldiqlari (GL bo'yicha), MOP kesimida va jami (UZS).
+
+	Kassir ekrani prognoz bilan emas, faqat haqiqiy pul bilan ishlaydi.
+	"""
+	company = _kompaniya()
+	rows = frappe.db.sql(
+		"""SELECT a.name account, a.account_currency,
+				  SUM(gle.debit_in_account_currency - gle.credit_in_account_currency) qoldiq
+		   FROM `tabGL Entry` gle
+		   JOIN tabAccount a ON a.name = gle.account
+		   WHERE gle.is_cancelled = 0 AND gle.company = %(c)s
+			 AND a.account_type IN ('Cash', 'Bank') AND a.is_group = 0
+		   GROUP BY a.name, a.account_currency""",
+		{"c": company},
+		as_dict=True,
+	)
+	hisob_uzs = {}
+	for r in rows:
+		hisob_uzs[r.account] = flt(r.qoldiq) * (kurs if r.account_currency == "USD" else 1)
+
+	# MOP -> cash account
+	mop_hisob = dict(
+		frappe.db.sql(
+			"SELECT parent, default_account FROM `tabMode of Payment Account`"
+		)
+	)
+	mop_qoldiq = {
+		mop: hisob_uzs.get(acc, 0.0) for mop, acc in mop_hisob.items()
+	}
+	return sum(hisob_uzs.values()), mop_qoldiq
+
+
+@frappe.whitelist()
+def kassir_navbati():
+	"""Kassir ekrani: muddati o'tgan + bugungi TASDIQLANGAN so'rovlar, real pul.
+
+	Kelgusi kunlar ko'rinmaydi; kutilayotgan kirim ko'rsatiladi, lekin hisobga
+	olinmaydi — qarorlar faqat kassadagi haqiqiy pulga qarab.
+	"""
+	_ruxsat()
+	bugun = getdate(nowdate())
+	oy = bugun.strftime("%Y-%m")
+	kurs = _oy_kursi(oy)
+	mop_valyuta = _mop_valyutalari()
+
+	pul_bor, mop_qoldiq = _real_kassa_qoldiqlari(kurs)
+
+	# kun boshi qoldig'i (bugungi provodkalarsiz)
+	kun_boshi = boshlangich_qoldiq_erpdan(str(bugun), kurs)["jami"]
+
+	# tasdiqlangan ochiq so'rovlar: sana <= bugun
+	rows = frappe.get_all(
+		"Tolov Sorovi",
+		filters={
+			"sana": ("<=", bugun),
+			"holat": ("in", ["Navbatda", "Qisman", "Surildi"]),
+			"tasdiq_holati": "Tasdiqlandi",
+			"transaction_type": "Расход",
+		},
+		fields=["name", "sana", "party", "party_type", "expense_account",
+				"payment_category", "mode_of_payment", "summa", "tolangan_summa",
+				"muhimlik", "muddat", "qisman_mumkin", "izoh", "budjet_moddasi"],
+	)
+	for r in rows:
+		r.sana = getdate(r.sana)
+		r.qolgan_native = max(0.0, flt(r.summa) - flt(r.tolangan_summa))
+		r.valyuta = mop_valyuta.get(r.mode_of_payment, "UZS")
+		r.qolgan_uzs = _uzs(r.qolgan_native, r.valyuta, kurs)
+		r.kechikdi = (bugun - r.sana).days if r.sana < bugun else 0
+		# muddati kelgan Muddatli -> Majburiy
+		if r.muhimlik == "Muddatli" and r.muddat and getdate(r.muddat) <= bugun:
+			r.muhimlik = "Majburiy"
+	rows = [r for r in rows if r.qolgan_uzs > 0.009]
+
+	# tartib: muddati o'tganlar tepada (eskisi avval), keyin bugun —
+	# har ikkisida muhimlik -> summa (kattasi avval)
+	rows.sort(
+		key=lambda r: (
+			0 if r.kechikdi else 1,
+			r.sana,
+			MUHIMLIK_TARTIB.get(r.muhimlik, 3),
+			-r.qolgan_uzs,
+		)
+	)
+
+	# yugurik qoldiq (real pulga nisbatan) va qaror
+	qoldiq = pul_bor
+	navbat = []
+	mop_navbat = {}
+	for i, r in enumerate(rows, 1):
+		if qoldiq >= r.qolgan_uzs - 0.009:
+			qaror = "tolash"
+		elif qoldiq > 0.009 and r.qisman_mumkin:
+			qaror = "qisman"
+		else:
+			qaror = "pul_yoq"
+		tolanadigan = min(qoldiq, r.qolgan_uzs) if qaror != "pul_yoq" else 0.0
+		qoldiq = max(0.0, qoldiq - r.qolgan_uzs)
+		mop_navbat[r.mode_of_payment] = mop_navbat.get(r.mode_of_payment, 0) + r.qolgan_uzs
+		navbat.append(
+			{
+				"n": i,
+				"sorov": r.name,
+				"nomi": r.izoh or r.budjet_moddasi or r.party or r.expense_account or r.name,
+				"modda": r.budjet_moddasi or "",
+				"party": r.party or "",
+				"sana": str(r.sana),
+				"kechikdi": r.kechikdi,
+				"muhimlik": r.muhimlik,
+				"mop": r.mode_of_payment,
+				"valyuta": r.valyuta,
+				"summa_uzs": r.qolgan_uzs,
+				"summa_native": r.qolgan_native,
+				"tolanadigan_uzs": tolanadigan,
+				"qoldiq": qoldiq,
+				"qaror": qaror,
+			}
+		)
+
+	jami = sum(x["summa_uzs"] for x in navbat)
+	kechikkanlar = [x for x in navbat if x["kechikdi"]]
+
+	# kutilayotgan kirim (ma'lumot uchun): bugungi prognoz — engine'dan
+	kutilayotgan_kirim = 0.0
+	try:
+		days, _bal, _m = _oy_kunlari(oy)
+		if days:
+			bugun_kun = next((x for x in days if x.get("bugun")), None)
+			if bugun_kun:
+				kutilayotgan_kirim = max(
+					0.0, bugun_kun["inc"] - _fakt_yigish(oy, _katalog_qoidalari(), kurs)[
+						"kun_kirim"].get(bugun.day, 0)
+				)
+	except Exception:
+		frappe.log_error(frappe.get_traceback(), "kassir_navbati kirim")
+
+	# bugun to'langanlar (so'rovlardan yaratilgan Kassa yozuvlari)
+	tolangan_bugun = frappe.db.sql(
+		"""SELECT k.name kassa, k.amount, k.mode_of_payment, k.cash_account_currency,
+				  TIME_FORMAT(k.creation, '%%H:%%i') vaqt, ts.name sorov,
+				  COALESCE(NULLIF(ts.izoh, ''), ts.budjet_moddasi, ts.name) nomi
+		   FROM tabKassa k
+		   JOIN `tabTolov Sorovi` ts ON ts.linked_kassa = k.name
+		   WHERE k.docstatus = 1 AND k.date = %(s)s
+		   ORDER BY k.creation""",
+		{"s": bugun},
+		as_dict=True,
+	)
+	for t in tolangan_bugun:
+		t.summa_uzs = _uzs(t.amount, t.cash_account_currency, kurs)
+
+	kassalar = [
+		{
+			"mop": mop,
+			"bor": mop_qoldiq.get(mop, 0.0),
+			"navbatda": summa,
+			"qoladi": mop_qoldiq.get(mop, 0.0) - summa,
+		}
+		for mop, summa in sorted(mop_navbat.items(), key=lambda x: -x[1])
+	]
+
+	return {
+		"bugun": str(bugun),
+		"kurs": kurs,
+		"pul_bor": pul_bor,
+		"kun_boshi": kun_boshi,
+		"kutilayotgan_kirim": kutilayotgan_kirim,
+		"navbat": navbat,
+		"jami": jami,
+		"yetmaydi": max(0.0, jami - pul_bor),
+		"kechikkan_soni": len(kechikkanlar),
+		"kechikkan_summa": sum(x["summa_uzs"] for x in kechikkanlar),
+		"kassalar": kassalar,
+		"tolangan_bugun": tolangan_bugun,
+		"tolangan_jami": sum(t.summa_uzs for t in tolangan_bugun),
+	}
+
+
+@frappe.whitelist()
+def sorovni_tola(name, summa=None):
+	"""Kassir: BITTA tasdiqlangan so'rovni hozir to'lash (Kassa yaratilib submit).
+
+	summa — kassa valyutasida; berilmasa qolgan to'liq to'lanadi. Qisman
+	to'lovda qolgani navbatda qoladi.
+	"""
+	if not frappe.has_permission("Kassa", "create"):
+		frappe.throw(_("To'lash uchun Kassa yaratish huquqi kerak"), frappe.PermissionError)
+
+	sorov = frappe.get_doc("Tolov Sorovi", name)
+	if sorov.tasdiq_holati != "Tasdiqlandi":
+		frappe.throw(_("So'rov CEO tomonidan tasdiqlanmagan — to'lab bo'lmaydi"))
+	if sorov.holat in ("To'landi", "Bekor"):
+		frappe.throw(_("So'rov allaqachon yakunlangan: {0}").format(sorov.holat))
+	if sorov.transaction_type != "Расход":
+		frappe.throw(_("Faqat chiqim so'rovi to'lanadi"))
+
+	qolgan = max(0.0, flt(sorov.summa) - flt(sorov.tolangan_summa))
+	tolov = flt(summa) if summa not in (None, "") else qolgan
+	if tolov <= 0.009:
+		frappe.throw(_("To'lov summasi 0 dan katta bo'lsin"))
+	if tolov > qolgan + 0.009:
+		frappe.throw(_("To'lov qolgan summadan katta: {0} > {1}").format(tolov, qolgan))
+	if tolov < qolgan - 0.009 and not sorov.qisman_mumkin:
+		frappe.throw(_("Bu so'rovda qisman to'lash ruxsat etilmagan"))
+
+	kassa_nomi = _sorovdan_kassa(sorov, tolov, getdate(nowdate()), _kompaniya())
+	sorov.reload()
+	return {"kassa": kassa_nomi, "holat": sorov.holat,
+			"tolangan_summa": sorov.tolangan_summa}
+
+
+def _sorovdan_kassa(sorov, tolov_native, sana, company):
+	"""Bitta so'rovdan Kassa yozuvi yaratib submit qilish + so'rov holatini yangilash.
+
+	tolov_native — kassa valyutasida (USD kassada dollarda). Kassa'ning o'zi
+	Payment Entry / Journal Entry chiqaradi.
+	"""
+	kassa = frappe.get_doc(
+		{
+			"doctype": "Kassa",
+			"naming_series": "KASSA-.YYYY.-",
+			"date": sana,
+			"company": company,
+			"transaction_type": sorov.transaction_type,
+			"mode_of_payment": sorov.mode_of_payment,
+			"party_type": sorov.party_type,
+			"party": sorov.party,
+			"expense_account": sorov.expense_account,
+			"payment_category": sorov.payment_category
+			if (sorov.transaction_type == "Приход" and sorov.party_type == "Customer")
+			else None,
+			"amount": tolov_native,
+			"remarks": sorov.izoh or f"To'lov so'rovi {sorov.name}",
+		}
+	)
+	kassa.insert()
+	kassa.submit()
+
+	frappe.flags.in_budjet_tasdiqlash = True
+	try:
+		sorov.db_set("tolangan_summa", flt(sorov.tolangan_summa) + tolov_native)
+		sorov.db_set("linked_kassa", kassa.name)
+		toliq = flt(sorov.tolangan_summa) >= flt(sorov.summa) - 0.009
+		sorov.db_set("holat", "To'landi" if toliq else "Qisman")
+	finally:
+		frappe.flags.in_budjet_tasdiqlash = False
+	return kassa.name
+
+
 # ---------------------------------------------------------------- tasdiqlash
 
 @frappe.whitelist()
@@ -1653,37 +1905,8 @@ def tasdiqlash(oy, kun=None):
 			if tolov_native <= 0.009:
 				continue
 
-			kassa = frappe.get_doc(
-				{
-					"doctype": "Kassa",
-					"naming_series": "KASSA-.YYYY.-",
-					"date": sana,
-					"company": company,
-					"transaction_type": sorov.transaction_type,
-					"mode_of_payment": sorov.mode_of_payment,
-					"party_type": sorov.party_type,
-					"party": sorov.party,
-					"expense_account": sorov.expense_account,
-					"payment_category": sorov.payment_category
-					if (sorov.transaction_type == "Приход" and sorov.party_type == "Customer")
-					else None,
-					"amount": tolov_native,
-					"remarks": sorov.izoh or f"To'lov so'rovi {sorov.name}",
-				}
-			)
-			kassa.insert()
-			kassa.submit()
-
-			frappe.flags.in_budjet_tasdiqlash = True
-			try:
-				sorov.db_set("tolangan_summa", flt(sorov.tolangan_summa) + tolov_native)
-				sorov.db_set("linked_kassa", kassa.name)
-				toliq = flt(sorov.tolangan_summa) >= flt(sorov.summa) - 0.009
-				sorov.db_set("holat", "To'landi" if toliq else "Qisman")
-			finally:
-				frappe.flags.in_budjet_tasdiqlash = False
-
-			yaratilgan.append({"kassa": kassa.name, "sorov": sorov.name, "summa": tolov_native})
+			kassa_nomi = _sorovdan_kassa(sorov, tolov_native, sana, company)
+			yaratilgan.append({"kassa": kassa_nomi, "sorov": sorov.name, "summa": tolov_native})
 	except Exception:
 		frappe.db.rollback(save_point=savepoint)
 		raise

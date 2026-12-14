@@ -1,0 +1,46 @@
+/* Kassir navbati — 4-dizayn: muddati o'tganlar tepada, real pul bilan */
+.kn-wrap { max-width: 1360px; margin: 0 auto; padding: 4px 0 48px;
+	font-size: 14px; color: var(--text-color, #1f272e); }
+.kn-wrap .num { font-variant-numeric: tabular-nums; }
+.kn-card { background: var(--card-bg, #fff); border: 1px solid var(--border-color, #e2e6ea);
+	border-radius: 10px; }
+.kn-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+	min-height: 32px; padding: 0 13px; border-radius: 8px;
+	border: 1px solid var(--border-color, #d5dbe0); background: var(--card-bg, #fff);
+	color: var(--text-color, #1f272e); font-size: 12.5px; font-weight: 500; cursor: pointer; }
+.kn-btn:hover { border-color: var(--text-muted, #5f6b76); }
+.kn-go { min-height: 30px; padding: 0 14px; border-radius: 7px; border: 1px solid #17632f;
+	background: #17632f; color: #fff; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.kn-off { min-height: 30px; padding: 0 14px; border-radius: 7px;
+	border: 1px solid var(--border-color, #d5dbe0); background: var(--subtle-fg, #f4f5f6);
+	color: #55606a; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.kn-dis { min-height: 30px; padding: 0 12px; border-radius: 7px; border: 1px dashed #d5dbe0;
+	background: transparent; color: #9aa4ac; font-size: 12px; font-weight: 600; }
+.kn-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.kn-table th { text-align: left; font-size: 10.5px; font-weight: 600;
+	color: var(--text-muted, #5f6b76); text-transform: uppercase; letter-spacing: .04em;
+	padding: 9px 12px; border-bottom: 1px solid var(--border-color, #e2e6ea);
+	white-space: nowrap; }
+.kn-table td { padding: 10px 12px; border-bottom: 1px solid var(--border-color, #eef1f3);
+	vertical-align: middle; }
+.kn-table .r { text-align: right; }
+.kn-chip { display: inline-block; font-size: 10.5px; font-weight: 600;
+	border-radius: 999px; padding: 3px 8px; white-space: nowrap; }
+.kn-cM { background: #fde8e6; color: #b42318; }
+.kn-cS { background: #fff4e5; color: #8a5000; }
+.kn-cI { background: #eef1f3; color: #55606a; }
+.kn-cLate { background: #b42318; color: #fff; }
+.kn-sepL td { background: #fef4f3; padding: 7px 12px; font-size: 10.5px; font-weight: 700;
+	color: #b42318; text-transform: uppercase; letter-spacing: .05em;
+	border-top: 1px solid #f3c9c0; border-bottom: 1px solid #f3c9c0; }
+.kn-sepT td { background: var(--subtle-fg, #f8f9fa); padding: 7px 12px; font-size: 10.5px;
+	font-weight: 700; color: #55606a; text-transform: uppercase; letter-spacing: .05em;
+	border-top: 1px solid var(--border-color, #e2e6ea);
+	border-bottom: 1px solid var(--border-color, #e2e6ea); }
+.kn-kpi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kn-kpi > div { padding: 15px 20px; border-right: 1px solid var(--border-color, #eef1f3); }
+.kn-kpi > div:last-child { border-right: 0; }
+.kn-kb { font-size: 11px; color: #55606a; }
+.kn-kv { font-size: 22px; font-weight: 700; margin-top: 3px; }
+.kn-sub { font-size: 11.5px; color: #73808a; margin-top: 2px; }
+@media (max-width: 800px) { .kn-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

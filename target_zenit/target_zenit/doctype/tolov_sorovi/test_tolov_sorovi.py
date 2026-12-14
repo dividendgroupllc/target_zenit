@@ -214,6 +214,58 @@ class TestTolovSorovi(FrappeTestCase):
 		s = sorov_yarat(summa=500 * MLN)  # Visa xarajatlari — limiti yo'q
 		self.assertFalse(s.budjetdan_tashqari)
 
+	# --------------------------------------------- kassir navbati (4-dizayn)
+	def test_sorovni_tola_validatsiyalari(self):
+		from target_zenit.target_zenit.api.budjet import sorovni_tola
+
+		s = sorov_yarat(summa=5 * MLN)
+		# tasdiqlanmagan — to'lab bo'lmaydi
+		self.assertRaises(frappe.ValidationError, sorovni_tola, s.name)
+
+		sorovni_tasdiqla(s.name)
+		# qolgandan katta summa — xato
+		self.assertRaises(frappe.ValidationError, sorovni_tola, s.name, 6 * MLN)
+		# qisman taqiqlangan bo'lsa — qisman to'lash xato
+		s.reload()
+		s.qisman_mumkin = 0
+		s.save()
+		sorovni_tasdiqla(s.name)  # saqlashda qayta Kutilmoqda bo'lgan bo'lishi mumkin emas
+		# (qisman_mumkin TASDIQ_MAYDONLARI da emas — tasdiq saqlanadi)
+		s.reload()
+		self.assertEqual(s.tasdiq_holati, "Tasdiqlandi")
+		self.assertRaises(frappe.ValidationError, sorovni_tola, s.name, 2 * MLN)
+
+	def test_kassir_navbati_tuzilishi(self):
+		"""Kassir ekrani: faqat tasdiqlangan, sana<=bugun; kechikkanlar tepada."""
+		from target_zenit.target_zenit.api.budjet import kassir_navbati
+
+		bugun = frappe.utils.nowdate()
+		kecha = frappe.utils.add_days(bugun, -1)
+		ertaga = frappe.utils.add_days(bugun, 1)
+
+		kechikkan = sorov_yarat(sana=kecha, summa=1 * MLN, izoh="TEST tasdiq kechikkan")
+		bugungi = sorov_yarat(sana=bugun, summa=2 * MLN, izoh="TEST tasdiq bugungi")
+		ertangi = sorov_yarat(sana=ertaga, summa=3 * MLN, izoh="TEST tasdiq ertangi")
+		tasdiqsiz = sorov_yarat(sana=bugun, summa=4 * MLN, izoh="TEST tasdiq tasdiqsiz")
+		for s in (kechikkan, bugungi, ertangi):
+			sorovni_tasdiqla(s.name)
+
+		d = kassir_navbati()
+		nomlar = [x["sorov"] for x in d["navbat"]]
+		self.assertIn(kechikkan.name, nomlar)
+		self.assertIn(bugungi.name, nomlar)
+		self.assertNotIn(ertangi.name, nomlar)    # kelgusi kun ko'rinmaydi
+		self.assertNotIn(tasdiqsiz.name, nomlar)  # CEO tasdiqlamagani ko'rinmaydi
+
+		# kechikkan har doim bugungidan OLDIN turadi
+		self.assertLess(nomlar.index(kechikkan.name), nomlar.index(bugungi.name))
+		k = next(x for x in d["navbat"] if x["sorov"] == kechikkan.name)
+		self.assertEqual(k["kechikdi"], 1)
+		# KPI maydonlari mavjud
+		for kalit in ("pul_bor", "kun_boshi", "kutilayotgan_kirim", "jami",
+					  "yetmaydi", "kassalar", "tolangan_bugun"):
+			self.assertIn(kalit, d)
+
 	def test_ruxsatsiz_tasdiqlay_olmaydi(self):
 		s = sorov_yarat()
 		frappe.set_user("xojakbar@gmail.com")
