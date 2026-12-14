@@ -3,7 +3,9 @@
 Tizim bitta savolga javob beradi: **kassada ertaga, keyingi haftada va oy
 oxirida qancha pul bo'ladi, qaysi to'lovga yetadi.**
 
-Panel: **/app/budjet-paneli** — uchta ko'rinish: *Reja* · *Reja · Fakt* · *Kunlik*.
+Panel: **/app/budjet-paneli** — oltita ko'rinish: *Reja* · *Reja · Fakt* ·
+*Kunlik* · *Joylash* (xarajatlarni kunlarga joylashtirish, avvalgi alohida
+sahifa o'rniga) · *13 hafta* · *Kassir* (ijro, /app/kassir-navbati bilan bitta).
 
 ## Kim nima qiladi
 
@@ -67,8 +69,9 @@ avtomatik qayta tasdiqqa qaytadi.
 Qoida: **Kunlik — rejalashtirish va CEO tasdig'i; 13 hafta — strategik likvidlik
 (qizil haftani 1–2 oy oldin ko'rsatadi, rejasiz oylarni fosh qiladi); Kassir
 navbati — ijro** (kutilayotgan kirim ko'rsatiladi, lekin hisobga olinmaydi,
-kelgusi kunlar ko'rinmaydi). Kunlikdagi «Tasdiqlash» butun kunni birda to'laydi,
-kassir ekranida esa har to'lov alohida bajariladi.
+kelgusi kunlar ko'rinmaydi). IJRO FAQAT kassir ekranida — har to'lov
+alohida «To'lash»/«Qisman» bilan bajariladi; paneldagi «Kassir navbati →»
+tugmasi o'sha ekranga olib o'tadi.
 
 ## Kunlik ish (buxgalter)
 
@@ -79,10 +82,11 @@ kassir ekranida esa har to'lov alohida bajariladi.
    - `Qisman to'lash mumkin`: pul yetmasa yetgani to'lanadi, qolgani ertaga.
 2. Navbat tartibi: muhimlik → asl sana (eskisi oldin) → summa (kattasi oldin).
    Surilgan to'lov asl sanasini saqlaydi — ertangi navbat boshida turadi.
-3. **Tasdiqlash** tugmasi: ro'yxat ko'rsatiladi, rozilikdan keyin har
-   «to'lanadi/qisman» so'rovdan **Kassa yozuvi yaratiladi va submit bo'ladi**
-   (Payment Entry / Journal Entry'ni Kassa'ning o'zi chiqaradi). Bu qadam
-   qaytarib bo'lmaydi. Hammasi bitta tranzaksiyada — xato bo'lsa hech narsa yozilmaydi.
+3. **To'lash — kassir ekranida** (/app/kassir-navbati): CEO tasdiqlagan
+   so'rovlar u yerda muddati o'tganlar tepada turadi; har biri alohida
+   «To'lash» (yoki pul yetmasa «Qisman») bilan to'lanadi — **Kassa yozuvi
+   yaratilib submit bo'ladi** (Payment Entry / Journal Entry avtomatik).
+   Bu qadam qaytarib bo'lmaydi.
 
 ## Hisob qoidalari (qisqa)
 

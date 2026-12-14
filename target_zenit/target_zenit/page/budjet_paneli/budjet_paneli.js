@@ -1,6 +1,9 @@
-// Oylik budjet paneli — 3 ko'rinish: reja / reja va fakt / kunlik (to'lov kalendari).
-// Hamma ma'lumot bitta API'dan: target_zenit...api.budjet.get_panel(oy).
+// Oylik budjet paneli — 5 ko'rinish: reja / reja va fakt / kunlik (to'lov
+// kalendari) / 13 hafta / kassir (ijro). Hamma ma'lumot bitta API'dan:
+// target_zenit...api.budjet.get_panel(oy); kassir bo'limi kassir_navbati()dan.
 // Reja summalari BU YERDA tahrirlanmaydi — "Tahrirlash" Oylik Budjet formasini ochadi.
+// Kassir bo'limi uchun umumiy yadro (window.tz_kassir_mount):
+// {% include "target_zenit/target_zenit/page/kassir_navbati/kassir_core.js" %}
 
 frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 	const page = frappe.ui.make_app_page({
@@ -11,7 +14,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 
 	const holat = {
 		oy: frappe.datetime.get_today().slice(0, 7),
-		view: "fakt", // reja | fakt | kunlik
+		view: "fakt", // reja | fakt | kunlik | hafta | kassir
 		kun: null, // kalendar tanlangan kun
 		data: null,
 	};
@@ -88,7 +91,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		return `
 		<div class="bp-head">
 			<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-				<h2 class="bp-title">${esc(oyNomi(holat.oy))} — ${holat.view === "reja" ? "Budjet (reja)" : holat.view === "fakt" ? "Reja va fakt" : holat.view === "kunlik" ? "To'lov kalendari" : "13 haftalik kassa"}</h2>
+				<h2 class="bp-title">${esc(oyNomi(holat.oy))} — ${holat.view === "reja" ? "Budjet (reja)" : holat.view === "fakt" ? "Reja va fakt" : holat.view === "kunlik" ? "To'lov kalendari" : holat.view === "kassir" ? "Kassir navbati" : holat.view === "joylash" ? "Kunlarga joylashtirish" : "13 haftalik kassa"}</h2>
 				${holatChip} ${bugunChip} ${qulfChip}
 			</div>
 			<div class="bp-controls">
@@ -101,10 +104,11 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 					<button data-v="reja" class="${holat.view === "reja" ? "on" : ""}">Reja</button>
 					<button data-v="fakt" class="${holat.view === "fakt" ? "on" : ""}">Reja · Fakt</button>
 					<button data-v="kunlik" class="${holat.view === "kunlik" ? "on" : ""}">Kunlik</button>
+					${frappe.model.can_write("Oylik Budjet") ? `<button data-v="joylash" class="${holat.view === "joylash" ? "on" : ""}">Joylash</button>` : ""}
 					<button data-v="hafta" class="${holat.view === "hafta" ? "on" : ""}">13 hafta</button>
+					<button data-v="kassir" class="${holat.view === "kassir" ? "on" : ""}">Kassir</button>
 				</div>
 				${b && frappe.model.can_write("Oylik Budjet") ? `<button class="bp-btn" data-act="tahrir">${__("Tahrirlash")}</button>` : ""}
-				${b && frappe.model.can_write("Oylik Budjet") && !(d && d.oy_yopilgan) ? `<button class="bp-btn" data-act="joylash">${__("Kunlarga joylashtirish")}</button>` : ""}
 				${b && b.docstatus === 1 && frappe.model.can_create("Oylik Budjet") ? `<button class="bp-btn" data-act="yangi-oy">${__("Yangi oy rejasi")}</button>` : ""}
 				${frappe.model.can_create("Tolov Sorovi") && !(d && d.oy_yopilgan) ? `<button class="bp-btn pri" data-act="sorov">+ ${__("To'lov so'rovi")}</button>` : ""}
 			</div>
@@ -112,23 +116,35 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 	}
 
 	function sarlavhaUla() {
+		// joylash tabida saqlanmagan o'zgarish bo'lsa, chiqishdan oldin so'raladi
+		const jlHimoya = (otish) => {
+			if (holat.view === "joylash" && holat.jl && holat.jl.ozgardi) {
+				frappe.confirm(__("Saqlanmagan joylashtirish bekor qilinsinmi?"), otish);
+				return;
+			}
+			otish();
+		};
 		$joy.find("[data-oy]").on("click", function () {
 			const k = parseInt($(this).attr("data-oy"), 10);
 			if (!k) return;
-			const d = new Date(parseInt(holat.oy.slice(0, 4)), parseInt(holat.oy.slice(5, 7)) - 1 + k, 1);
-			holat.oy = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
-			holat.kun = null;
-			yukla();
+			jlHimoya(() => {
+				const d = new Date(parseInt(holat.oy.slice(0, 4)), parseInt(holat.oy.slice(5, 7)) - 1 + k, 1);
+				holat.oy = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+				holat.kun = null;
+				holat.jl = null;
+				yukla();
+			});
 		});
 		$joy.find("[data-views] button").on("click", function () {
-			holat.view = $(this).attr("data-v");
-			chiz();
+			const v = $(this).attr("data-v");
+			jlHimoya(() => {
+				holat.view = v;
+				holat.jl = null;
+				chiz();
+			});
 		});
 		$joy.find('[data-act="tahrir"]').on("click", () => {
 			frappe.set_route("Form", "Oylik Budjet", holat.data.budjet.name);
-		});
-		$joy.find('[data-act="joylash"]').on("click", () => {
-			frappe.set_route("kunlarga-joylash", { oy: holat.oy });
 		});
 		$joy.find('[data-act="yangi-oy"]').on("click", () => {
 			frappe.call({
@@ -148,6 +164,21 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 	function chiz() {
 		const d = holat.data;
 		if (!d) return;
+		if (holat.view === "kassir") {
+			// ijro bo'limi oyga bog'liq emas (faqat bugun + kechikkanlar),
+			// shuning uchun budjet tuzilmagan oyda ham ishlayveradi
+			$joy.html(sarlavha() + '<div class="bp-kassir-joy"></div>');
+			sarlavhaUla();
+			window.tz_kassir_mount($joy.find(".bp-kassir-joy"), { panelda: true });
+			return;
+		}
+		if (holat.view === "joylash") {
+			if (!holat.jl) jlYangi();
+			$joy.html(sarlavha() + jlView());
+			sarlavhaUla();
+			jlUla();
+			return;
+		}
 		if (!d.budjet) {
 			$joy.html(
 				sarlavha() +
@@ -479,7 +510,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 					<div class="bp-note">Kun oxirida: <b class="num ${bugun.bal < 0 ? "bp-bad" : ""}">${mln(bugun.bal)} mln</b>${bugun.carried > 0.01e6 ? ` · ertaga ${mln(bugun.carried)} mln suriladi` : ""}</div>
 					<div style="display:flex;gap:8px">
 						<button class="bp-btn" data-act="sorovlar">${__("So'rovlar ro'yxati")}</button>
-						${d.oy_ichida && !d.oy_yopilgan ? `<button class="bp-btn ok" data-act="tasdiqla">${__("Tasdiqlash")}</button>` : ""}
+						${frappe.model.can_create("Kassa") ? `<button class="bp-btn ok" data-act="kassir">${__("Kassir navbati")} →</button>` : ""}
 					</div>
 				</div>
 			</div>
@@ -778,7 +809,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			</table></div>
 			<div class="bp-pad" style="padding-top:10px;border-top:1px solid var(--border-color,#eef1f3);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
 				<div class="bp-note">Jami kerak <b class="num" style="color:var(--text-color,#1f272e)">${mln(kerakJami)}</b> · to'lanadi <b class="num" style="color:#17632F">${mln(tolanadiJami)}</b> · suriladi <b class="num" style="color:#9A5B00">${mln(x.carried)}</b> mln${faktOut > 0.01e6 ? ` · bugungi fakt chiqim ${mln(faktOut)}` : ""}</div>
-				${x.bugun && d.oy_ichida && !d.oy_yopilgan ? `<button class="bp-btn ok" data-act="tasdiqla">${__("Kunni tasdiqlash")}</button>` : ""}
+				${x.bugun && frappe.model.can_create("Kassa") ? `<button class="bp-btn ok" data-act="kassir">${__("Kassir navbati")} →</button>` : ""}
 			</div>
 		</div>`;
 
@@ -849,6 +880,392 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		</div>`;
 	}
 
+	// ------------------------------- 5: joylash view (1d kalendar / 1c jadval)
+	// Avval alohida /app/kunlarga-joylash sahifasi edi — endi panel tabi.
+	// Oylik summa O'ZGARMAYDI — faqat kunlarga bo'linadi; har o'zgarishda
+	// keyingi kunlar qoldig'i jonli qayta hisoblanadi, minus kunlar qizil.
+	// Saqlanganda engine qoidaviy taqsimot o'rniga shu joylashuvni ishlatadi.
+
+	const mlnQisqa = (v) => {
+		const n = (v || 0) / 1e6;
+		return Math.abs(n) < 0.05 ? "" : n.toLocaleString("ru-RU", { maximumFractionDigits: 1 });
+	};
+
+	function jlYangi() {
+		holat.jl = { data: null, taq: {}, tanlangan: null, rejim: "kalendar", ozgardi: false, xato: null };
+		frappe.call({
+			method: "target_zenit.target_zenit.api.budjet.joylash_malumot",
+			args: { oy: holat.oy },
+			callback(r) {
+				if (holat.view !== "joylash" || !holat.jl) return;
+				const J = holat.jl;
+				J.data = r.message;
+				J.taq = {};
+				(J.data.moddalar || []).forEach((m) => {
+					J.taq[m.katalog] = {};
+					Object.keys(m.joylashuv || {}).forEach((k) => {
+						J.taq[m.katalog][Number(k)] = m.joylashuv[k];
+					});
+				});
+				chiz();
+			},
+			error() {
+				if (holat.jl) {
+					holat.jl.xato = __("{0} uchun oylik budjet topilmadi — avval reja tuziladi", [oyNomi(holat.oy)]);
+					chiz();
+				}
+			},
+		});
+	}
+
+	function jlModdaJami(kod) {
+		return Object.values(holat.jl.taq[kod] || {}).reduce((a, v) => a + (v || 0), 0);
+	}
+	function jlKunChiqim(d) {
+		let j = 0;
+		Object.values(holat.jl.taq).forEach((kunlar) => { j += kunlar[d] || 0; });
+		return j;
+	}
+	// kunlik balanslar: boshlanish kunidan oldin fakt (orqaga), keyin reja zanjiri
+	function jlBalanslar() {
+		const d = holat.jl.data;
+		const natija = {};
+		let bal = d.boshlangich_qoldiq;
+		for (let k = d.boshlanish_kuni; k <= d.kunlar; k++) {
+			const otgan = k < d.bugun;
+			const inc = otgan ? (d.fakt_kunlik.kirim[k] || 0) : (d.kirim_kunlik[k] || 0);
+			const out = otgan ? (d.fakt_kunlik.chiqim[k] || 0) : jlKunChiqim(k);
+			natija[k] = { boshi: bal, inc, out, oxiri: bal + inc - out, fakt: otgan };
+			bal = bal + inc - out;
+		}
+		let open = natija[d.boshlanish_kuni] ? natija[d.boshlanish_kuni].boshi : d.boshlangich_qoldiq;
+		for (let k = d.boshlanish_kuni - 1; k >= 1; k--) {
+			const inc = d.fakt_kunlik.kirim[k] || 0;
+			const out = d.fakt_kunlik.chiqim[k] || 0;
+			natija[k] = { boshi: open - inc + out, inc, out, oxiri: open, fakt: true };
+			open = open - inc + out;
+		}
+		return natija;
+	}
+	function jlTanlanganKunlar(kod) {
+		return Object.keys(holat.jl.taq[kod] || {}).map(Number)
+			.filter((k) => (holat.jl.taq[kod][k] || 0) > 0).sort((a, b) => a - b);
+	}
+	function jlTengBolish(kod, kunlar) {
+		const m = holat.jl.data.moddalar.find((x) => x.katalog === kod);
+		if (!m) return;
+		holat.jl.taq[kod] = {};
+		if (!kunlar.length) return;
+		const ulush = m.oylik / kunlar.length;
+		kunlar.forEach((k) => { holat.jl.taq[kod][k] = ulush; });
+	}
+	const jlAmallar = {
+		teng(kod) {
+			const bor = jlTanlanganKunlar(kod);
+			jlTengBolish(kod, bor.length ? bor : holat.jl.data.ish_kunlari.slice());
+		},
+		profil(kod) {
+			const m = holat.jl.data.moddalar.find((x) => x.katalog === kod);
+			const profil = m.profil || {};
+			const jami = Object.values(profil).reduce((a, v) => a + v, 0);
+			holat.jl.taq[kod] = {};
+			if (jami > 0) {
+				Object.entries(profil).forEach(([k, v]) => {
+					if (v > 0) holat.jl.taq[kod][Number(k)] = m.oylik * v / jami;
+				});
+			} else {
+				frappe.show_alert({ message: __("O'tgan oyda bu moddada fakt yo'q — ish kunlariga teng bo'lindi"), indicator: "orange" });
+				jlTengBolish(kod, holat.jl.data.ish_kunlari.slice());
+			}
+		},
+		aniq(kod) {
+			frappe.prompt(
+				{ fieldname: "s", label: __("Kunlar (vergul bilan, masalan 14,16)"), fieldtype: "Data", reqd: 1 },
+				(q) => {
+					const kunlar = q.s.split(",").map((x) => parseInt(x.trim(), 10))
+						.filter((x) => x >= 1 && x <= holat.jl.data.kunlar);
+					if (kunlar.length) { jlTengBolish(kod, kunlar); holat.jl.ozgardi = true; chiz(); }
+				},
+				__("Aniq sana"), __("Qo'llash")
+			);
+			return "async";
+		},
+		tozalash(kod) { holat.jl.taq[kod] = {}; },
+	};
+	function jlAmal(nomi) {
+		if (!holat.jl.tanlangan) {
+			frappe.show_alert({ message: __("Avval moddani tanlang"), indicator: "orange" });
+			return;
+		}
+		if (jlAmallar[nomi](holat.jl.tanlangan) !== "async") { holat.jl.ozgardi = true; chiz(); }
+	}
+
+	function jlView() {
+		const J = holat.jl;
+		if (J.xato) return `<div class="bp-card bp-pad" style="text-align:center;padding:40px 20px">${esc(J.xato)}</div>`;
+		if (!J.data) return `<div class="bp-card bp-empty">${__("Yuklanmoqda…")}</div>`;
+		const d = J.data;
+		const ballar = jlBalanslar();
+		const qizilSoni = Object.values(ballar).filter((b) => b.oxiri < -0.009).length;
+		const jamiOylik = d.moddalar.reduce((a, m) => a + m.oylik, 0);
+		const jamiJoy = d.moddalar.reduce((a, m) => a + Math.min(jlModdaJami(m.katalog), m.oylik), 0);
+		const qoldi = jamiOylik - jamiJoy;
+
+		return `
+		<div class="bp-card" style="padding:10px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:13px">
+			${qizilSoni ? `<span class="kj-chip" style="background:#fde8e6;color:#b42318">${qizilSoni} kun minusda</span>` : '<span class="kj-chip" style="background:#e6f4ea;color:#17632f">minus kun yo\'q</span>'}
+			${d.oy_yopilgan ? '<span class="kj-chip" style="background:#eef1f3;color:#5f6b76">🔒 oy yopilgan</span>' : ""}
+			<span class="kj-lbl">jami <b class="num" style="color:var(--text-color)">${mln(jamiOylik)}</b> · joylashtirildi <b class="num" style="color:#17632f">${mln(jamiJoy)}</b>${qoldi > 0.05e6 ? ` · <b class="num" style="color:#b42318">${mln(qoldi)} mln qoldi</b>` : ' · <b style="color:#17632f">hammasi joylashtirildi ✓</b>'}</span>
+			<div style="margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+				<div style="display:inline-flex;border:1px solid var(--border-color,#d5dbe0);border-radius:7px;overflow:hidden">
+					<button class="kj-btn" style="border:0;border-radius:0;${J.rejim === "kalendar" ? "background:var(--text-color,#1f272e);color:var(--card-bg,#fff)" : ""}" data-rejim="kalendar">Kalendar</button>
+					<button class="kj-btn" style="border:0;border-radius:0;${J.rejim === "jadval" ? "background:var(--text-color,#1f272e);color:var(--card-bg,#fff)" : ""}" data-rejim="jadval">Jadval</button>
+				</div>
+				<span class="kj-lbl">${__("Tanlangan qatorga")}:</span>
+				<button class="kj-btn" data-amal="profil">${__("O'tgan oy profili")}</button>
+				<button class="kj-btn" data-amal="teng">${__("Ish kunlariga teng")}</button>
+				<button class="kj-btn" data-amal="aniq">${__("Aniq sana…")}</button>
+				<button class="kj-btn" data-amal="tozalash">${__("Tozalash")}</button>
+				<button class="kj-btn" data-bekor ${J.ozgardi ? "" : "disabled"}>${__("Bekor")}</button>
+				<button class="kj-btn pri" data-saqla ${d.oy_yopilgan ? "disabled" : ""}>${__("Saqlash")}${J.ozgardi ? " •" : ""}</button>
+			</div>
+		</div>
+		${jlModdalarJadvali()}
+		${J.tanlangan ? jlYoriq() : ""}
+		${J.rejim === "kalendar" ? jlKirimProfili() + jlKalendar(ballar) : jlMatritsa(ballar)}`;
+	}
+
+	function jlModdalarJadvali() {
+		const J = holat.jl, d = J.data;
+		if (J.rejim === "jadval") return ""; // jadval rejimida moddalar matritsaning o'zida
+		return `<div class="bp-card" style="padding:0;overflow:hidden;margin-bottom:13px">
+			<table class="kj-moddalar">
+				<thead><tr><th>Modda</th><th style="text-align:right;width:90px">Oylik summa</th>
+					<th style="width:148px">Joylashtirildi</th><th style="text-align:right;width:76px">Qoldi</th>
+					<th style="width:170px">Qaysi kunlarga</th></tr></thead>
+				<tbody>${d.moddalar.map((m) => {
+					const joy = jlModdaJami(m.katalog);
+					const qoldi = m.oylik - joy;
+					const kunlar = jlTanlanganKunlar(m.katalog);
+					const foiz = m.oylik ? Math.min(100, joy / m.oylik * 100) : 0;
+					return `<tr data-modda="${esc(m.katalog)}" class="${J.tanlangan === m.katalog ? "sel" : ""}">
+						<td><span style="font-weight:500">${J.tanlangan === m.katalog ? '<span style="display:inline-block;width:7px;height:7px;border-radius:4px;background:#c2410c;margin-right:6px;vertical-align:1px"></span>' : ""}${esc(m.nomi)}</span></td>
+						<td class="num" style="text-align:right;font-weight:700">${mln(m.oylik)}</td>
+						<td><div class="kj-bar"><i style="width:${foiz}%;background:${Math.abs(qoldi) < 0.05e6 ? "#17632f" : "#c2410c"}"></i></div></td>
+						<td class="num" style="text-align:right">${Math.abs(qoldi) < 0.05e6 ? '<span class="kj-ok">✓</span>' : `<span class="kj-lf num">${mln(qoldi)}</span>`}</td>
+						<td style="font-size:11px;color:#8a949d" class="num">${kunlar.length > 9 ? kunlar.slice(0, 9).join(", ") + ",…" : kunlar.join(", ") || "—"}</td>
+					</tr>`;
+				}).join("")}</tbody>
+			</table>
+		</div>`;
+	}
+
+	function jlYoriq() {
+		const J = holat.jl;
+		const m = J.data.moddalar.find((x) => x.katalog === J.tanlangan);
+		if (!m) return "";
+		const joy = jlModdaJami(m.katalog);
+		const qoldi = m.oylik - joy;
+		return `<div class="bp-card" style="padding:9px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#fff9f5;border-color:#f0c4b2;margin-bottom:13px">
+			<span class="kj-chip" style="background:#c2410c;color:#fff">${__("Tanlandi")}</span>
+			<span style="font-size:13px"><b>${esc(m.nomi)}</b> · <span class="num">${mln(m.oylik)} mln</span> · ${Math.abs(qoldi) < 0.05e6 ? '<span style="color:#17632f">hammasi joylashtirildi</span>' : `<span class="num" style="color:#b42318">${mln(qoldi)} mln qoldi</span>`}</span>
+			<span style="font-size:12px;color:#5f6b76">→ ${__("Kalendardan kun bosing — summa bosilgan kunlarga TENG bo'linadi; katakdagi raqamni qo'lda o'zgartirsa bo'ladi; qayta bossangiz kun olib tashlanadi.")}</span>
+		</div>`;
+	}
+
+	function jlKirimProfili() {
+		const b = holat.jl.data.kirim_bolaklar || [];
+		if (!b.length) return "";
+		const mx = Math.max(...b.map((x) => x.foiz), 1);
+		return `<div class="bp-card" style="padding:12px 16px;margin-bottom:13px">
+			<div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+				<div style="font-size:14px;font-weight:600">${__("Kirim prognozi — o'tgan oy profili bo'yicha")}</div>
+				<span class="kj-lbl">${__("yakshanba va bayram 0")}</span>
+			</div>
+			${b.map((x) => `
+			<div style="display:grid;grid-template-columns:76px 1fr 130px 110px;align-items:center;gap:9px;padding:3px 0">
+				<div style="font-size:11px;color:#5f6b76;font-weight:500${x.foiz >= mx ? ";color:#17632f;font-weight:700" : ""}">${x.boshi}–${x.oxiri} sana</div>
+				<div style="height:9px;border-radius:5px;background:var(--subtle-fg,#f1f3f5);overflow:hidden"><i style="display:block;height:100%;border-radius:5px;width:${x.foiz / mx * 100}%;background:${x.foiz >= mx ? "#17632f" : "#8fcca8"}"></i></div>
+				<div class="num" style="font-size:11px;color:#5f6b76;text-align:right"><b style="color:${x.foiz >= mx ? "#17632f" : "var(--text-color)"}">${x.foiz.toLocaleString("ru-RU")}%</b> · ${mln(x.summa)} mln</div>
+				<div class="num" style="font-size:10.5px;color:#8a949d;text-align:right">${x.ish_kunlari} ish kuni${x.ish_kunlari ? ` × <b style="color:#1366ae">${mln(x.summa / x.ish_kunlari)}</b>` : ""}</div>
+			</div>`).join("")}
+		</div>`;
+	}
+
+	function jlQisqaNom() {
+		const J = holat.jl;
+		const m = J.data.moddalar.find((x) => x.katalog === J.tanlangan);
+		const n = (m && m.nomi) || "";
+		return n.length > 11 ? n.slice(0, 10) + "…" : n;
+	}
+
+	function jlKalendar(ballar) {
+		const J = holat.jl, d = J.data;
+		const yaksh = new Set(d.yakshanbalar);
+		const bayram = new Set(d.bayramlar);
+		const lead = (dow(holat.oy, 1) + 6) % 7;
+		let cells = "";
+		for (let i = 0; i < lead; i++) cells += '<div class="kj-cell empty"></div>';
+		for (let k = 1; k <= d.kunlar; k++) {
+			const b = ballar[k] || { boshi: 0, inc: 0, out: 0, oxiri: 0 };
+			const off = yaksh.has(k) || bayram.has(k);
+			const otgan = k < d.bugun;
+			const chunk = J.tanlangan ? (J.taq[J.tanlangan] || {})[k] : null;
+			const bosiladi = J.tanlangan && !off && !otgan && !d.oy_yopilgan;
+			cells += `<div class="kj-cell ${off ? "off" : ""} ${b.oxiri < -0.009 ? "neg" : ""} ${otgan ? "past" : ""} ${bosiladi ? "tanlanadi" : ""}" ${bosiladi ? `data-kun="${k}"` : ""}>
+				<div class="kj-dh"><span class="kj-dn">${k}</span><span class="kj-dw">${WD[dow(holat.oy, k)]}${otgan ? " · fakt" : ""}</span></div>
+				${off ? `<span style="font-size:9.5px;color:#9aa4ac">${yaksh.has(k) ? "yakshanba" : "bayram"}</span>` : ""}
+				${chunk > 0.009 ? `<span class="kj-tag" data-tag="${k}">${esc(jlQisqaNom())} <input type="text" inputmode="decimal" data-chunk="${k}" value="${mlnQisqa(chunk)}"></span>` : ""}
+				${off ? `<div class="kj-ln end"><span>qoldiq</span><b class="num">${mln(b.oxiri)}</b></div>` : `
+				<div class="kj-ln"><span>boshi</span><b class="num">${mln(b.boshi)}</b></div>
+				<div class="kj-ln i"><span>kirim</span><b class="num">${b.inc > 0.01e6 ? "+" + mln(b.inc) : "0"}</b></div>
+				<div class="kj-ln o"><span>chiqim</span><b class="num">${b.out > 0.01e6 ? "−" + mln(b.out) : "0"}</b></div>
+				<div class="kj-ln end ${b.oxiri < -0.009 ? "bad" : ""}"><span>oxiri</span><b class="num">${mln(b.oxiri)}</b></div>`}
+			</div>`;
+		}
+		return `<div class="bp-card" style="padding:13px 15px 15px">
+			<div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:9px">
+				<div style="font-size:14px;font-weight:600">${esc(oyNomi(holat.oy))} kalendari</div>
+				<span class="kj-lbl">${__("katakda: kun boshi · kirim · chiqim · kun oxiri — mln so'm. Kirim o'tgan oy profilidan.")}</span>
+			</div>
+			<div class="kj-cal" style="margin-bottom:5px"><div class="kj-wh">Du</div><div class="kj-wh">Se</div><div class="kj-wh">Ch</div><div class="kj-wh">Pa</div><div class="kj-wh">Ju</div><div class="kj-wh">Sh</div><div class="kj-wh">Ya</div></div>
+			<div class="kj-cal">${cells}</div>
+		</div>`;
+	}
+
+	function jlMatritsa(ballar) {
+		const J = holat.jl, d = J.data;
+		const yaksh = new Set(d.yakshanbalar);
+		const bayram = new Set(d.bayramlar);
+		const kunlarRoy = [];
+		for (let k = 1; k <= d.kunlar; k++) kunlarRoy.push(k);
+		const off = (k) => yaksh.has(k) || bayram.has(k);
+
+		const head = `<tr><th class="kj-mn" style="text-align:left;padding:5px 9px !important">Modda</th>
+			<th class="r kj-w1">Oylik</th><th class="r kj-w1">Taqsim.</th><th class="r kj-w1">Qoldi</th>
+			${kunlarRoy.map((k) => `<th style="width:34px;${off(k) ? "background:var(--subtle-fg,#f1f3f5);color:#a7b0b8" : ""}"><span style="display:block;font-size:10.5px;font-weight:700">${k}</span><span style="display:block;font-size:8px">${WD[dow(holat.oy, k)]}</span></th>`).join("")}</tr>`;
+
+		const satrlar = d.moddalar.map((m) => {
+			const joy = jlModdaJami(m.katalog);
+			const qoldi = m.oylik - joy;
+			return `<tr data-modda-row="${esc(m.katalog)}" class="${J.tanlangan === m.katalog ? "sel" : ""}">
+				<td class="kj-mn"><div style="font-size:11.5px;font-weight:600;line-height:1.25">${esc(m.nomi)}</div>
+					<div style="font-size:9.5px;color:${Math.abs(qoldi) < 0.05e6 ? "#8a949d" : "#b42318"}">${Math.abs(qoldi) < 0.05e6 ? esc(m.taqsimot || "") : "TUGALLANMAGAN"}</div></td>
+				<td class="r num" style="font-weight:700">${mln(m.oylik)}</td>
+				<td class="r num">${mln(joy)}</td>
+				<td class="r num">${Math.abs(qoldi) < 0.05e6 ? '<span class="kj-ok">✓</span>' : `<span style="color:#b42318;font-weight:700;background:#fde8e6;border-radius:4px;padding:1px 5px">${mln(qoldi)}</span>`}</td>
+				${kunlarRoy.map((k) => {
+					const v = (J.taq[m.katalog] || {})[k] || 0;
+					const kulf = off(k) || k < d.bugun || d.oy_yopilgan;
+					return `<td class="c ${off(k) ? "off" : ""}"><input type="text" inputmode="decimal" data-mat="${esc(m.katalog)}:${k}" value="${mlnQisqa(v)}" ${kulf ? "disabled" : ""}></td>`;
+				}).join("")}
+			</tr>`;
+		}).join("");
+
+		const jamiOylik = d.moddalar.reduce((a, m) => a + m.oylik, 0);
+		const jamiJoy = d.moddalar.reduce((a, m) => a + jlModdaJami(m.katalog), 0);
+		const sumRow = `<tr class="kj-sum"><td class="kj-mn" style="cursor:default"><b>KUNLIK CHIQIM</b></td>
+			<td class="r num">${mln(jamiOylik)}</td><td class="r num">${mln(jamiJoy)}</td>
+			<td class="r num">${jamiOylik - jamiJoy > 0.05e6 ? `<span style="color:#b42318">${mln(jamiOylik - jamiJoy)}</span>` : "✓"}</td>
+			${kunlarRoy.map((k) => `<td class="tot num">${mlnQisqa(jlKunChiqim(k)) || ""}</td>`).join("")}</tr>`;
+		const incRow = `<tr class="kj-inc"><td class="kj-mn" style="cursor:default">Kirim prognozi</td>
+			<td class="r num" colspan="3">${mln(Object.values(d.kirim_kunlik).reduce((a, v) => a + v, 0))}</td>
+			${kunlarRoy.map((k) => `<td class="tot num">${mlnQisqa(d.kirim_kunlik[k] || 0) || ""}</td>`).join("")}</tr>`;
+		const balRow = `<tr class="kj-bal"><td class="kj-mn" style="cursor:default"><b>KUN OXIRI QOLDIQ</b><div style="font-size:9.5px;color:#8a949d;font-weight:400">boshi ${mln(d.boshlangich_qoldiq)} mln</div></td>
+			<td class="r num" colspan="3">oy oxiri <b style="color:${(ballar[d.kunlar] || {}).oxiri < 0 ? "#b42318" : "#17632f"}">${mln((ballar[d.kunlar] || {}).oxiri)}</b></td>
+			${kunlarRoy.map((k) => { const b = ballar[k]; return `<td class="tot num ${b && b.oxiri < -0.009 ? "negc" : ""}">${b ? mln(b.oxiri) : ""}</td>`; }).join("")}</tr>`;
+
+		return `<div class="bp-card" style="padding:0;overflow:hidden">
+			<div style="overflow:auto;max-height:70vh">
+				<table class="kj-mat"><thead>${head}</thead><tbody>${satrlar}${sumRow}${incRow}${balRow}</tbody></table>
+			</div>
+			<div style="padding:9px 14px;border-top:1px solid var(--border-color,#e2e6ea);font-size:11.5px;color:#5f6b76">
+				${__("Kataklar mln so'mda. Qator nomini bosib tanlang, tepadagi tugmalar bilan taqsimlang yoki katakka to'g'ridan-to'g'ri yozing. O'tgan kunlar va yakshanba/bayram qulflangan.")}
+			</div>
+		</div>`;
+	}
+
+	function jlUla() {
+		const J = holat.jl;
+		if (!J || !J.data) return;
+		$joy.find("[data-rejim]").on("click", function () {
+			J.rejim = $(this).attr("data-rejim");
+			chiz();
+		});
+		$joy.find("[data-amal]").on("click", function () { jlAmal($(this).attr("data-amal")); });
+
+		$joy.find("[data-modda]").on("click", function () {
+			const kod = $(this).attr("data-modda");
+			J.tanlangan = J.tanlangan === kod ? null : kod;
+			chiz();
+		});
+		$joy.find("[data-modda-row] .kj-mn").on("click", function () {
+			const kod = $(this).closest("tr").attr("data-modda-row");
+			J.tanlangan = J.tanlangan === kod ? null : kod;
+			chiz();
+		});
+
+		// kalendar: kun bosish — teng bo'lish toggle
+		$joy.find(".kj-cell[data-kun]").on("click", function (e) {
+			if ($(e.target).is("input")) return;
+			const k = parseInt($(this).attr("data-kun"), 10);
+			const kod = J.tanlangan;
+			const bor = jlTanlanganKunlar(kod);
+			const idx = bor.indexOf(k);
+			if (idx >= 0) bor.splice(idx, 1); else bor.push(k);
+			jlTengBolish(kod, bor.sort((a, b) => a - b));
+			J.ozgardi = true;
+			chiz();
+		});
+
+		// kalendar katak ichidagi qiymat tahriri (mln)
+		$joy.find("input[data-chunk]").on("click", (e) => e.stopPropagation())
+			.on("change", function () {
+				const k = parseInt($(this).attr("data-chunk"), 10);
+				const v = parseFloat(String($(this).val()).replace(",", ".")) || 0;
+				if (!J.taq[J.tanlangan]) J.taq[J.tanlangan] = {};
+				if (v > 0) J.taq[J.tanlangan][k] = v * 1e6;
+				else delete J.taq[J.tanlangan][k];
+				J.ozgardi = true;
+				chiz();
+			});
+
+		// matritsa kataklari
+		$joy.find("input[data-mat]").on("change", function () {
+			const [kod, kun] = $(this).attr("data-mat").split(":");
+			const v = parseFloat(String($(this).val()).replace(",", ".")) || 0;
+			if (!J.taq[kod]) J.taq[kod] = {};
+			if (v > 0) J.taq[kod][Number(kun)] = v * 1e6;
+			else delete J.taq[kod][Number(kun)];
+			J.ozgardi = true;
+			chiz();
+		});
+
+		$joy.find("[data-saqla]").on("click", () => {
+			frappe.call({
+				method: "target_zenit.target_zenit.api.budjet.joylashni_saqla",
+				args: { oy: holat.oy, taqsimot: J.taq },
+				freeze: true,
+				freeze_message: __("Saqlanmoqda…"),
+				callback(r) {
+					J.ozgardi = false;
+					frappe.show_alert({
+						message: __("Joylashtirish saqlandi ({0} yozuv) — Kunlik va 13 hafta endi shu taqsimot bilan ishlaydi",
+							[(r.message || {}).yozuvlar || 0]),
+						indicator: "green",
+					});
+					yukla(); // panel zanjiri (kunlik/13 hafta) ham yangilansin
+				},
+			});
+		});
+		$joy.find("[data-bekor]").on("click", () => {
+			frappe.confirm(__("Saqlanmagan o'zgarishlar bekor qilinsinmi?"), () => {
+				holat.jl = null;
+				chiz();
+			});
+		});
+	}
+
 	// --------------------------------------------------------------- hodisalar
 
 	function ulaView() {
@@ -868,7 +1285,11 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			.on("click.bpkun", "[data-day-nav]", function () {
 				kunniTanla(parseInt($(this).attr("data-day-nav"), 10));
 			})
-			.on("click.bpkun", '[data-act="tasdiqla"]', tasdiqlaDialog);
+			.on("click.bpkun", '[data-act="kassir"]', () => {
+				// IJRO faqat kassir bo'limida (maker-checker): kunlik — reja va tasdiq
+				holat.view = "kassir";
+				chiz();
+			});
 		$joy.find("[data-ceo-ok]").on("click", function () {
 			frappe.call({
 				method: "target_zenit.target_zenit.api.budjet.sorovni_tasdiqla",
@@ -1079,47 +1500,6 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 				dlg.get_field("party_type").refresh();
 			},
 		});
-	}
-
-	// ------------------------------------------------------------ tasdiqlash
-
-	function tasdiqlaDialog() {
-		const d = holat.data;
-		const bugunKun = Math.min(d.bugun, d.kunlar);
-		const bugun = d.days.find((x) => x.d === bugunKun);
-		const tolovlar = (bugun && bugun.rows || []).filter((r) => r.tolanadi > 0.009);
-		if (!tolovlar.length) {
-			frappe.msgprint(__("Bugun to'lanadigan so'rov yo'q"));
-			return;
-		}
-		const jami = tolovlar.reduce((a, r) => a + r.tolanadi, 0);
-		const dlg = new frappe.ui.Dialog({
-			title: __("Tasdiqlash — Kassa yozuvlari yaratiladi"),
-			primary_action_label: __("Tasdiqlash"),
-			primary_action() {
-				dlg.hide();
-				frappe.call({
-					method: "target_zenit.target_zenit.api.budjet.tasdiqlash",
-					args: { oy: holat.oy, kun: bugunKun },
-					freeze: true,
-					freeze_message: __("Kassa yozuvlari yaratilmoqda…"),
-					callback(r) {
-						const y = (r.message && r.message.yaratilgan) || [];
-						frappe.show_alert({
-							message: __("{0} ta Kassa yozuvi yaratildi va submit qilindi", [y.length]),
-							indicator: "green",
-						});
-						yukla();
-					},
-				});
-			},
-		});
-		dlg.$body.html(`
-			<div class="bp-note" style="margin-bottom:10px">Quyidagi to'lovlardan <b>Kassa</b> yozuvlari yaratiladi va submit qilinadi (Payment Entry / Journal Entry Kassa'ning o'zi chiqaradi). <b style="color:#b42318">Bu qadam qaytarib bo'lmaydi.</b></div>
-			<table class="bp-table"><thead><tr><th style="text-align:left">To'lov</th><th style="text-align:left">Kassa</th><th>Summa, mln</th></tr></thead>
-			<tbody>${tolovlar.map((r) => `<tr><td class="l">${esc(r.nomi)}${r.st === "qisman" ? ' <span class="bp-chipst c-amb">qisman</span>' : ""}</td><td class="l">${esc(r.mop || "")}</td><td class="num" style="text-align:right">${mln(r.tolanadi)}</td></tr>`).join("")}
-			<tr class="sec"><td class="l">Jami</td><td></td><td class="num" style="text-align:right">${mln(jami)}</td></tr></tbody></table>`);
-		dlg.show();
 	}
 
 	// ----------------------------------------------------------------- start

@@ -22,7 +22,6 @@ JOYLASHUV = {
 			{"label": "Budjet paneli", "type": "Page", "link_to": "budjet-paneli", "color": "Blue"},
 			{"label": "Kassir navbati", "type": "Page", "link_to": "kassir-navbati", "color": "Green"},
 			{"label": "Yillik Budjet", "type": "DocType", "link_to": "Yillik Budjet", "doc_view": "List", "color": "Green"},
-			{"label": "Kunlarga joylashtirish", "type": "Page", "link_to": "kunlarga-joylash", "color": "Orange"},
 			{"label": "To'lov so'rovlari", "type": "DocType", "link_to": "Tolov Sorovi", "doc_view": "List", "color": "Orange"},
 			{"label": "Virement (ko'chirish)", "type": "DocType", "link_to": "Virement", "doc_view": "List", "color": "Yellow"},
 			{"label": "Prognoz (rolling)", "type": "DocType", "link_to": "Prognoz", "doc_view": "List", "color": "Cyan"},
@@ -39,10 +38,53 @@ JOYLASHUV = {
 			{"label": "Kassir navbati", "type": "Page", "link_to": "kassir-navbati", "color": "Green"},
 			{"label": "Budjet paneli", "type": "Page", "link_to": "budjet-paneli", "color": "Blue"},
 			{"label": "To'lov so'rovlari", "type": "DocType", "link_to": "Tolov Sorovi", "doc_view": "List", "color": "Orange"},
-			{"label": "Kunlarga joylashtirish", "type": "Page", "link_to": "kunlarga-joylash", "color": "Orange"},
 		],
 	},
 }
+
+# 2026-12-14: «Kunlarga joylashtirish» sahifasi budjet panelining «Joylash»
+# tabiga ko'chdi — eski yorliq va Page yozuvi olib tashlanadi.
+ESKI_YORLIQLAR = {"Kunlarga joylashtirish"}
+ESKI_SAHIFALAR = ("kunlarga-joylash",)
+
+
+def _eski_yorliqlarni_ochir(nom):
+	if not frappe.db.exists("Workspace", nom):
+		return
+	ws = frappe.get_doc("Workspace", nom)
+	ozgardi = False
+
+	qoladigan = [s for s in ws.shortcuts if s.label not in ESKI_YORLIQLAR]
+	if len(qoladigan) != len(ws.shortcuts):
+		ws.set("shortcuts", qoladigan)
+		ozgardi = True
+
+	try:
+		blocks = json.loads(ws.content or "[]")
+	except Exception:
+		blocks = []
+	yangi_bloklar = [
+		b for b in blocks
+		if not (
+			b.get("type") == "shortcut"
+			and (b.get("data") or {}).get("shortcut_name") in ESKI_YORLIQLAR
+		)
+	]
+	if len(yangi_bloklar) != len(blocks):
+		ws.content = json.dumps(yangi_bloklar)
+		ozgardi = True
+
+	if ozgardi:
+		ws.flags.ignore_permissions = True
+		ws.save()
+		print(f"{nom}: eski '{'/'.join(ESKI_YORLIQLAR)}' yorlig'i olib tashlandi")
+
+
+def _eski_sahifalarni_ochir():
+	for sahifa in ESKI_SAHIFALAR:
+		if frappe.db.exists("Page", sahifa):
+			frappe.delete_doc("Page", sahifa, force=True, ignore_permissions=True)
+			print(f"Page o'chirildi (panel tabiga ko'chgan): {sahifa}")
 
 
 def _workspacega_joyla(nom, cfg):
@@ -104,7 +146,9 @@ def _workspacega_joyla(nom, cfg):
 
 def after_migrate():
 	try:
+		_eski_sahifalarni_ochir()
 		for nom, cfg in JOYLASHUV.items():
+			_eski_yorliqlarni_ochir(nom)
 			_workspacega_joyla(nom, cfg)
 	except Exception:
 		frappe.log_error(frappe.get_traceback(), "budjet_workspace after_migrate")
