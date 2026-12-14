@@ -351,6 +351,11 @@ def get_debitorka():
 # ===========================================================================
 # Investorlarga chiqqan to'lovlar — o'quvchi qarzini KASSASIZ yopgan JE'lar
 # ===========================================================================
+# kursni yaxlitlash JE'lari (tiyin-so'm) bu bo'limga kirmasin
+JE_MIN = 1000.0
+OILA_KAT = "Oilaviy o'tkazma (o'quvchi -> o'quvchi)"
+
+
 def _je_chiqimlar(rmap):
     """Nachisleniyadan keyin Journal Entry bilan investor hisobiga o'tkazilgan
     (investor farzandlari, yordam pullari va h.k.) summalar.
@@ -358,7 +363,16 @@ def _je_chiqimlar(rmap):
     Mexanizm: JE o'quvchi Receivable'ini KREDITLAYDI (qarz yopiladi, kassaga pul
     tushmaydi) va qarshi DEBET investor mijoz hisobiga tushadi. Yo'nalish =
     qarshi oyoqning kontragenti (yoki hisobi); bir JE'da bir nechta qarshi oyoq
-    bo'lsa, summa debet ulushiga proportsional bo'linadi."""
+    bo'lsa, summa debet ulushiga proportsional bo'linadi.
+
+    Shovqin filtrlari (2026-12-14):
+      * JE_MIN dan kichik kredit — valyuta kursi YAXLITLASH yozuvi, hisobga
+        olinmaydi (5219 Exchange Gain/Loss va "Aniqlanmagan" bo'laklari shundan
+        chiqardi: summalari 18-500 so'm edi);
+      * partiyasiz DAROMAD/XARAJAT oyog'i (5219 kabi) yo'nalish bo'la olmaydi;
+      * qarshi tomoni O'QUVCHI (customer_group='Student') bo'lsa — bu investor
+        emas, oilaviy o'tkazma (investor hisoblari alohida guruhlarda:
+        "Investor ..." bilan boshlanadi)."""
     bosh = {"jami": 0.0, "soni": 0, "kategoriyalar": [], "royxat": []}
     kredit = frappe.db.sql(
         """SELECT je.name, je.posting_date, je.user_remark, jea.party,
@@ -368,7 +382,7 @@ def _je_chiqimlar(rmap):
            JOIN `tabAccount` a ON a.name = jea.account AND a.account_type = 'Receivable'
            JOIN `tabCustomer` c ON c.name = jea.party AND c.customer_group = 'Student'
            WHERE jea.party_type = 'Customer' AND jea.account_currency = 'UZS'
-           GROUP BY je.name, jea.party HAVING net > 0.01""", as_dict=True)
+           GROUP BY je.name, jea.party HAVING net >= %s""", (JE_MIN,), as_dict=True)
     if not kredit:
         return bosh
     jes = tuple({r.name for r in kredit})
@@ -376,7 +390,10 @@ def _je_chiqimlar(rmap):
         """SELECT jea.parent, jea.account, jea.party_type, jea.party,
                   SUM(jea.debit_in_account_currency - jea.credit_in_account_currency) dr
            FROM `tabJournal Entry Account` jea
+           LEFT JOIN `tabAccount` a ON a.name = jea.account
            WHERE jea.parent IN %s
+             AND NOT (COALESCE(jea.party, '') = ''
+                      AND a.root_type IN ('Income', 'Expense'))
            GROUP BY jea.parent, jea.account, jea.party_type, jea.party
            HAVING dr > 0.01""", (jes,), as_dict=True)
     legs_by_je = defaultdict(list)
@@ -393,10 +410,13 @@ def _je_chiqimlar(rmap):
             cust_info[r.customer] = {"ism": r.student_name or r.student,
                                      "sinf": (r.sinf or "").strip() or "Sinfsiz"}
     kerak = ({r.party for r in kredit} - set(cust_info)) | counter_cust
-    cust_nom = {}
+    cust_nom, cust_guruh = {}, {}
     if kerak:
-        cust_nom = dict(frappe.db.sql(
-            "SELECT name, customer_name FROM `tabCustomer` WHERE name IN %s", (tuple(kerak),)))
+        for nm, c_nom, c_gr in frappe.db.sql(
+                """SELECT name, customer_name, customer_group FROM `tabCustomer`
+                   WHERE name IN %s""", (tuple(kerak),)):
+            cust_nom[nm] = c_nom
+            cust_guruh[nm] = c_gr
 
     def _yonalish(leg):
         if leg.party_type == "Customer" and leg.party:
@@ -411,8 +431,11 @@ def _je_chiqimlar(rmap):
     # "Investor Jalilov B investor farzandlari" va "Investor Jalilov B yordami" —
     # barcha jalilov yozuvlari shu ikkisiga jamlanadi ("yordam" belgisi hisob
     # nomida yoki JE izohida bo'lsa — yordami, aks holda farzandlari).
-    def _guruh(nom, izoh=""):
+    def _guruh(nom, izoh="", oilaviy=False):
         """Foydalanuvchi belgilagan 4 ta qat'iy kategoriya."""
+        if oilaviy:
+            # qarshi tomoni ham O'QUVCHI — investor emas, ota-ona/oila o'tkazmasi
+            return OILA_KAT
         t = (nom or "").lower()
         if "kamoliddin" in t:
             return "Investor Kamoliddin farzandlari"
@@ -424,7 +447,9 @@ def _je_chiqimlar(rmap):
         return nom  # kutilmagan yangi hisob — o'z nomi bilan ko'rinadi
 
     yon = defaultdict(lambda: {"jami": 0.0, "soni": 0})
-    royxat = []
+    # bir JE'ning bir nechta oyog'i BITTA kategoriyaga tushsa — bitta qator
+    # bo'lib birlashadi (aks holda bir o'quvchi bir sanada takror ko'rinardi)
+    qator = {}
     for r in kredit:
         inf = cust_info.get(r.party) or {"ism": cust_nom.get(r.party) or r.party, "sinf": "—"}
         lst = legs_by_je.get(r.name) or []
@@ -436,13 +461,27 @@ def _je_chiqimlar(rmap):
             if summa <= 0.01:
                 continue
             nom = _yonalish(leg)
-            kat = _guruh(nom, r.user_remark)
+            oilaviy = (leg.party_type == "Customer" and leg.party
+                       and cust_guruh.get(leg.party) == "Student")
+            kat = _guruh(nom, r.user_remark, oilaviy)
             yon[kat]["jami"] += summa
-            yon[kat]["soni"] += 1
-            royxat.append({"sana": str(r.posting_date), "oquvchi": inf["ism"], "sinf": inf["sinf"],
-                           "kategoriya": kat, "yonalish": nom,
-                           "izoh": (r.user_remark or "").strip()[:140],
-                           "summa": round(summa, 2), "je": r.name})
+            kalit = (r.name, r.party, kat)
+            q = qator.get(kalit)
+            if q:
+                q["summa"] += summa
+                if summa > q["_max"]:  # yo'nalish = eng katta ulushli oyoq
+                    q["_max"], q["yonalish"] = summa, nom
+            else:
+                yon[kat]["soni"] += 1
+                qator[kalit] = {"sana": str(r.posting_date), "oquvchi": inf["ism"],
+                                "sinf": inf["sinf"], "kategoriya": kat, "yonalish": nom,
+                                "izoh": (r.user_remark or "").strip()[:140],
+                                "summa": summa, "je": r.name, "_max": summa}
+    royxat = []
+    for q in qator.values():
+        q.pop("_max", None)
+        q["summa"] = round(q["summa"], 2)
+        royxat.append(q)
     royxat.sort(key=lambda x: (x["sana"], x["je"]), reverse=True)
     bosh["royxat"] = royxat[:800]
     bosh["kategoriyalar"] = sorted(
