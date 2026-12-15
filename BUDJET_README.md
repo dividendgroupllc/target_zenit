@@ -75,8 +75,11 @@ tugmasi o'sha ekranga olib o'tadi.
 
 ## Kunlik ish (buxgalter)
 
-1. Panel → **Kunlik** → «+ To'lov so'rovi». Maydonlar Kassa'dagidek
-   (tip kontragenta, schyot, kassa, summa). Qo'shimcha ikkitasi Kassa'ga o'tmaydi:
+1. Panel → **Kunlik** → «+ To'lov so'rovi». Maydonlar: tip kontragenta, kassa,
+   summa va **Xarajat moddasi (nima uchun)** — SCHYOT YOZILMAYDI: so'rov
+   yozuvchi (CEO, ta'minotchi) schyotni bilmaydi; to'lov paytida kassir uchun
+   schyot modda katalogidagi birinchi schyotdan AVTO qo'yiladi (Kassa'da).
+   Qo'shimcha ikkitasi Kassa'ga o'tmaydi:
    - `Muhimlik`: **Majburiy** (zaxiradan ham o'tadi) → **Muddatli** (zaxira
      saqlanadi; muddati kelganda avtomatik Majburiy) → **Suriladigan** (pul ortsa).
    - `Qisman to'lash mumkin`: pul yetmasa yetgani to'lanadi, qolgani ertaga.

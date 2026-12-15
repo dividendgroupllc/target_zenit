@@ -121,6 +121,7 @@
   },
   {
    "depends_on": "eval:doc.transaction_type=='Расход' && doc.party_type && doc.party_type!='Employee' && doc.party_type!='Customer'",
+   "description": "Ixtiyoriy — so'rov yozuvchi schyotni bilmasa bo'sh qoldiradi; to'lov paytida kassir uchun katalog moddasidagi birinchi schyot avto qo'yiladi",
    "fieldname": "expense_account",
    "fieldtype": "Link",
    "label": "Счет расходов",
@@ -175,12 +176,11 @@
    "read_only": 1
   },
   {
-   "description": "Avtomatik: katalog qoidalari bo'yicha topiladi — funds check shu moddaning oy limitiga qaraydi",
+   "description": "Nima uchun to'lov — budjet moddasi. Bo'sh qoldirilsa qoidalardan avto topiladi; funds check va to'lovdagi avto-schyot shu moddaga qaraydi",
    "fieldname": "katalog",
    "fieldtype": "Link",
-   "label": "Katalog moddasi",
-   "options": "Budjet Modda Katalogi",
-   "read_only": 1
+   "label": "Xarajat moddasi (katalog)",
+   "options": "Budjet Modda Katalogi"
   },
   {
    "default": "0",
@@ -275,7 +275,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-08 14:00:00.000000",
+ "modified": "2026-12-14 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "target_zenit",
  "name": "Tolov Sorovi",

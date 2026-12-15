@@ -1410,17 +1410,49 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			size: "large",
 		});
 		// qaysi CoA schyotlari hech bir moddaga bog'lanmagan — bog'lash ro'yxati
+		const yozadi = frappe.model.can_write("Oylik Budjet");
 		const kesim = Object.entries(t.schyot_kesim || {}).sort((a, b) => b[1].summa - a[1].summa);
 		const kesimJadval = kesim.length ? `
 			<div style="font-weight:700;font-size:11px;text-transform:uppercase;color:#8a949d;margin-bottom:5px">${__("Schyotlar kesimida — shu schyotlarni moddaga bog'lang")}</div>
-			<table class="bp-table" style="margin-bottom:14px"><thead><tr><th style="text-align:left">Schyot / kategoriya</th><th style="text-align:left">Tur</th><th>Yozuv</th><th>Summa, mln</th></tr></thead><tbody>
-				${kesim.map(([nom, k]) => `<tr><td class="l" style="font-weight:600">${esc(nom)}</td><td class="l">${k.tur === "kirim" ? "Kirim" : "Chiqim"}</td><td class="num" style="text-align:right">${k.soni}</td><td class="num" style="text-align:right;color:#9a5b00;font-weight:600">${mln(k.summa)}</td></tr>`).join("")}
+			<table class="bp-table" style="margin-bottom:14px"><thead><tr><th style="text-align:left">Schyot / kategoriya</th><th style="text-align:left">Tur</th><th>Yozuv</th><th>Summa, mln</th>${yozadi ? "<th></th>" : ""}</tr></thead><tbody>
+				${kesim.map(([nom, k], i) => `<tr><td class="l" style="font-weight:600">${esc(nom)}</td><td class="l">${k.tur === "kirim" ? "Kirim" : "Chiqim"}</td><td class="num" style="text-align:right">${k.soni}</td><td class="num" style="text-align:right;color:#9a5b00;font-weight:600">${mln(k.summa)}</td>${yozadi ? `<td style="text-align:right"><button class="bp-btn" data-bogla="${i}" style="min-height:26px;padding:0 10px;font-size:11.5px">${__("Bog'lash")}</button></td>` : ""}</tr>`).join("")}
 			</tbody></table>` : "";
 		dlg.$body.html(`
 			<div class="bp-note" style="margin-bottom:10px">Bu Kassa yozuvlari hech bir moddaga bog'lanmagan — modda qoidalarini (schyotlar, kirim turi, kontragent turi) to'ldiring. Oy oxirida bu ro'yxat bo'sh bo'lishi kerak.</div>
 			${kesimJadval}
 			<div style="font-weight:700;font-size:11px;text-transform:uppercase;color:#8a949d;margin-bottom:5px">${__("Oxirgi yozuvlar")}</div>
 			<table class="bp-table"><thead><tr><th style="text-align:left">Kun</th><th style="text-align:left">Tur</th><th style="text-align:left">Kim</th><th style="text-align:left">Schyot / kategoriya</th><th>Summa, mln</th></tr></thead><tbody>${rows}</tbody></table>`);
+
+		// «Bog'lash»: tanlangan manba (schyot/kirim turi) moddaga qoida bo'lib yoziladi
+		dlg.$body.find("[data-bogla]").on("click", function () {
+			const [nom, k] = kesim[parseInt($(this).attr("data-bogla"), 10)];
+			const moddalar = (holat.data.moddalar || [])
+				.filter((m) => m.turi === (k.tur === "kirim" ? "Tushum" : "Chiqim"));
+			if (!moddalar.length) return;
+			frappe.prompt(
+				{
+					fieldname: "modda", label: __("Qaysi moddaga"), fieldtype: "Select",
+					options: moddalar.map((m) => m.nomi), reqd: 1,
+				},
+				(q) => {
+					const m = moddalar.find((x) => x.nomi === q.modda);
+					frappe.call({
+						method: "target_zenit.target_zenit.api.budjet.taqsimlanmagan_bogla",
+						args: { oy: holat.oy, tur: k.tur, label: nom, modda: m.name },
+						freeze: true,
+						callback(r) {
+							dlg.hide();
+							frappe.show_alert({
+								message: __("«{0}» → «{1}» moddasiga bog'landi — fakt qayta hisoblanadi", [nom, (r.message || {}).modda || q.modda]),
+								indicator: "green",
+							});
+							yukla();
+						},
+					});
+				},
+				__("«{0}» ni moddaga bog'lash", [nom]), __("Bog'lash")
+			);
+		});
 		dlg.show();
 	}
 
@@ -1453,7 +1485,6 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 					onchange() {
 						if (dlg.__toldirilmoqda) return; // tahrir ochilishida tozalamaymiz
 						dlg.set_value("party", "");
-						dlg.set_value("expense_account", "");
 						dlg.refresh();
 					} },
 				{ fieldname: "party", label: "Kontragent", fieldtype: "Dynamic Link", options: "party_type",
@@ -1462,17 +1493,15 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 					default: (mavjud && mavjud.party) || "",
 					depends_on: "eval:['Customer','Supplier','Shareholder','Employee'].includes(doc.party_type)" },
 				{ fieldtype: "Column Break" },
-				{ fieldname: "expense_account", label: "Счет расходов", fieldtype: "Link", options: "Account",
-					default: (mavjud && mavjud.expense_account) || "",
-					depends_on: "eval:doc.transaction_type=='Расход' && doc.party_type && !['Employee','Customer'].includes(doc.party_type)",
-					get_query() {
-						const pt = dlg.get_value("party_type");
-						const filters = { company: frappe.defaults.get_default("company") || "Target Zenit" };
-						if (pt && !["Customer", "Supplier", "Shareholder", "Employee"].includes(pt)) {
-							filters.expense_group = pt;
-						}
-						return { query: "target_zenit.target_zenit.doctype.kassa.kassa.get_expense_accounts", filters };
-					} },
+				// Schyot (CoA) so'rovda YOZILMAYDI — so'rov yozuvchi (CEO, ta'minotchi)
+				// faqat «nima uchun»ni tanlaydi; schyotni to'lov paytida kassir oladi:
+				// modda katalogidagi birinchi schyot Kassa'ga avto qo'yiladi.
+				{ fieldname: "katalog", label: "Xarajat moddasi (nima uchun)", fieldtype: "Link",
+					options: "Budjet Modda Katalogi",
+					default: (mavjud && mavjud.katalog) || "",
+					depends_on: "eval:doc.transaction_type=='Расход'",
+					description: "Bo'sh qoldirilsa qoidalardan avto topiladi. Schyot (CoA) to'lov paytida shu moddaning katalogidan avtomatik olinadi.",
+					get_query: () => ({ filters: { turi: "Chiqim", faol: 1 } }) },
 				{ fieldname: "payment_category", label: "Kirim turi", fieldtype: "Select",
 					options: ["O'quv to'lovi", "Kitob", "Forma", "Yotoqxona"],
 					default: (mavjud && mavjud.payment_category) || "O'quv to'lovi",

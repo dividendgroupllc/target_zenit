@@ -129,14 +129,16 @@
    "description": "Chiqim moddasi uchun: har qatorda bitta xarajat schyoti to'liq nomi (masalan: 5231 - Oziq-ovqat mahsulotlari - TZ). Kassa yozuvi shu schyotlardan biriga tushsa — fakt shu moddaga yoziladi.",
    "fieldname": "schyotlar",
    "fieldtype": "Small Text",
-   "label": "Xarajat schyotlari"
+   "label": "Xarajat schyotlari",
+   "allow_on_submit": 1
   },
   {
    "description": "Schyot bo'yicha topilmasa: Kassa'dagi kontragent turi bo'yicha bog'lash (masalan Oylik = Employee, Vozvrat = Customer chiqimi)",
    "fieldname": "party_turi",
    "fieldtype": "Select",
    "label": "Kontragent turi bo'yicha",
-   "options": "\nEmployee\nCustomer\nSupplier\nShareholder"
+   "options": "\nEmployee\nCustomer\nSupplier\nShareholder",
+   "allow_on_submit": 1
   },
   {
    "fieldname": "column_break_2",
@@ -147,24 +149,27 @@
    "fieldname": "kirim_turi",
    "fieldtype": "Select",
    "label": "Kirim turi",
-   "options": "\nO'quv to'lovi\nO'quv to'lovi va Yotoqxona\nForma\nKitob\nYotoqxona\nElektr zaryad\nInvestor\nBoshqa"
+   "options": "\nO'quv to'lovi\nO'quv to'lovi va Yotoqxona\nForma\nKitob\nYotoqxona\nElektr zaryad\nInvestor\nBoshqa",
+   "allow_on_submit": 1
   },
   {
    "description": "Ixtiyoriy: Kassa izohida shu so'z uchrasa — shu moddaga bog'lanadi (schyot/kategoriya topilmaganda)",
    "fieldname": "kalit",
    "fieldtype": "Data",
-   "label": "Kalit so'z (izohda)"
+   "label": "Kalit so'z (izohda)",
+   "allow_on_submit": 1
   },
   {
    "description": "Ixtiyoriy filtr: har qatorda bitta Mode of Payment nomi — faqat shu kassalardagi yozuvlar hisobga olinadi",
    "fieldname": "kassalar",
    "fieldtype": "Small Text",
-   "label": "Kassalar (filtr)"
+   "label": "Kassalar (filtr)",
+   "allow_on_submit": 1
   }
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-12-06 12:00:00.000000",
+ "modified": "2026-12-15 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "target_zenit",
  "name": "Budjet Moddasi",

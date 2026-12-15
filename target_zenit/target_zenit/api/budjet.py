@@ -157,6 +157,7 @@ def _qoidalar(budjet):
 				"party_turi": m.party_turi or "",
 				"kalit": (m.kalit or "").strip().lower(),
 				"kassalar": set(qatorlar(m.kassalar)),
+				"katalog": m.katalog or "",
 			}
 		)
 	return qoida
@@ -323,6 +324,7 @@ def _sorovlar(oy, mop_valyuta, kurs):
 			"name", "sana", "transaction_type", "party_type", "party",
 			"expense_account", "payment_category", "mode_of_payment", "summa",
 			"tolangan_summa", "muhimlik", "muddat", "qisman_mumkin", "izoh", "holat",
+			"katalog",
 		],
 	)
 	for r in rows:
@@ -427,11 +429,14 @@ def _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, otgan_pro
 	plan_muhimlik = plan_muhimlik or {}
 	joylashuv = joylashuv or {}
 
-	# Har moddaga ochiq so'rovlar jami (taqsimotdan ayirish uchun)
+	# Har moddaga ochiq so'rovlar jami (taqsimotdan ayirish uchun).
+	# So'rovda katalog (qo'lda yoki avto) bo'lsa — modda shu orqali topiladi:
+	# so'rov yozuvchi schyot yozmasa ham bog'lam buzilmaydi.
 	qoidalar = _qoidalar(budjet)
+	kat_qoida = {q["katalog"]: q for q in qoidalar if q["katalog"]}
 	sorov_modda = {}
 	for s in sorovlar:
-		q = _yozuv_moddasi(s, qoidalar)
+		q = kat_qoida.get(s.get("katalog")) or _yozuv_moddasi(s, qoidalar)
 		s.modda = q["name"] if q else None
 		s.modda_nomi = q["nomi"] if q else ""
 		if q:
@@ -1006,6 +1011,10 @@ def sorov_moddasini_top(sorov):
 	budjet = _budjetni_top(oy)
 	if not budjet:
 		return ""
+	if sorov.katalog:
+		for m in budjet.moddalar:
+			if m.katalog == sorov.katalog:
+				return m.nomi
 	q = _yozuv_moddasi(
 		{
 			"transaction_type": sorov.transaction_type,
@@ -1018,6 +1027,84 @@ def sorov_moddasini_top(sorov):
 		_qoidalar(budjet),
 	)
 	return q["nomi"] if q else ""
+
+
+@frappe.whitelist()
+def taqsimlanmagan_bogla(oy, tur, label, modda):
+	"""Taqsimlanmagan Kassa yozuvlari manbasini budjet moddasiga bog'lash.
+
+	Panel «Taqsimlanmagan» dialogidagi «Bog'lash» tugmasi. `label` —
+	_fakt_yigish'dagi schyot_label: chiqimda CoA schyot nomi yoki
+	"Schyotsiz · <party_type>", kirimda kirim turi (payment_category).
+	Budjet submitted bo'lgani uchun qoida maydoni db orqali yoziladi
+	(maydonlar allow_on_submit — bu buxgalteriya summasiga ta'sir qilmaydi,
+	faqat fakt-matching qoidasi).
+	"""
+	if not frappe.has_permission("Oylik Budjet", "write"):
+		frappe.throw(_("Oylik Budjetga yozish huquqi kerak"), frappe.PermissionError)
+	budjet = _budjetni_top(oy)
+	if not budjet:
+		frappe.throw(_("{0} uchun budjet topilmadi").format(oy))
+	qator = next((m for m in budjet.moddalar if m.name == modda), None)
+	if not qator:
+		frappe.throw(_("Modda topilmadi"))
+
+	label = (label or "").strip()
+	kerakli_turi = "Tushum" if tur == "kirim" else "Chiqim"
+	if qator.turi != kerakli_turi:
+		frappe.throw(_("«{0}» {1} moddasi — bu yozuvlar {2}").format(
+			qator.nomi, qator.turi, kerakli_turi))
+	if label.startswith("Kirim · "):
+		frappe.throw(_(
+			"Bu kirim kontragent turi bo'yicha keladi — moddaning «Kirim turi» "
+			"qoidasini (masalan, Investor) formada sozlang"
+		))
+
+	if tur == "kirim":
+		for m in budjet.moddalar:
+			if m.turi == "Tushum" and m.name != qator.name and (
+				m.kirim_turi == label
+				or (m.kirim_turi == "O'quv to'lovi va Yotoqxona"
+					and label in ("O'quv to'lovi", "Yotoqxona"))
+			):
+				frappe.throw(_("«{0}» allaqachon «{1}» moddasiga bog'langan").format(label, m.nomi))
+		maydon, qiymat = "kirim_turi", label
+	elif label.startswith("Schyotsiz · "):
+		party = label.split("· ", 1)[1].strip()
+		if party not in ("Employee", "Customer", "Supplier", "Shareholder"):
+			frappe.throw(_("Kontragent turi bo'yicha bog'lab bo'lmaydi: {0}").format(party))
+		for m in budjet.moddalar:
+			if m.turi == "Chiqim" and m.name != qator.name and m.party_turi == party:
+				frappe.throw(_("«{0}» allaqachon «{1}» moddasiga bog'langan").format(party, m.nomi))
+		maydon, qiymat = "party_turi", party
+	else:
+		if not frappe.db.exists("Account", label):
+			frappe.throw(_("Schyot topilmadi: {0}").format(label))
+		for m in budjet.moddalar:
+			if m.turi == "Chiqim" and label in set(qatorlar(m.schyotlar)):
+				if m.name == qator.name:
+					return {"modda": qator.nomi, "maydon": "schyotlar"}
+				frappe.throw(_("«{0}» allaqachon «{1}» moddasiga bog'langan").format(label, m.nomi))
+		maydon = "schyotlar"
+		bor = (qator.schyotlar or "").rstrip()
+		qiymat = (bor + "\n" if bor else "") + label
+
+	frappe.db.set_value("Budjet Moddasi", qator.name, maydon, qiymat, update_modified=False)
+
+	# katalogga ham aks ettirish — so'rov matching / funds check bir xil yursin
+	if qator.katalog and frappe.db.exists("Budjet Modda Katalogi", qator.katalog):
+		k = frappe.get_doc("Budjet Modda Katalogi", qator.katalog)
+		if maydon == "schyotlar":
+			if label not in set(qatorlar(k.schyotlar)):
+				k_bor = (k.schyotlar or "").rstrip()
+				frappe.db.set_value(
+					"Budjet Modda Katalogi", k.name, "schyotlar",
+					(k_bor + "\n" if k_bor else "") + label, update_modified=False,
+				)
+		elif not k.get(maydon):
+			frappe.db.set_value("Budjet Modda Katalogi", k.name, maydon, qiymat, update_modified=False)
+
+	return {"modda": qator.nomi, "maydon": maydon}
 
 
 # ------------------------------------------- commitment control (funds check)
@@ -1903,11 +1990,42 @@ def sorovni_tola(name, summa=None):
 			"tolangan_summa": sorov.tolangan_summa}
 
 
+def _sorov_schyoti(sorov, company):
+	"""To'lov paytidagi xarajat schyoti (CoA).
+
+	So'rov yozuvchi (CEO, ta'minotchi...) schyotni bilmaydi — so'rovda schyot
+	bo'sh bo'lsa, so'rov MODDASINING katalogidagi birinchi schyot avto olinadi.
+	Schyot kerak bo'lib (xarajat papkasi) topilmasa — tushunarli xato.
+	"""
+	if sorov.expense_account or sorov.transaction_type != "Расход":
+		return sorov.expense_account
+	schyot = None
+	if sorov.katalog:
+		roy = qatorlar(
+			frappe.db.get_value("Budjet Modda Katalogi", sorov.katalog, "schyotlar") or ""
+		)
+		if roy:
+			schyot = roy[0]
+	if not schyot:
+		from target_zenit.target_zenit.doctype.kassa.kassa import is_expense_party_type
+
+		if is_expense_party_type(sorov.party_type, company):
+			frappe.throw(
+				_(
+					"{0} uchun xarajat schyoti topilmadi: so'rovda schyot yo'q, "
+					"modda katalogida ({1}) ham schyot yozilmagan. Katalog moddasiga "
+					"schyot kiriting yoki so'rovga schyot qo'ying."
+				).format(sorov.name, sorov.katalog or "modda tanlanmagan")
+			)
+	return schyot
+
+
 def _sorovdan_kassa(sorov, tolov_native, sana, company):
 	"""Bitta so'rovdan Kassa yozuvi yaratib submit qilish + so'rov holatini yangilash.
 
 	tolov_native — kassa valyutasida (USD kassada dollarda). Kassa'ning o'zi
-	Payment Entry / Journal Entry chiqaradi.
+	Payment Entry / Journal Entry chiqaradi. Schyot so'rovda bo'lmasa —
+	katalogdan avto (_sorov_schyoti).
 	"""
 	kassa = frappe.get_doc(
 		{
@@ -1919,7 +2037,7 @@ def _sorovdan_kassa(sorov, tolov_native, sana, company):
 			"mode_of_payment": sorov.mode_of_payment,
 			"party_type": sorov.party_type,
 			"party": sorov.party,
-			"expense_account": sorov.expense_account,
+			"expense_account": _sorov_schyoti(sorov, company),
 			"payment_category": sorov.payment_category
 			if (sorov.transaction_type == "Приход" and sorov.party_type == "Customer")
 			else None,

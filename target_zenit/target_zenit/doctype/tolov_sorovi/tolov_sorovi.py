@@ -82,25 +82,25 @@ class TolovSorovi(Document):
 				frappe.throw(_("Kirimda kontragent (o'quvchi) tanlanishi kerak"))
 			return
 
-		# Расход
+		# Расход. Schyot (CoA) so'rovda MAJBURIY EMAS — so'rov yozuvchi (CEO,
+		# ta'minotchi) schyotni bilmaydi; to'lov paytida kassir uchun schyot
+		# modda katalogidan avto olinadi (_sorov_schyoti). Yozilgan bo'lsa —
+		# papkaga mosligi tekshiriladi.
 		if pt in BASE_PARTY_TYPES:
 			if not self.party:
 				frappe.throw(_("Kontragent tanlanishi kerak ({0})").format(pt))
-			if pt in ("Supplier", "Shareholder") and not self.expense_account:
-				frappe.throw(_("{0} uchun xarajat schyoti tanlanishi kerak").format(pt))
 		else:
-			# xarajat guruhi (papka) — schyot shart, kontragent so'ralmaydi
+			# xarajat guruhi (papka) — kontragent so'ralmaydi
 			if not is_expense_party_type(pt, self.company):
 				frappe.throw(
 					_("Tip kontragenta noto'g'ri: {0} (Kassa'dagidek bo'lishi kerak)").format(pt)
 				)
-			if not self.expense_account:
-				frappe.throw(_("Xarajat schyoti tanlanishi kerak"))
-			guruh = frappe.db.get_value("Account", self.expense_account, "parent_account")
-			if guruh != pt:
-				frappe.throw(
-					_("Schyot {0} \"{1}\" guruhiga tegishli emas").format(self.expense_account, pt)
-				)
+			if self.expense_account:
+				guruh = frappe.db.get_value("Account", self.expense_account, "parent_account")
+				if guruh != pt:
+					frappe.throw(
+						_("Schyot {0} \"{1}\" guruhiga tegishli emas").format(self.expense_account, pt)
+					)
 
 	def moddaga_bogla(self):
 		"""Budjet moddasini avtomatik topish (xatoga yo'l qo'ymaslik uchun jim)."""
@@ -128,10 +128,22 @@ class TolovSorovi(Document):
 			sorov_katalogini_top,
 		)
 
-		self.katalog = sorov_katalogini_top(self)
+		# QO'LDA tanlangan modda ustun: so'rov yozuvchi (CEO, ta'minotchi) schyotni
+		# bilmaydi, u faqat «nima uchun»ni (moddani) tanlaydi; bo'sh bo'lsa — avto.
+		if not (self.katalog and frappe.db.exists("Budjet Modda Katalogi", self.katalog)):
+			self.katalog = sorov_katalogini_top(self)
 		self.budjetdan_tashqari = 0
 		if self.transaction_type != "Расход" or self.holat in ("To'landi", "Bekor"):
 			return
+
+		if not self.katalog and not self.expense_account:
+			frappe.msgprint(
+				_(
+					"So'rov hech bir budjet moddasiga bog'lanmadi — «Xarajat moddasi»ni "
+					"tanlang: funds check va to'lovdagi schyot shu moddadan olinadi"
+				),
+				indicator="orange",
+			)
 
 		natija = funds_check(self)
 		if not natija["bor"]:
