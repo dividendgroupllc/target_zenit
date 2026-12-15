@@ -1033,6 +1033,135 @@ def oqituvchi_parollari_fayl(person_type="Instructor"):
 
 
 @frappe.whitelist()
+def guruhlar_royxati(txt=None):
+	"""Guruh tanlagich uchun ro'yxat: [{value, description}] — a'zo soni bilan.
+
+	Nega alohida usul: tugma MultiSelectList bilan ishlaydi, unga oddiy
+	Link so'rovi emas, tayyor ro'yxat kerak. A'zosi yo'q guruhlar ham
+	ko'rinadi — operator nega bo'sh chiqqanini darhol tushunsin.
+	"""
+	frappe.only_for(PAROL_KORUVCHI)
+	rows = frappe.get_all("Student Group", fields=["name"], order_by="name",
+	                      limit_page_length=0)
+	azo = _guruh_azo_sonlari()
+	out = []
+	for r in rows:
+		if txt and txt.lower() not in r.name.lower():
+			continue
+		out.append({"value": r.name, "description": f"{azo.get(r.name, 0)} o'quvchi"})
+	return out
+
+
+def _guruh_azo_sonlari():
+	rows = frappe.db.sql(
+		"""
+		SELECT sgs.parent AS guruh, COUNT(*) AS soni
+		FROM `tabStudent Group Student` sgs
+		INNER JOIN `tabStudent` s ON s.name = sgs.student
+		WHERE sgs.active = 1 AND s.enabled = 1
+		  AND IFNULL(s.date_of_leaving, '0001-01-01') <= '0001-01-01'
+		GROUP BY sgs.parent
+		""",
+		as_dict=True,
+	)
+	return {r.guruh: r.soni for r in rows}
+
+
+@frappe.whitelist()
+def guruh_parollari_fayl(guruhlar, faqat_faol=1):
+	"""Tanlangan GURUH(lar) o'quvchilarining login/parolini Excelga chiqaradi.
+
+	Masalan «ENGLISH 6-7 High» yoki «MATH 6-7 Middle» guruhini tanlab,
+	o'sha guruh a'zolarining kirish ma'lumotlarini bitta faylga oladi.
+	Bir nechta guruh tanlansa — har biri ALOHIDA varaq emas, bitta
+	ro'yxat, «Guruh» ustuni bilan (sinf rahbarlariga filtrlab berish oson).
+
+	PAROL: [[oqituvchi_parollari_fayl]] bilan bir xil — `initial_password`
+	prod shifrlash kaliti bilan yozilgan, shuning uchun faylni PRODDA
+	yarating, lokal nusxada parol ustuni bo'sh chiqadi.
+	"""
+	frappe.only_for(PAROL_KORUVCHI)
+	from frappe.utils import today
+	from frappe.utils.xlsxutils import make_xlsx
+
+	if isinstance(guruhlar, str):
+		guruhlar = frappe.parse_json(guruhlar) if guruhlar.strip().startswith("[") else [guruhlar]
+	guruhlar = [g for g in (guruhlar or []) if g]
+	if not guruhlar:
+		frappe.throw(frappe._("Kamida bitta guruh tanlang."))
+
+	shart = "AND sgs.active = 1 AND s.enabled = 1 AND IFNULL(s.date_of_leaving, '0001-01-01') <= '0001-01-01'"
+	if not int(faqat_faol or 0):
+		shart = ""
+
+	azolar = frappe.db.sql(
+		f"""
+		SELECT sgs.parent AS guruh, s.name AS student, s.student_name AS ism
+		FROM `tabStudent Group Student` sgs
+		INNER JOIN `tabStudent` s ON s.name = sgs.student
+		WHERE sgs.parent IN %(guruhlar)s {shart}
+		ORDER BY sgs.parent, s.student_name
+		""",
+		{"guruhlar": guruhlar},
+		as_dict=True,
+	)
+
+	# Login/parol — Moodle User Link'dan (o'quvchining `reference_name`si
+	# bo'yicha). Bitta so'rov bilan xarita yasaymiz: har o'quvchi uchun
+	# alohida get_all qilish 100+ a'zoli guruhda sekin bo'lardi.
+	studentlar = list({a.student for a in azolar})
+	xarita = {}
+	if studentlar:
+		for l in frappe.get_all(
+			"Moodle User Link",
+			filters={"person_type": "Student", "reference_name": ["in", studentlar]},
+			fields=["name", "reference_name", "moodle_username", "moodle_email", "status"],
+			limit_page_length=0,
+		):
+			xarita[l.reference_name] = l
+
+	data = [["№", "Guruh", "F.I.Sh.", "O'quvchi ID", "Login", "Parol", "Email", "Holat"]]
+	parolsiz = 0
+	akkauntsiz = 0
+	for i, a in enumerate(azolar, 1):
+		l = xarita.get(a.student)
+		parol = ""
+		if l:
+			doc = frappe.get_doc("Moodle User Link", l.name)
+			parol = doc.get_password("initial_password", raise_exception=False) or ""
+		else:
+			akkauntsiz += 1
+		if l and not parol:
+			parolsiz += 1
+		data.append([
+			i, a.guruh, a.ism or "", a.student,
+			(l or {}).get("moodle_username") or "",
+			parol,
+			(l or {}).get("moodle_email") or "",
+			(l or {}).get("status") or ("akkaunt yo'q" if not l else ""),
+		])
+
+	xlsx = make_xlsx(data, "Login-parol")
+	nom = guruhlar[0] if len(guruhlar) == 1 else f"{len(guruhlar)}_guruh"
+	fname = f"Login_parol_{_fayl_nomi(nom)}_{today()}.xlsx"
+	f = frappe.get_doc({
+		"doctype": "File",
+		"file_name": fname,
+		"is_private": 1,
+		"content": xlsx.getvalue(),
+	}).insert(ignore_permissions=True)
+	return {
+		"file_url": f.file_url, "fayl": fname, "soni": len(azolar),
+		"parolsiz": parolsiz, "akkauntsiz": akkauntsiz, "guruhlar": guruhlar,
+	}
+
+
+def _fayl_nomi(matn):
+	"""Guruh nomini fayl nomiga yaroqli ko'rinishga keltiradi."""
+	return re.sub(r"[^0-9A-Za-z_-]+", "_", (matn or "").strip()).strip("_") or "guruh"
+
+
+@frappe.whitelist()
 def preview(limit=10):
 	"""Moodle'ga MUROJAAT QILMASDAN nima yuborilishini ko'rsatadi.
 

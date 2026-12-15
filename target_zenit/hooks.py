@@ -64,6 +64,8 @@ doctype_js = {
 	"Student": "public/js/student_tarif.js",
 	# Sales Invoice -> "Kassa (to'lov)" tugmasi (nachisleniyadan kassaga o'tish)
 	"Sales Invoice": "public/js/sales_invoice_kassa.js",
+	# Guruh kartochkasida "Login/parol (Excel)" tugmasi
+	"Student Group": "public/js/student_group_parol.js",
 }
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}

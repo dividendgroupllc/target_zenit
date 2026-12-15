@@ -155,6 +155,62 @@ frappe.ui.form.on("Moodle Settings", {
 			});
 		}, __("Login/Parol"));
 
+		// --- GURUH bo'yicha o'quvchi login/parollari ---
+		// Nega alohida tugma: butun maktabni bitta faylga olish o'rniga
+		// «ENGLISH 6-7 High» kabi bitta guruhni tanlab, o'sha ro'yxatni
+		// sinf rahbari/o'qituvchiga berish kerak.
+		frm.add_custom_button(__("Guruh o'quvchilari login/parol (Excel)"), () => {
+			frappe.prompt(
+				[
+					{
+						fieldname: "guruhlar",
+						label: __("Guruh(lar)"),
+						fieldtype: "MultiSelectList",
+						reqd: 1,
+						description: __("Bir nechta guruh tanlash mumkin — hammasi bitta faylga, «Guruh» ustuni bilan tushadi."),
+						get_data: (txt) =>
+							frappe.xcall(
+								"target_zenit.integrations.moodle.guruhlar_royxati",
+								{ txt: txt }
+							),
+					},
+					{
+						fieldname: "faqat_faol",
+						label: __("Faqat faol o'quvchilar"),
+						fieldtype: "Check",
+						default: 1,
+					},
+				],
+				(v) => {
+					frappe.call({
+						method: "target_zenit.integrations.moodle.guruh_parollari_fayl",
+						args: { guruhlar: v.guruhlar, faqat_faol: v.faqat_faol },
+						freeze: true,
+						freeze_message: __("Fayl tayyorlanmoqda..."),
+						callback: (r) => {
+							const m = r.message || {};
+							if (!m.file_url) return;
+							window.open(m.file_url);
+							let msg = __("{0} ta o'quvchi faylga chiqarildi.", [m.soni]);
+							if (m.akkauntsiz)
+								msg += "<br>" + __("{0} tasida Moodle akkaunti yo'q (sinxronni yurgizing).", [m.akkauntsiz]);
+							if (m.parolsiz)
+								msg += "<br>" + __("{0} tasida parol bo'sh (parol prod shifrlash kaliti bilan — faylni PRODDA yarating).", [m.parolsiz]);
+							frappe.msgprint({
+								title: __("Fayl tayyor"),
+								indicator: m.parolsiz || m.akkauntsiz || !m.soni ? "orange" : "green",
+								message:
+									msg +
+									`<br><br><a href="${m.file_url}" download>⬇ ${frappe.utils.escape_html(m.fayl || "yuklab olish")}</a>`,
+							});
+						},
+					});
+				},
+				__("Guruh bo'yicha login/parol"),
+				__("Excel yasash")
+			);
+		}, __("Login/Parol"));
+
 		frm.add_custom_button(__("Sinov: bir nechta kurs"), () => {
 			frappe.prompt(
 				{
