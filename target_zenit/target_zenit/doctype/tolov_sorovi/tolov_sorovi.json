@@ -120,12 +120,12 @@
    "fieldtype": "Column Break"
   },
   {
-   "depends_on": "eval:doc.transaction_type=='Расход' && doc.party_type && doc.party_type!='Employee' && doc.party_type!='Customer'",
-   "description": "Ixtiyoriy — so'rov yozuvchi schyotni bilmasa bo'sh qoldiradi; to'lov paytida kassir uchun katalog moddasidagi birinchi schyot avto qo'yiladi",
+   "description": "Yashirin: so'rovda schyot KIRITILMAYDI — kassir to'laganda Kassa'da avto (katalogdan) qo'yiladi",
    "fieldname": "expense_account",
    "fieldtype": "Link",
    "label": "Счет расходов",
-   "options": "Account"
+   "options": "Account",
+   "hidden": 1
   },
   {
    "default": "O'quv to'lovi",
@@ -275,7 +275,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-14 18:00:00.000000",
+ "modified": "2026-12-15 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "target_zenit",
  "name": "Tolov Sorovi",
