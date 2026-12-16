@@ -1398,15 +1398,48 @@ def _payer_info(student_id: str, student=None):
 	return student.custom_payer_name, student.student_mobile_number
 
 
+def _dublikat_yop(name: str, asosiy: str) -> None:
+	"""Ortiqcha (dublikat) qarz ishini yopadi va asosiysiga ishora qoldiradi."""
+	frappe.db.set_value(
+		"Qarz Ishi",
+		name,
+		{
+			"ishlov_status": "Yopildi - Boshqa",
+			"yopilish_sababi": "Boshqa",
+			"yopilgan_sana": nowdate(),
+		},
+		update_modified=False,
+	)
+	for p in frappe.get_all(
+		"Tolov Vadasi", filters={"qarz_ishi": name, "holat": "Ochiq"}, pluck="name"
+	):
+		frappe.db.set_value("Tolov Vadasi", p, "qarz_ishi", asosiy, update_modified=False)
+	frappe.get_doc("Qarz Ishi", name).add_comment(
+		"Info", f"Dublikat ish — asosiy ish {asosiy} ga birlashtirildi, bu ish yopildi."
+	)
+
+
 def _sync_case(tr, qarz: float, eng_eski):
 	cfg = _settings()
-	open_case = frappe.db.get_value(
+	ochiq = frappe.get_all(
 		"Qarz Ishi",
-		{"student": tr.student, "ishlov_status": ["not in", list(YOPIQ_STATUSLAR)]},
-		["name", "ishlov_status", "buzilgan_vadalar", "qarz_summa"],
-		as_dict=True,
+		filters={"student": tr.student, "ishlov_status": ["not in", list(YOPIQ_STATUSLAR)]},
+		fields=["name", "ishlov_status", "buzilgan_vadalar", "qarz_summa"],
+		order_by="creation asc",
 	)
 	frappe.flags.qarz_engine = True
+
+	# Bitta o'quvchida bir nechta OCHIQ ish bo'lib qolishi mumkin: ikki
+	# nachisleniya (yoki submit + cancel) bir soniya ichida ketma-ket
+	# o'tkazilganda ikki parallel ishchi `_sync_case` ni chaqiradi va har biri
+	# ikkinchisining hali commit bo'lmagan yozuvini KO'RMAY yangi ish ochadi.
+	# Natijada panelda o'quvchi ikki marta, biri esa eskirgan (masalan bekor
+	# qilingan nachisleniya) summasi bilan ko'rinardi — chunki quyidagi
+	# yangilash faqat bitta ishga tegardi. Shuning uchun: eng eskisi asosiy
+	# bo'lib qoladi, qolganlari shu yerda yopiladi (o'zini-o'zi tuzatadi).
+	for extra in ochiq[1:]:
+		_dublikat_yop(extra.name, ochiq[0].name)
+	open_case = ochiq[0] if ochiq else None
 
 	# 1) Qarz yopildi -> ishni yopish
 	if qarz <= cfg.tolerance:

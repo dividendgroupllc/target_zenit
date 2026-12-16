@@ -35,6 +35,7 @@
   "expense_account",
   "expense_account_name",
   "tadbir",
+  "tadbir_ulushi",
   "tadbir_info_html",
   "section_break_amount",
   "column_break_3",
@@ -265,19 +266,31 @@
   },
   {
    "depends_on": "eval:doc.tadbir || doc.expense_account_name === 'Tadbirlar'",
-   "description": "\"Tadbirlar\" hisobiga chiqim qaysi tadbir uchun ekani ko'rsatiladi; to'lov tadbirning holatini (To'langan/Qisman) avtomatik yangilaydi",
+   "description": "\"Tadbirlar\" hisobiga chiqim qaysi tadbir uchun ekani ko'rsatiladi; to'lov tadbirning holatini (To'langan/Qisman) avtomatik yangilaydi. Submit bo'lgan hujjatda ham belgilash mumkin — eski tadbirlarni biriktirish uchun",
    "fieldname": "tadbir",
    "fieldtype": "Link",
    "in_standard_filter": 1,
    "label": "Tadbir",
    "mandatory_depends_on": "eval:doc.expense_account_name === 'Tadbirlar'",
-   "options": "Tadbir"
+   "options": "Tadbir",
+   "allow_on_submit": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "depends_on": "eval:doc.tadbir",
+   "description": "Shu chiqimning qancha qismi tadbirga tegishli. Bo'sh bo'lsa — to'liq summa hisobga olinadi",
+   "fieldname": "tadbir_ulushi",
+   "fieldtype": "Currency",
+   "label": "Tadbirga tegishli summa",
+   "options": "cash_account_currency",
+   "precision": "2"
   },
   {
    "depends_on": "eval:doc.tadbir",
    "fieldname": "tadbir_info_html",
    "fieldtype": "HTML",
-   "label": "Tadbir ma'lumoti"
+   "label": "Tadbir ma'lumoti",
+   "allow_on_submit": 1
   },
   {
    "depends_on": "eval:doc.transaction_type !== 'Конвертация'",
@@ -393,7 +406,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-02 16:00:00.000000",
+ "modified": "2026-12-16 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "target_zenit",
  "name": "Kassa",

@@ -16,7 +16,9 @@
   "tolangan_summa",
   "column_break_jami",
   "qoldiq_summa",
-  "holat"
+  "holat",
+  "section_tolovlar",
+  "tolovlar_html"
  ],
  "fields": [
   {
@@ -101,6 +103,17 @@
    "label": "Holat",
    "options": "To'lanmagan\nQisman to'langan\nTo'langan",
    "read_only": 1
+  },
+  {
+   "fieldname": "section_tolovlar",
+   "fieldtype": "Section Break",
+   "label": "Reja va to'lovlar",
+   "depends_on": "eval:!doc.__islocal"
+  },
+  {
+   "fieldname": "tolovlar_html",
+   "fieldtype": "HTML",
+   "label": "Reja/Fakt"
   }
  ],
  "links": [
@@ -110,7 +123,7 @@
    "link_fieldname": "tadbir"
   }
  ],
- "modified": "2026-12-02 17:30:00.000000",
+ "modified": "2026-12-16 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "target_zenit",
  "name": "Tadbir",

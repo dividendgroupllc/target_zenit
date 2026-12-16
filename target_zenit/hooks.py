@@ -384,6 +384,8 @@ after_migrate = [
 	"target_zenit.murojaat.setup.after_migrate",
 	# Tadbir xarajatlari uchun "Tadbirlar" expense hisobi (idempotent)
 	"target_zenit.setup.tadbir_account.after_migrate",
+	# Tadbir xarajat turlari: boshlang'ich ro'yxat (idempotent)
+	"target_zenit.setup.tadbir_xarajat_turi.after_migrate",
 	# "Tadbirlar" workspace — Event Manager ish stoli (idempotent)
 	"target_zenit.setup.tadbir_workspace.after_migrate",
 	# "Budjet ko'ruvchi" roli (idempotent)

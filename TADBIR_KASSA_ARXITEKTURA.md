@@ -253,3 +253,117 @@ Chaqirilish nuqtalari:
 Eslatma (mavjud tuzoqlar): kassa.json tahririda `modified` oshiriladi;
 doctype klass nomlari mosligi saqlanadi; bench console testlari stdin-fayl
 orqali.
+
+---
+
+# 8. Retro-biriktirish va xarajat turi (2026-12-16)
+
+Holat: KOD YOZILDI, lokalda 24/24 test o'tdi (prod qolgan).
+
+## 8.1 Muammo
+
+2-7 bo'limlardagi oqim faqat **oldinga** ishlaydi: kassir chiqim yozayotganda
+tadbirni tanlashi kerak. Eski tadbirlarda esa pul allaqachon chiqib ketgan,
+hujjat submitted, GL yozilgan. Lokal bazada: `Tadbirlar - TZ` hisobida 22 ta
+kassa hujjati (18 submitted), shundan tadbirga bog'langani — 1 ta. Qolgan
+tadbir chiqimlari transport/oziq-ovqat/xodim tabriklash hisoblarida tarqoq.
+
+## 8.2 Nega Sales Invoice mexanizmi yaramaydi (tekshirildi)
+
+Savol: «SI'dagi payment references kabi belgilab qo'yish mumkinmi?»
+
+1. **SI'da «belgilash» yo'q** — Paid holati `outstanding_amount` dan, u esa
+   GL'dagi debitor qatorlardan (`against_voucher`) hisoblanadi. SI ledger
+   hujjati, Tadbir esa emas — unda outstanding tushunchasi yo'q.
+2. **Ruxsat etilgan reference doctype'lar yadroda qattiq yozilgan** —
+   `payment_entry.py: get_valid_reference_doctypes()`. HRMS buni
+   `override_doctype_class` bilan kengaytirgan (Expense Claim) — ya'ni
+   texnik yo'l bor, lekin PE klassini HRMS allaqachon override qilgan
+   (ikkinchi override to'qnashadi).
+3. **Eng muhimi: kassa xarajati Payment Entry emas, Journal Entry** —
+   `create_expense_journal_entry()`. JE'da `references` jadvali yo'q.
+
+**Hal qiluvchi dalil (doctype tanlovidan qat'i nazar):** har qanday ledger
+hujjati (Purchase Invoice / Expense Claim / JE) submitda GL'ga xarajat yozadi.
+Eski tadbirda xarajat GL'da allaqachon bor → **ikki marta sanaladi**. Shuning
+uchun Tadbir ledger hujjati BO'LMASLIGI kerak — bu uning kuchi, kamchiligi emas.
+
+Qatlamlar: **Tadbir** = reja/registr (GL'ga tegmaydi) · **Kassa** = pul va
+yagona GL yozuvchisi · **Tadbir Xarajat Turi** = reja kesimi.
+
+## 8.3 Amalga oshirilgani
+
+### Kassa
+| Maydon | O'zgarish |
+|---|---|
+| `tadbir` | **`allow_on_submit: 1`** — submitted hujjatni cancel qilmasdan tadbirga biriktirish |
+| `tadbir_ulushi` | YANGI Currency, allow_on_submit — Payment Entry'dagi `allocated_amount` analogi: chiqimning qancha qismi tadbirga tegishli (bo'sh = to'liq summa) |
+
+`kassa.py`:
+- `before_update_after_submit` → `validate_tadbir_retro()`: qoralamadagidan
+  **yumshoqroq** — hisob mosligi bloklamaydi, faqat ogohlantiradi (tarixiy
+  chiqimlar transport/oziq-ovqat hisoblarida qolaveradi, GL tabiati to'g'ri).
+  Bloklanadigan holatlar: Перемещения/Конвертация, kontragentli to'lov
+  (Payment Entry — xarajat emas, ikki marta sanash xavfi), ulush > summa.
+- `on_update_after_submit` → eski va yangi tadbir **ikkalasi** qayta hisoblanadi
+  (havola boshqa tadbirga ko'chirilsa ham to'g'ri) + `add_comment` audit izi
+  (`track_changes` Version'ni o'zi yozadi).
+
+> MUHIM: `validate()` update_after_submit'da **ishlamaydi** (frappe
+> `run_before_save_methods`) — shuning uchun tekshiruv `before_update_after_submit` da.
+
+### Tadbir
+- `tolangan_summa()` endi `tadbir_ulushi`ni hisobga oladi (bo'lsa — o'sha, aks
+  holda to'liq `amount`).
+- `biriktirish_uchun_chiqimlar()` — PE'dagi «Get Outstanding Invoices» analogi.
+  Default: **faqat `Tadbirlar` hisobi** va tadbir sanasidan ±45 kun. Nega:
+  boshqa xarajat hisoblarida minglab chiqim bor, kerakli hujjat 200 qatorlik
+  limitdan tushib qoladi (test 2e aynan shuni ushladi). Tartib —
+  Tadbirlar hisobidagilar doim yuqorida; limitga tiqilsa `kesilgan: True`
+  qaytadi va dialog buni aytadi.
+- `chiqimlarni_biriktir(tadbir, kassalar, ulushlar, uziladiganlar)` — biriktirish
+  va uzish bitta chaqiruvda. Ruxsat: **Tadbir'ga `write`**; Kassa
+  `ignore_permissions` bilan saqlanadi (event manager'da kassa huquqi yo'q va
+  bo'lmasligi kerak — metod faqat `tadbir`/`tadbir_ulushi` ni o'zgartiradi).
+- `reja_fakt()` + formadagi `tolovlar_html`: chap ustun — reja xarajat **turi**
+  bo'yicha, o'ng ustun — fakt xarajat **hisobi** bo'yicha, pastda biriktirilgan
+  chiqimlar ro'yxati. Kesimlar ataylab har xil: rejani event manager turda
+  yozadi, faktni buxgalteriya hisobi belgilaydi.
+
+### Tadbir Xarajat Turi (yangi doctype)
+`tur_nomi` (unique, autoname) · `xarajat_hisobi` (Link Account, leaf+Expense
+tekshiruvi) · `faol`. `Tadbir Xarajati` ga `xarajat_turi` Link qo'shildi.
+Seed (`setup/tadbir_xarajat_turi.py`, after_migrate, idempotent): Ofarmleniya,
+Oziq-ovqat, Transport, Sovg'a / mukofot, Texnika / ijara, Reklama / banner,
+Boshqa — hisob nomi muhitda topilmasa tur hisobsiz yaratiladi.
+
+Kelajakdagi tadbirlarda tur **majburiy emas** va to'lovning default hisobini
+o'zgartirmaydi (default baribir `Tadbirlar - TZ` — rahbariyatga «tadbirlarga
+jami qancha ketdi» bitta hisobda turgani qulay). Tur — reja kesimi va
+«reja vs fakt» tahlili uchun.
+
+## 8.4 Lokal test natijasi (24/24)
+
+Eski «1 avgust tadbiri» stsenariysi: tadbir retro yaratildi → avgust
+chiqimlari topildi → KASSA-2026-00221 (12.5 mln) + KASSA-2026-01198 (20 mln)
+biriktirildi → **To'langan**. Tekshirilgani: GL Entry soni va debit/kredit
+yig'indisi **o'zgarmadi** (38917 / 27 991 343.67), kassa hujjatlari submitted
+qoldi, comment + Version izi yozildi, qisman ulush (500 000) to'g'ri sanaldi,
+Transport hisobidagi chiqim bloklanmasdan biriktirildi va hisobi o'zgarmadi,
+uzishda holat orqaga qaytdi va ulush tozalandi, boshqa tadbirga band hujjat
+o'tkazib yuborildi, kontragentli to'lov rad etildi, reja/fakt kesimlari to'g'ri.
+
+## 8.5 Ma'lum cheklov
+
+Bitta kassa hujjati — bitta tadbir (`tadbir_ulushi` faqat summani qisqartiradi,
+bo'lib bermaydi). Agar bitta avans ikki tadbirga tegishli bo'lsa: asosiysiga
+ulush bilan biriktiriladi, ikkinchisi ochiq qoladi. Ko'p-ko'p bog'lanish kerak
+bo'lsa — Kassa'ga child table kerak (hozir talab yo'q).
+
+## 8.6 Deploy
+
+1. Foydalanuvchi push qiladi;
+2. prod'da `bench migrate` — `tadbir_xarajat_turi` seed o'zi ishlaydi,
+   `Transport`/`Oziq-ovqat` turlariga prod CoA'dagi hisoblar bog'lanadi;
+3. Event manager eski tadbirlarni yaratib (sana o'tmishda), «Mavjud chiqimni
+   biriktirish» orqali 18 ta tarixiy chiqimni taqsimlaydi — provodkaga tegmasdan.

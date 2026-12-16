@@ -354,6 +354,95 @@ class Kassa(Document):
 
         holatni_yangilash(self.tadbir)
 
+    # --- Submitdan keyin tadbirga biriktirish (eski chiqimlar uchun) --------
+    # `tadbir` va `tadbir_ulushi` maydonlari allow_on_submit: pul allaqachon
+    # chiqib ketgan, GL yozilgan hujjatni tadbirga bog'lash uchun uni cancel
+    # qilish SHART EMAS — faqat havola qo'yiladi, provodkaga tegilmaydi.
+
+    def before_update_after_submit(self):
+        self.validate_tadbir_retro()
+
+    def on_update_after_submit(self):
+        oldingi = self.get_doc_before_save()
+        eski_tadbir = oldingi.tadbir if oldingi else None
+
+        # Havola boshqa tadbirga ko'chirilgan bo'lsa — ikkalasi ham qayta hisoblanadi
+        if eski_tadbir and eski_tadbir != self.tadbir:
+            from target_zenit.target_zenit.doctype.tadbir.tadbir import holatni_yangilash
+
+            holatni_yangilash(eski_tadbir)
+
+        self.tadbir_holatini_yangilash()
+        self.tadbir_izini_yozish(oldingi)
+
+    def validate_tadbir_retro(self):
+        """Submitdan keyingi biriktirishni tekshirish — qoralamaga qaraganda yumshoqroq.
+
+        Qoralamada "Tadbirlar" hisobi majburiy (yangi intizom), lekin tarixiy
+        chiqimlar transport/oziq-ovqat/sovg'a hisoblarida yotibdi va ularning
+        GL'dagi tabiati to'g'ri — uni o'zgartirmaymiz, shunchaki tadbirga
+        tegishli deb belgilaymiz. Shuning uchun bu yerda hisob mosligi
+        bloklamaydi, faqat ogohlantiradi.
+        """
+        if not self.tadbir:
+            self.tadbir_ulushi = 0
+            return
+
+        if self.transaction_type not in ("Приход", "Расход"):
+            frappe.throw(
+                _("Tadbirga faqat Приход/Расход hujjatini biriktirish mumkin")
+            )
+
+        # Avans/kontragent to'lovi (Payment Entry) xarajat emas — uni tadbirga
+        # biriktirish xarajatni ikki marta sanashga olib keladi (keyin hisobot
+        # bo'yicha alohida xarajat yoziladi).
+        if not self.is_expense_entry():
+            frappe.throw(
+                _("Bu hujjat xarajat operatsiyasi emas ({0}) — tadbirga faqat "
+                  "xarajat papkasiga yozilgan chiqimni biriktirish mumkin").format(
+                    self.party_type or "—"
+                )
+            )
+
+        if flt(self.tadbir_ulushi) < 0:
+            frappe.throw(_("Tadbirga tegishli summa manfiy bo'lishi mumkin emas"))
+
+        if flt(self.tadbir_ulushi) - flt(self.amount) > 0.005:
+            frappe.throw(
+                _("Tadbirga tegishli summa ({0}) hujjat summasidan ({1}) ko'p bo'lishi mumkin emas").format(
+                    frappe.utils.fmt_money(self.tadbir_ulushi, currency=self.cash_account_currency),
+                    frappe.utils.fmt_money(self.amount, currency=self.cash_account_currency),
+                )
+            )
+
+        tadbir_account = get_tadbir_account(self.company)
+        if tadbir_account and self.expense_account != tadbir_account:
+            frappe.msgprint(
+                _("Eslatma: bu chiqim {0} hisobida qolaveradi (buxgalteriyada o'zgarish yo'q), "
+                  "u faqat tadbirga tegishli deb belgilandi.").format(
+                    frappe.bold(self.expense_account or "—")
+                ),
+                indicator="blue",
+                alert=True,
+            )
+
+    def tadbir_izini_yozish(self, oldingi):
+        """Submitdan keyingi biriktirish/uzishni hujjat izohida qoldirish.
+
+        Version yozuvi `track_changes` orqali o'zi saqlanadi, lekin kim qaysi
+        tadbirga bog'laganini hujjatning o'zida ko'rinib turishi kerak.
+        """
+        eski = (oldingi.tadbir if oldingi else None) or None
+        yangi = self.tadbir or None
+        if eski == yangi:
+            return
+
+        if yangi:
+            matn = _("Tadbirga biriktirildi: {0}").format(yangi)
+        else:
+            matn = _("Tadbir havolasi uzildi: {0}").format(eski)
+        self.add_comment("Comment", matn)
+
     def create_payment_entry(self):
         """Customer/Supplier/Employee uchun Payment Entry yaratish"""
         payment_type = "Receive" if self.transaction_type == "Приход" else "Pay"
