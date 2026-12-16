@@ -153,7 +153,7 @@
  ],
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-08 14:00:00.000000",
+ "modified": "2026-12-16 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "target_zenit",
  "name": "Oylik Budjet",
@@ -245,7 +245,13 @@
    "read": 1,
    "report": 1,
    "share": 1,
-   "role": "investor"
+   "role": "investor",
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1
   }
  ],
  "sort_field": "modified",

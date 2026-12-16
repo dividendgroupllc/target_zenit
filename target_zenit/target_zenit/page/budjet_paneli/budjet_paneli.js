@@ -156,7 +156,9 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 				},
 			});
 		});
-		$joy.find('[data-act="sorov"]').on("click", sorovDialog);
+		// DIQQAT: to'g'ridan-to'g'ri sorovDialog berilsa jQuery event obyektini
+		// uzatadi — dialog uni "tahrirlash rejimi" deb o'ylab name'siz saqlaydi
+		$joy.find('[data-act="sorov"]').on("click", () => sorovDialog());
 	}
 
 	// ------------------------------------------------------------------- chizish
@@ -1459,6 +1461,8 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 	// ------------------------------------------------------- to'lov so'rovi dialogi
 
 	function sorovDialog(mavjud) {
+		// himoya: hujjat bo'lmagan narsa (masalan, event) kelsa — yangi rejim
+		if (mavjud && !mavjud.name) mavjud = null;
 		// mavjud — tahrirlash rejimi: Tolov Sorovi hujjati (frappe.client.get natijasi)
 		const d = holat.data;
 		const kun = holat.kun || (d ? Math.min(d.bugun, d.kunlar) : new Date().getDate());
