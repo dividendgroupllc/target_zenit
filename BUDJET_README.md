@@ -3,9 +3,12 @@
 Tizim bitta savolga javob beradi: **kassada ertaga, keyingi haftada va oy
 oxirida qancha pul bo'ladi, qaysi to'lovga yetadi.**
 
-Panel: **/app/budjet-paneli** — oltita ko'rinish: *Reja* · *Reja · Fakt* ·
-*Kunlik* · *Joylash* (xarajatlarni kunlarga joylashtirish, avvalgi alohida
-sahifa o'rniga) · *13 hafta* · *Kassir* (ijro, /app/kassir-navbati bilan bitta).
+Panel: **/app/budjet-paneli** — oltita ko'rinish, ISH OQIMI TARTIBIDA:
+*Byudjet* (oy rejasi) → *Joylash* (xarajatlarni kunlarga taqsimlash) →
+*Kalendar* (kunlik to'lovlar + CEO tasdig'i) → *Kassir* (ijro,
+/app/kassir-navbati bilan bitta) → *Reja–Fakt* (Budget vs Actuals — nazorat) →
+*13 hafta* (kassa prognozi). Sarlavhada «Bog'lanmagan fakt» qizil chipi —
+moddaga tushmagan Kassa yozuvlari 0 bo'lguncha bosib bog'lab chiqiladi.
 
 ## Kim nima qiladi
 
@@ -62,11 +65,11 @@ avtomatik qayta tasdiqqa qaytadi.
 
 | Ekran | Gorizont | Pul manbasi | Javob beradigan savoli | Egasi |
 | --- | --- | --- | --- | --- |
-| **Kunlik** (panel) | joriy oy, kun donaligi | reja zanjiri (prognoz) | «Bu oy qachon qiyin bo'ladi, navbat qanday yotadi?» | moliyachi + CEO |
+| **Kalendar** (panel) | joriy oy, kun donaligi | reja zanjiri (prognoz) | «Bu oy qachon qiyin bo'ladi, navbat qanday yotadi?» | moliyachi + CEO |
 | **13 hafta** (panel) | 91 kun, hafta donaligi | reja zanjiri, oylar ulangan | «Chorakda kassa uziladimi — qachon, qancha?» | CEO + moliyachi (investor ko'radi) |
 | **Kassir navbati** (/app/kassir-navbati) | faqat bugun + kechikkanlar | REAL kassa qoldig'i | «Hozir qo'ldagi pul bilan nimani to'layman?» | kassir |
 
-Qoida: **Kunlik — rejalashtirish va CEO tasdig'i; 13 hafta — strategik likvidlik
+Qoida: **Kalendar — rejalashtirish va CEO tasdig'i; 13 hafta — strategik likvidlik
 (qizil haftani 1–2 oy oldin ko'rsatadi, rejasiz oylarni fosh qiladi); Kassir
 navbati — ijro** (kutilayotgan kirim ko'rsatiladi, lekin hisobga olinmaydi,
 kelgusi kunlar ko'rinmaydi). IJRO FAQAT kassir ekranida — har to'lov
@@ -75,7 +78,7 @@ tugmasi o'sha ekranga olib o'tadi.
 
 ## Kunlik ish (buxgalter)
 
-1. Panel → **Kunlik** → «+ To'lov so'rovi». Maydonlar: tip kontragenta, kassa,
+1. Panel → **Kalendar** → «+ To'lov so'rovi». Maydonlar: tip kontragenta, kassa,
    summa va **Xarajat moddasi (nima uchun)** — SCHYOT YOZILMAYDI: so'rov
    yozuvchi (CEO, ta'minotchi) schyotni bilmaydi; to'lov paytida kassir uchun
    schyot modda katalogidagi birinchi schyotdan AVTO qo'yiladi (Kassa'da).
