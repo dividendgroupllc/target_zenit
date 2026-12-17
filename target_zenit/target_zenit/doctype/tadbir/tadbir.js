@@ -101,7 +101,7 @@ function yuklash(frm, d, filtrlar_bilan) {
 			boshlanish: filtrlar_bilan ? v.boshlanish : null,
 			tugash: filtrlar_bilan ? v.tugash : null,
 			qidiruv: v.qidiruv || null,
-			barcha_hisoblar: frappe.utils.cint(v.barcha_hisoblar),
+			barcha_hisoblar: cint(v.barcha_hisoblar),
 		},
 	}).then((r) => {
 		const m = r.message;
@@ -113,6 +113,13 @@ function yuklash(frm, d, filtrlar_bilan) {
 		d._valyuta = m.valyuta;
 		render_xulosa(d, m);
 		render_jadval(frm, d, m);
+	}).catch((e) => {
+		// Aks holda dialog "Yuklanmoqda..." holatida muzlab qoladi va sabab ko'rinmaydi
+		jadval.html(
+			`<div class="text-danger">${__("Ro'yxatni yuklab bo'lmadi")}: ` +
+			`${frappe.utils.escape_html((e && e.message) || e || "")}</div>`
+		);
+		console.error("Tadbir: chiqimlar ro'yxati yuklanmadi", e);
 	});
 }
 
