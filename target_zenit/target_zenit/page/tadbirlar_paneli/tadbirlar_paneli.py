@@ -35,10 +35,9 @@ def _davr(rejim, sana):
 	if rejim == "hafta":
 		boshlanish = add_days(kun, -kun.weekday())
 		tugash = add_days(boshlanish, 6)
-		sarlavha = "{0} {1} — {2} {3}".format(
-			boshlanish.day, OY_NOMLARI[boshlanish.month - 1][:3],
-			tugash.day, OY_NOMLARI[tugash.month - 1][:3],
-		)
+		b_oy = OY_NOMLARI[boshlanish.month - 1][:3]
+		t_oy = OY_NOMLARI[tugash.month - 1][:3]
+		sarlavha = f"{boshlanish.day} {b_oy} — {tugash.day} {t_oy}"
 	elif rejim == "yil":
 		boshlanish = getdate(f"{kun.year}-01-01")
 		tugash = getdate(f"{kun.year}-12-31")
