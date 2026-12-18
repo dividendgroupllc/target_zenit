@@ -82,29 +82,51 @@ def _tadbirlar(boshlanish, tugash):
 
 
 def _sorov_holatlari(tadbirlar):
-	"""Tadbirlarning to'lov so'rovlari: CEO tasdig'ida va navbatda turgan summa."""
-	natija = {"tasdiq_kutilmoqda": 0.0, "tasdiq_soni": 0, "navbatda": 0.0, "navbat_soni": 0}
+	"""Tadbirlarning ochiq to'lov so'rovlari: jami + har tadbir bo'yicha kesim.
+
+	Har tadbirga so'rov holati yoziladi — KPI kartalari filtr bo'lib ishlashi
+	va jadvalda «CEO tasdig'i» ustuni ko'rinishi uchun.
+	"""
+	natija = {"tasdiq_kutilmoqda": 0.0, "tasdiq_soni": 0, "navbatda": 0.0,
+			  "navbat_soni": 0, "rad_soni": 0}
 	nomlar = [t["name"] for t in tadbirlar]
 	if not nomlar:
 		return natija
 
+	kesim = {}
 	for s in frappe.get_all(
 		"Tolov Sorovi",
 		filters={
 			"tadbir": ("in", nomlar),
 			"holat": ("in", ["Navbatda", "Qisman", "Surildi"]),
 		},
-		fields=["name", "summa", "tolangan_summa", "tasdiq_holati"],
+		fields=["name", "tadbir", "summa", "tolangan_summa", "tasdiq_holati", "holat"],
 	):
 		qolgan = max(flt(s.summa) - flt(s.tolangan_summa), 0.0)
 		if qolgan <= 0.5:
 			continue
+		kesim[s.tadbir] = {
+			"sorov": s.name,
+			"sorov_tasdiq": s.tasdiq_holati,
+			"sorov_holat": s.holat,
+			"sorov_qolgan": qolgan,
+		}
 		if s.tasdiq_holati == "Tasdiqlandi":
 			natija["navbatda"] += qolgan
 			natija["navbat_soni"] += 1
 		elif s.tasdiq_holati == "Kutilmoqda":
 			natija["tasdiq_kutilmoqda"] += qolgan
 			natija["tasdiq_soni"] += 1
+		elif s.tasdiq_holati == "Rad etildi":
+			natija["rad_soni"] += 1
+
+	for t in tadbirlar:
+		t.update(
+			kesim.get(
+				t["name"],
+				{"sorov": None, "sorov_tasdiq": None, "sorov_holat": None, "sorov_qolgan": 0.0},
+			)
+		)
 	return natija
 
 
@@ -172,6 +194,7 @@ def get_data(rejim="oy", sana=None, surish=0):
 	rejim, boshlanish, tugash, sarlavha = _davr(rejim, sana)
 	bugun = getdate(nowdate())
 	rows = _tadbirlar(boshlanish, tugash)
+	sorovlar = _sorov_holatlari(rows)   # rows'ga so'rov holatini ham yozadi
 
 	jami = {
 		"soni": len(rows),
@@ -198,7 +221,7 @@ def get_data(rejim="oy", sana=None, surish=0):
 		"sarlavha": sarlavha,
 		"bugun": str(bugun),
 		"jami": jami,
-		"sorovlar": _sorov_holatlari(rows),
+		"sorovlar": sorovlar,
 		"dinamika": _dinamika(rejim, boshlanish, tugash, rows),
 		"royxat": rows,
 		"kelgusi": _kelgusi(bugun),

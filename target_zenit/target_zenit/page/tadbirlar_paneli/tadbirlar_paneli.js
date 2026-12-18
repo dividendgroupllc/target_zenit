@@ -9,7 +9,18 @@ frappe.pages["tadbirlar-paneli"].on_page_load = function (wrapper) {
 		single_column: true,
 	});
 
-	const holat = { rejim: "oy", sana: null, data: null, yuklanmoqda: false };
+	// filtr: KPI kartasi bosilganda jadval shu kesimga qisqaradi
+	const holat = { rejim: "oy", sana: null, data: null, yuklanmoqda: false, filtr: "" };
+
+	// Har bir KPI kartasining jadvalga qo'yadigan sharti
+	const FILTRLAR = {
+		yopilgan: { label: __("To'langan tadbirlar"), fn: (r) => r.holat === "To'langan" },
+		qarz: { label: __("To'lanishi kerak"), fn: (r) => flt(r.maktab_qarzi) > 0.5 },
+		tasdiq: { label: __("CEO tasdig'ida"), fn: (r) => r.sorov_tasdiq === "Kutilmoqda" },
+		navbat: { label: __("Kassir navbatida"), fn: (r) => r.sorov_tasdiq === "Tasdiqlandi" },
+		ota_ona: { label: __("Ota-ona ulushi bor"), fn: (r) => flt(r.ota_ona_summasi) > 0.5 },
+		kelgusi: { label: __("Kelgusi tadbirlar"), fn: (r) => !r.otgan },
+	};
 	const $joy = $('<div class="tp-wrap"></div>').appendTo(page.main);
 
 	const nf = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
@@ -45,6 +56,7 @@ frappe.pages["tadbirlar-paneli"].on_page_load = function (wrapper) {
 				holat.yuklanmoqda = false;
 				if (!r.message) return;
 				holat.data = r.message;
+				holat.filtr = "";
 				holat.rejim = r.message.rejim;
 				holat.sana = r.message.sana;
 				rejimniBelgila();
@@ -57,8 +69,10 @@ frappe.pages["tadbirlar-paneli"].on_page_load = function (wrapper) {
 	}
 
 	// --- chizish --------------------------------------------------------------
-	function karta(label, qiymat, izoh, rang) {
-		return `<div class="tp-karta ${rang || ""}">
+	function karta(label, qiymat, izoh, rang, filtr) {
+		const bosiladi = filtr ? " bosiladi" : "";
+		const aktiv = filtr && holat.filtr === filtr ? " aktiv" : "";
+		return `<div class="tp-karta ${rang || ""}${bosiladi}${aktiv}"${filtr ? ` data-filtr="${filtr}"` : ""}>
 			<div class="tp-karta-l">${esc(label)}</div>
 			<div class="tp-karta-v">${qiymat}</div>
 			<div class="tp-karta-i">${izoh || "&nbsp;"}</div>
@@ -71,20 +85,21 @@ frappe.pages["tadbirlar-paneli"].on_page_load = function (wrapper) {
 		const ota = flt(j.ota_ona);
 		return `<div class="tp-kpi">
 			${karta(__("Tadbirlar"), son(j.soni),
-				`${__("o'tgan")}: ${son(j.otgan)} · ${__("kelgusi")}: ${son(j.kelgusi)}`)}
+				`${__("o'tgan")}: ${son(j.otgan)} · ${__("kelgusi")}: ${son(j.kelgusi)}`,
+				"", j.kelgusi ? "kelgusi" : "")}
 			${karta(__("Umumiy xarajat"), son(j.umumiy) + " <small>uzs</small>",
 				ota > 0 ? `${__("maktab")}: ${mln(j.maktab)} · ${__("ota-ona")}: ${mln(ota)}` : "")}
 			${karta(__("To'langan"), son(j.tolangan) + " <small>uzs</small>",
-				`${__("yopilgan tadbir")}: ${son(j.yopilgan)}`, "yashil")}
+				`${__("yopilgan tadbir")}: ${son(j.yopilgan)}`, "yashil", "yopilgan")}
 			${karta(__("To'lanishi kerak"), son(j.qarz) + " <small>uzs</small>",
-				__("maktab zimmasidagi qarz"), flt(j.qarz) > 0 ? "qizil" : "")}
+				__("maktab zimmasidagi qarz"), flt(j.qarz) > 0 ? "qizil" : "", "qarz")}
 			${karta(__("CEO tasdig'ida"), son(s.tasdiq_kutilmoqda) + " <small>uzs</small>",
-				`${son(s.tasdiq_soni)} ${__("so'rov")}`, s.tasdiq_soni ? "sariq" : "")}
+				`${son(s.tasdiq_soni)} ${__("so'rov")}`, s.tasdiq_soni ? "sariq" : "", "tasdiq")}
 			${karta(__("Kassir navbatida"), son(s.navbatda) + " <small>uzs</small>",
-				`${son(s.navbat_soni)} ${__("so'rov")}`, s.navbat_soni ? "kok" : "")}
+				`${son(s.navbat_soni)} ${__("so'rov")}`, s.navbat_soni ? "kok" : "", "navbat")}
 			${ota > 0
 				? karta(__("Ota-onadan yig'ilgan"), son(j.ota_ona_yigilgan) + " <small>uzs</small>",
-					`${__("kutilgan")}: ${son(ota)}`)
+					`${__("kutilgan")}: ${son(ota)}`, "", "ota_ona")
 				: ""}
 		</div>`;
 	}
@@ -151,21 +166,50 @@ frappe.pages["tadbirlar-paneli"].on_page_load = function (wrapper) {
 		return `<span class="tp-chip ${rang}">${esc(holat || "—")}</span>`;
 	}
 
+	function sorovNishoni(r) {
+		if (!r.sorov) return '<span class="tp-izoh">—</span>';
+		const rang = { Tasdiqlandi: "yashil", Kutilmoqda: "sariq", "Rad etildi": "qizil" }[
+			r.sorov_tasdiq
+		] || "sariq";
+		const izoh = r.sorov_tasdiq === "Tasdiqlandi" ? __("navbatda") : r.sorov_tasdiq;
+		return `<span class="tp-chip ${rang}" title="${esc(r.sorov)}: ${son(r.sorov_qolgan)} uzs">${esc(izoh)}</span>`;
+	}
+
 	function royxatBlok(d) {
-		const rows = d.royxat || [];
+		const hammasi = d.royxat || [];
+		const f = FILTRLAR[holat.filtr];
+		const rows = f ? hammasi.filter(f.fn) : hammasi;
+
+		const j = rows.reduce(
+			(a, r) => ({
+				umumiy: a.umumiy + flt(r.umumiy_summa),
+				tolangan: a.tolangan + flt(r.tolangan_summa),
+				qarz: a.qarz + flt(r.maktab_qarzi),
+				ota_ona: a.ota_ona + flt(r.ota_ona_summasi),
+				yigilgan: a.yigilgan + flt(r.ota_ona_yigilgan),
+			}),
+			{ umumiy: 0, tolangan: 0, qarz: 0, ota_ona: 0, yigilgan: 0 }
+		);
+
+		const sarlavha = `<div class="tp-sarlavha">${__("Tadbirlar")}
+			<span class="tp-izoh">${esc(d.sarlavha)}</span>
+			${f ? `<span class="tp-filtr-chip">${esc(f.label)}: ${son(rows.length)}
+				<a href="#" class="tp-filtr-ochir">&times;</a></span>` : ""}
+			${!f && hammasi.length ? `<span class="tp-izoh">${__("kartani bosib filtrlang")}</span>` : ""}
+		</div>`;
+
 		if (!rows.length) {
-			return `<div class="tp-blok"><div class="tp-sarlavha">${__("Tadbirlar")}</div>
-				<div class="tp-bosh">${__("Bu davrda tadbir yo'q")}</div></div>`;
+			return `<div class="tp-blok">${sarlavha}
+				<div class="tp-bosh">${f ? __("Bu kesimda tadbir yo'q") : __("Bu davrda tadbir yo'q")}</div></div>`;
 		}
-		const j = d.jami;
-		return `<div class="tp-blok">
-			<div class="tp-sarlavha">${__("Tadbirlar")} <span class="tp-izoh">${esc(d.sarlavha)}</span></div>
+
+		return `<div class="tp-blok">${sarlavha}
 			<table class="tp-jadval">
 				<thead><tr>
 					<th>${__("Sana")}</th><th>${__("Tadbir")}</th><th>${__("Kim to'laydi")}</th>
 					<th class="num">${__("Xarajat")}</th><th class="num">${__("Ota-ona")}</th>
 					<th class="num">${__("To'langan")}</th><th class="num">${__("Qarz")}</th>
-					<th>${__("Holat")}</th>
+					<th>${__("CEO tasdig'i")}</th><th>${__("Holat")}</th>
 				</tr></thead>
 				<tbody>${rows.map((r) => `<tr class="${r.otgan ? "" : "tp-kelgusi"}">
 					<td class="nowrap">${esc(r.sana)}</td>
@@ -175,15 +219,16 @@ frappe.pages["tadbirlar-paneli"].on_page_load = function (wrapper) {
 					<td class="num">${flt(r.ota_ona_summasi) ? son(r.ota_ona_yigilgan) + " / " + son(r.ota_ona_summasi) : "—"}</td>
 					<td class="num">${son(r.tolangan_summa)}</td>
 					<td class="num ${flt(r.maktab_qarzi) > 0 ? "q-qizil" : ""}">${son(r.maktab_qarzi)}</td>
+					<td>${sorovNishoni(r)}</td>
 					<td>${holatNishoni(r.holat)}</td>
 				</tr>`).join("")}</tbody>
 				<tfoot><tr>
-					<td colspan="3">${__("JAMI")}</td>
+					<td colspan="3">${__("JAMI")}${f ? ` <span class="tp-izoh">(${esc(f.label)})</span>` : ""}</td>
 					<td class="num">${son(j.umumiy)}</td>
-					<td class="num">${son(j.ota_ona_yigilgan)} / ${son(j.ota_ona)}</td>
+					<td class="num">${son(j.yigilgan)} / ${son(j.ota_ona)}</td>
 					<td class="num">${son(j.tolangan)}</td>
-					<td class="num ${flt(j.qarz) > 0 ? "q-qizil" : ""}">${son(j.qarz)}</td>
-					<td></td>
+					<td class="num ${j.qarz > 0 ? "q-qizil" : ""}">${son(j.qarz)}</td>
+					<td colspan="2"></td>
 				</tr></tfoot>
 			</table>
 		</div>`;
@@ -211,6 +256,16 @@ frappe.pages["tadbirlar-paneli"].on_page_load = function (wrapper) {
 		$joy.find(".tp-bugun").on("click", function () {
 			holat.sana = null;
 			yukla();
+		});
+		$joy.find(".tp-karta.bosiladi").on("click", function () {
+			const f = $(this).data("filtr");
+			holat.filtr = holat.filtr === f ? "" : f;   // qayta bosilsa — filtr olinadi
+			chiz();
+		});
+		$joy.find(".tp-filtr-ochir").on("click", function (e) {
+			e.preventDefault();
+			holat.filtr = "";
+			chiz();
 		});
 	}
 
