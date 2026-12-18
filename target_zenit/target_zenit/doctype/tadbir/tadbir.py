@@ -18,6 +18,15 @@ EPSILON = 0.5
 # GL'dan emas, Kassa hujjatlaridan so'mda yig'iladi (USD kassa kursda keltiriladi).
 TADBIR_VALYUTA = "UZS"
 
+# Moliyalashtirish turlari (moliya_turi Select qiymatlari bilan bir xil)
+MOLIYA_MAKTAB = "Maktab to'laydi"
+MOLIYA_ARALASH = "Aralash (ota-ona + maktab)"
+MOLIYA_OTA_ONA = "Ota-ona to'laydi"
+
+OTA_YIGILMAGAN = "Yig'ilmagan"
+OTA_QISMAN = "Qisman"
+OTA_YIGILDI = "Yig'ildi"
+
 
 class Tadbir(Document):
 	def validate(self):
@@ -26,20 +35,123 @@ class Tadbir(Document):
 			qator.umumiy_narx = flt(qator.soni) * flt(qator.narx)
 			jami += qator.umumiy_narx
 		self.umumiy_summa = jami
+		self.moliyani_hisobla()
 		self.tolovlarni_hisobla()
 		self.ogohlantir_summa_kichraysa()
+		self.sorovni_moslash()
+
+	def moliyani_hisobla(self):
+		"""Ota-ona / maktab ulushini taqsimlash va tekshirish.
+
+		Ota-onadan yig'ilgan pul KASSADAN O'TMAYDI — u buxgalteriyaga yozilmaydi,
+		shunchaki tadbirda qayd etiladi. Maktab ulushi esa pul chiqimi: CEO
+		tasdig'iga va kassir navbatiga aynan shu summa boradi.
+		"""
+		self.moliya_turi = self.moliya_turi or MOLIYA_MAKTAB
+		jami = flt(self.umumiy_summa)
+
+		if self.moliya_turi == MOLIYA_MAKTAB:
+			self.ota_ona_summasi = 0
+			self.ota_ona_yigilgan = 0
+		elif self.moliya_turi == MOLIYA_OTA_ONA:
+			self.ota_ona_summasi = jami
+		elif flt(self.ota_ona_summasi) <= EPSILON:
+			frappe.throw(
+				_("Aralash moliyalashtirishda «Ota-ona ulushi»ni kiriting "
+				  "(0 bo'lsa — «{0}» ni tanlang)").format(MOLIYA_MAKTAB)
+			)
+
+		if flt(self.ota_ona_summasi) - jami > EPSILON:
+			frappe.throw(
+				_("Ota-ona ulushi ({0}) tadbirning umumiy summasidan ({1}) ko'p bo'lishi mumkin emas").format(
+					frappe.utils.fmt_money(self.ota_ona_summasi, currency=TADBIR_VALYUTA),
+					frappe.utils.fmt_money(jami, currency=TADBIR_VALYUTA),
+				)
+			)
+		if flt(self.ota_ona_yigilgan) < -EPSILON:
+			frappe.throw(_("Yig'ilgan summa manfiy bo'lishi mumkin emas"))
+		if flt(self.ota_ona_yigilgan) - flt(self.ota_ona_summasi) > EPSILON:
+			frappe.throw(
+				_("Yig'ilgan summa ({0}) ota-ona ulushidan ({1}) ko'p — ulushni to'g'rilang").format(
+					frappe.utils.fmt_money(self.ota_ona_yigilgan, currency=TADBIR_VALYUTA),
+					frappe.utils.fmt_money(self.ota_ona_summasi, currency=TADBIR_VALYUTA),
+				)
+			)
+
+		self.maktab_summasi = max(jami - flt(self.ota_ona_summasi), 0.0)
+
+		yigilgan = flt(self.ota_ona_yigilgan)
+		if yigilgan <= EPSILON:
+			self.ota_ona_holati = OTA_YIGILMAGAN
+		elif yigilgan >= flt(self.ota_ona_summasi) - EPSILON:
+			self.ota_ona_holati = OTA_YIGILDI
+		else:
+			self.ota_ona_holati = OTA_QISMAN
+
+	def _maktab_ulushi(self):
+		"""Maktab zimmasidagi summa. Eski yozuvlarda (maydon paydo bo'lishidan
+		oldingi tadbirlar) moliya_turi bo'sh — ularda hammasini maktab to'lagan."""
+		if not self.moliya_turi:
+			return flt(self.umumiy_summa)
+		return flt(self.maktab_summasi)
 
 	def tolovlarni_hisobla(self):
-		"""tolangan/qoldiq/holatni GL'dagi joriy holatdan hisoblaydi (saqlamaydi)."""
+		"""tolangan/qarz/qoldiq/holatni joriy holatdan hisoblaydi (saqlamaydi)."""
 		paid = 0.0 if self.is_new() else tolangan_summa(self.name)
+		maktab = self._maktab_ulushi()
+		yigilgan = flt(self.ota_ona_yigilgan)
+
 		self.tolangan_summa = paid
-		self.qoldiq_summa = max(flt(self.umumiy_summa) - paid, 0.0)
-		if paid <= EPSILON:
+		# Kassirga/CEOga ko'rinadigan qarzdorlik — faqat maktab ulushining to'lanmagani
+		self.maktab_qarzi = max(maktab - paid, 0.0)
+		# Umumiy yopilmagan qism: ota-onadan yig'ilgani ham qoplanish hisoblanadi
+		self.qoldiq_summa = max(flt(self.umumiy_summa) - paid - yigilgan, 0.0)
+
+		if paid + yigilgan <= EPSILON:
 			self.holat = HOLAT_TOLANMAGAN
-		elif paid >= flt(self.umumiy_summa) - EPSILON:
+		elif self.maktab_qarzi <= EPSILON and self.qoldiq_summa <= EPSILON:
 			self.holat = HOLAT_TOLANGAN
 		else:
 			self.holat = HOLAT_QISMAN
+
+	def sorovni_moslash(self):
+		"""Maktab ulushi o'zgarsa — ochiq to'lov so'rovini ham yangilash.
+
+		So'rov summasi o'zgarishi Tolov Sorovi'da tasdiqni avtomatik
+		«Kutilmoqda» ga qaytaradi (TASDIQ_MAYDONLARI) — CEO qayta ko'radi.
+		"""
+		if self.is_new() or not self.tolov_sorovi:
+			return
+		if not frappe.db.exists("Tolov Sorovi", self.tolov_sorovi):
+			self.tolov_sorovi = None
+			return
+
+		sorov = frappe.get_doc("Tolov Sorovi", self.tolov_sorovi)
+		if sorov.holat in ("To'landi", "Bekor"):
+			return
+
+		kerak = flt(self.maktab_summasi)
+		if abs(flt(sorov.summa) - kerak) <= EPSILON:
+			return
+
+		if flt(sorov.tolangan_summa) > EPSILON:
+			frappe.msgprint(
+				_("So'rov {0} bo'yicha qisman to'lov bo'lgan — summani buxgalter qo'lda to'g'rilaydi").format(
+					sorov.name
+				),
+				indicator="orange",
+			)
+			return
+
+		if kerak <= EPSILON:
+			sorov.holat = "Bekor"
+		else:
+			sorov.summa = kerak
+		sorov.save(ignore_permissions=True)
+		frappe.msgprint(
+			_("To'lov so'rovi {0} yangilandi — CEO qayta tasdiqlaydi").format(sorov.name),
+			indicator="orange",
+		)
 
 	def ogohlantir_summa_kichraysa(self):
 		"""To'lov boshlangan tadbirda umumiy summa to'langandan pastga tushsa — ogohlantirish.
@@ -113,6 +225,7 @@ def holatni_yangilash(tadbir_name):
 		{
 			"tolangan_summa": doc.tolangan_summa,
 			"qoldiq_summa": doc.qoldiq_summa,
+			"maktab_qarzi": doc.maktab_qarzi,
 			"holat": doc.holat,
 		},
 		update_modified=False,
@@ -444,3 +557,92 @@ def reja_fakt(tadbir):
 		"tolovlar": tolovlar,
 		"valyuta": TADBIR_VALYUTA,
 	}
+
+
+# ------------------------------------------------------- maktab ulushi -> CEO
+
+@frappe.whitelist()
+def sorov_yaratish(tadbir, mode_of_payment, muddat=None, muhimlik=None, izoh=None):
+	"""Maktab ulushini CEO tasdig'iga yuborish — Tolov Sorovi yaratadi.
+
+	Zanjir: Tadbir (event manager) -> Tolov Sorovi (CEO tasdig'i) ->
+	kassir navbati -> Kassa (GL) -> Tadbir fakti avto yangilanadi.
+
+	Ota-onadan yig'iladigan ulush bu yerga KIRMAYDI: u pul kassadan o'tmaydi,
+	faqat tadbirda qayd etiladi. So'rovga faqat maktab zimmasidagi summa tushadi.
+	"""
+	_biriktirish_ruxsati(tadbir)
+	doc = frappe.get_doc("Tadbir", tadbir)
+	doc.tolovlarni_hisobla()
+
+	if doc.tolov_sorovi and frappe.db.exists("Tolov Sorovi", doc.tolov_sorovi):
+		mavjud = frappe.db.get_value(
+			"Tolov Sorovi", doc.tolov_sorovi, ["holat", "tasdiq_holati"], as_dict=True
+		)
+		if mavjud.holat not in ("To'landi", "Bekor"):
+			frappe.throw(
+				_("Bu tadbirda ochiq so'rov bor: {0} ({1}, {2}). Summa o'zgarsa u avtomatik yangilanadi.").format(
+					doc.tolov_sorovi, mavjud.holat, mavjud.tasdiq_holati
+				)
+			)
+
+	summa = flt(doc.maktab_qarzi)
+	if summa <= EPSILON:
+		frappe.throw(_("Maktab ulushi bo'yicha to'lanmagan qarz yo'q — so'rov kerak emas"))
+
+	company = frappe.defaults.get_global_default("company")
+
+	from target_zenit.setup.tadbir_account import get_tadbir_account
+
+	expense_account = get_tadbir_account(company)
+	if not expense_account:
+		frappe.throw(_("«Tadbirlar» xarajat hisobi topilmadi — buxgalter bilan bog'laning"))
+	party_type = frappe.db.get_value("Account", expense_account, "parent_account")
+
+	sorov = frappe.get_doc(
+		{
+			"doctype": "Tolov Sorovi",
+			"naming_series": "TS-.YYYY.-",
+			"sana": _sorov_sanasi(doc.sana),
+			"transaction_type": "Расход",
+			"company": company,
+			"mode_of_payment": mode_of_payment,
+			"party_type": party_type,
+			"expense_account": expense_account,
+			"summa": summa,
+			"muhimlik": muhimlik or "Muddatli",
+			"muddat": muddat or doc.sana,
+			"qisman_mumkin": 1,
+			"tadbir": tadbir,
+			"izoh": (izoh or "").strip()
+			or _("Tadbir: {0} ({1})").format(doc.tadbir_nomi, tadbir),
+		}
+	)
+	# Event manager'da Tolov Sorovi huquqi yo'q — ruxsat yuqorida Tadbir bo'yicha tekshirildi
+	sorov.insert(ignore_permissions=True)
+
+	doc.db_set("tolov_sorovi", sorov.name, update_modified=False)
+	doc.add_comment(
+		"Comment",
+		_("Maktab ulushi CEO tasdig'iga yuborildi: {0} — {1}").format(
+			frappe.utils.fmt_money(summa, currency=TADBIR_VALYUTA), sorov.name
+		),
+	)
+	return {
+		"sorov": sorov.name,
+		"summa": summa,
+		"tasdiq_holati": sorov.tasdiq_holati,
+		"valyuta": TADBIR_VALYUTA,
+	}
+
+
+def _sorov_sanasi(tadbir_sanasi):
+	"""So'rov sanasi — navbat qaysi oyga tushishini belgilaydi.
+
+	O'tib ketgan tadbir uchun bugungi sana (yopilgan oyga so'rov kiritib
+	bo'lmaydi), kelgusi tadbir uchun tadbir sanasi.
+	"""
+	bugun = frappe.utils.nowdate()
+	if not tadbir_sanasi:
+		return bugun
+	return max(str(tadbir_sanasi), bugun)

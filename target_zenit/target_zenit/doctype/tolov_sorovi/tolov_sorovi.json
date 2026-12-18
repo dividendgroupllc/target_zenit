@@ -38,6 +38,7 @@
   "tolangan_summa",
   "column_break_4",
   "linked_kassa",
+  "tadbir",
   "section_break_izoh",
   "izoh"
  ],
@@ -264,6 +265,14 @@
    "read_only": 1
   },
   {
+   "fieldname": "tadbir",
+   "fieldtype": "Link",
+   "options": "Tadbir",
+   "label": "Tadbir",
+   "read_only": 1,
+   "description": "Tadbir moliyalashtirishidan tug'ilgan so'rov — to'lov avtomatik tadbirga biriktiriladi"
+  },
+  {
    "fieldname": "section_break_izoh",
    "fieldtype": "Section Break",
    "label": "Izoh"
@@ -275,7 +284,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-15 11:00:00.000000",
+ "modified": "2026-12-18 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "target_zenit",
  "name": "Tolov Sorovi",

@@ -22,3 +22,6 @@ target_zenit.patches.qarz_grace_nol #2026-11-02 nachisleniya kunidan qarzdorlik
 
 # Eski (ishlatilmagan) LMS qatlamini bazadan tozalash — 2026-11-08
 target_zenit.patches.eski_lms_tozalash
+
+# Tadbir moliyalashtirish (ota-ona / maktab ulushi) — 2026-12-18
+target_zenit.patches.tadbir_moliya_backfill

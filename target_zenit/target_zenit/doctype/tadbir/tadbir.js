@@ -28,6 +28,20 @@ frappe.ui.form.on("Tadbir", {
 			}).addClass("btn-primary");
 		}
 
+		// Maktab ulushini CEO tasdig'iga yuborish (ota-ona ulushi bu yerga kirmaydi)
+		if (flt(frm.doc.maktab_qarzi) > 0 && frm.perm[0] && frm.perm[0].write) {
+			if (frm.doc.tolov_sorovi && frm.doc.sorov_holati &&
+				!["To'landi", "Bekor"].includes(frm.doc.sorov_holati)) {
+				frm.add_custom_button(__("To'lov so'rovini ochish"), function () {
+					frappe.set_route("Form", "Tolov Sorovi", frm.doc.tolov_sorovi);
+				});
+			} else {
+				frm.add_custom_button(__("CEO tasdig'iga yuborish"), function () {
+					sorov_dialogi(frm);
+				}).addClass("btn-primary");
+			}
+		}
+
 		// Pul allaqachon chiqib ketgan tadbirlar uchun: mavjud submitted chiqimni
 		// biriktirish (hujjat cancel qilinmaydi, provodkaga tegilmaydi)
 		if (frm.perm[0] && frm.perm[0].write) {
@@ -36,9 +50,109 @@ frappe.ui.form.on("Tadbir", {
 			});
 		}
 
+		moliya_xulosasi(frm);
 		reja_faktni_chizish(frm);
 	},
+
+	moliya_turi: function (frm) {
+		if (frm.doc.moliya_turi === "Maktab to'laydi") {
+			frm.set_value("ota_ona_summasi", 0);
+			frm.set_value("ota_ona_yigilgan", 0);
+		} else if (frm.doc.moliya_turi === "Ota-ona to'laydi") {
+			frm.set_value("ota_ona_summasi", flt(frm.doc.umumiy_summa));
+		}
+		moliya_jonli(frm);
+	},
+
+	ota_ona_summasi: moliya_jonli,
+	ota_ona_yigilgan: moliya_jonli,
 });
+
+// Maktab ulushini formada jonli ko'rsatish (server saqlashda qayta hisoblaydi)
+function moliya_jonli(frm) {
+	const jami = flt(frm.doc.umumiy_summa);
+	const ota = frm.doc.moliya_turi === "Maktab to'laydi" ? 0 : flt(frm.doc.ota_ona_summasi);
+	frm.set_value("maktab_summasi", Math.max(jami - ota, 0));
+	frm.set_value("maktab_qarzi", Math.max(jami - ota - flt(frm.doc.tolangan_summa), 0));
+}
+
+// Formada qisqa moliya xulosasi: kim qancha to'laydi, qancha qoldi
+function moliya_xulosasi(frm) {
+	const v = (x) => format_currency(flt(x), "UZS");
+	const ota = flt(frm.doc.ota_ona_summasi);
+	const qismlar = [
+		`${__("Maktab ulushi")}: <b>${v(frm.doc.maktab_summasi)}</b>`,
+		`${__("To'langan")}: <b>${v(frm.doc.tolangan_summa)}</b>`,
+		`${__("Maktab qarzi")}: <b style="color:${flt(frm.doc.maktab_qarzi) > 0 ? "#b42318" : "#067647"}">${v(frm.doc.maktab_qarzi)}</b>`,
+	];
+	if (ota > 0) {
+		qismlar.splice(1, 0,
+			`${__("Ota-ona ulushi")}: <b>${v(ota)}</b> (${__("yig'ilgan")}: <b>${v(frm.doc.ota_ona_yigilgan)}</b>, ${esc_html(frm.doc.ota_ona_holati || "")})`);
+	}
+	frm.dashboard.clear_headline();
+	frm.dashboard.set_headline(qismlar.join(" &nbsp;·&nbsp; "));
+}
+
+// === Maktab ulushi -> CEO tasdig'i ===========================================
+
+function sorov_dialogi(frm) {
+	const d = new frappe.ui.Dialog({
+		title: __("Maktab ulushini CEO tasdig'iga yuborish"),
+		fields: [
+			{
+				fieldtype: "HTML", fieldname: "xulosa",
+				options: `<div class="text-muted" style="margin-bottom:8px">
+					${__("So'rovga faqat maktab zimmasidagi to'lanmagan summa boradi")}:
+					<b>${format_currency(flt(frm.doc.maktab_qarzi), "UZS")}</b>.
+					${flt(frm.doc.ota_ona_summasi) > 0 ? __("Ota-ona ulushi kassadan o'tmaydi — so'rovga kirmaydi.") : ""}
+				</div>`,
+			},
+			{
+				fieldtype: "Link", fieldname: "mode_of_payment", options: "Mode of Payment",
+				label: __("Qaysi kassadan"), reqd: 1,
+			},
+			{ fieldtype: "Column Break" },
+			{
+				fieldtype: "Date", fieldname: "muddat", label: __("To'lov muddati"),
+				default: frm.doc.sana,
+			},
+			{
+				fieldtype: "Select", fieldname: "muhimlik", label: __("Muhimlik"),
+				options: "Majburiy\nMuddatli\nSuriladigan", default: "Muddatli",
+			},
+			{ fieldtype: "Section Break" },
+			{
+				fieldtype: "Data", fieldname: "izoh", label: __("Izoh"),
+				default: `${__("Tadbir")}: ${frm.doc.tadbir_nomi}`,
+			},
+		],
+		primary_action_label: __("Yuborish"),
+		primary_action(v) {
+			frappe.call({
+				method: "target_zenit.target_zenit.doctype.tadbir.tadbir.sorov_yaratish",
+				args: {
+					tadbir: frm.doc.name,
+					mode_of_payment: v.mode_of_payment,
+					muddat: v.muddat,
+					muhimlik: v.muhimlik,
+					izoh: v.izoh,
+				},
+				freeze: true,
+				freeze_message: __("So'rov yaratilmoqda..."),
+				callback: function (r) {
+					if (!r.message) return;
+					d.hide();
+					frappe.show_alert({
+						message: __("So'rov {0} yaratildi — CEO tasdig'ini kutmoqda", [r.message.sorov]),
+						indicator: "green",
+					});
+					frm.reload_doc();
+				},
+			});
+		},
+	});
+	d.show();
+}
 
 frappe.ui.form.on("Tadbir Xarajati", {
 	soni: qator_hisobla,

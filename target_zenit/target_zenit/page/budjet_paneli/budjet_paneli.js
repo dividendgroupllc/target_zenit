@@ -598,7 +598,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 					<tr>
 						<td class="l num">${esc((s.sana || "").slice(5))}</td>
 						<td class="l"><div style="font-weight:500"><a href="/app/tolov-sorovi/${encodeURIComponent(s.name)}">${esc(s.izoh || s.budjet_moddasi || s.party || s.expense_account || s.name)}</a></div>
-							<div class="bp-note">${esc(s.budjet_moddasi || "")}${s.muhimlik ? " · " + esc(s.muhimlik) : ""}${s.transaction_type === "Приход" ? " · kirim" : ""}</div></td>
+							<div class="bp-note">${esc(s.budjet_moddasi || "")}${s.muhimlik ? " · " + esc(s.muhimlik) : ""}${s.tadbir ? ` · <a href="/app/tadbir/${encodeURIComponent(s.tadbir)}">tadbir ${esc(s.tadbir)}</a>` : ""}${s.transaction_type === "Приход" ? " · kirim" : ""}</div></td>
 						<td class="l bp-note">${esc(s.mode_of_payment || "")}</td>
 						<td class="num">${mln(s.summa)}</td>
 						<td class="l">${s.tasdiq_holati === "Rad etildi"

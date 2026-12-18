@@ -324,7 +324,7 @@ def _sorovlar(oy, mop_valyuta, kurs):
 			"name", "sana", "transaction_type", "party_type", "party",
 			"expense_account", "payment_category", "mode_of_payment", "summa",
 			"tolangan_summa", "muhimlik", "muddat", "qisman_mumkin", "izoh", "holat",
-			"katalog",
+			"katalog", "tadbir",
 		],
 	)
 	for r in rows:
@@ -914,7 +914,8 @@ def get_panel(oy=None, kun=None):
 		},
 		fields=["name", "sana", "transaction_type", "party_type", "party",
 				"expense_account", "mode_of_payment", "summa", "muhimlik",
-				"izoh", "budjet_moddasi", "tasdiq_holati", "rad_sababi", "owner"],
+				"izoh", "budjet_moddasi", "tasdiq_holati", "rad_sababi", "owner",
+				"tadbir"],
 		order_by="sana asc, creation asc",
 		limit=100,
 	)
@@ -1840,7 +1841,8 @@ def kassir_navbati():
 		},
 		fields=["name", "sana", "party", "party_type", "expense_account",
 				"payment_category", "mode_of_payment", "summa", "tolangan_summa",
-				"muhimlik", "muddat", "qisman_mumkin", "izoh", "budjet_moddasi"],
+				"muhimlik", "muddat", "qisman_mumkin", "izoh", "budjet_moddasi",
+				"tadbir"],
 	)
 	for r in rows:
 		r.sana = getdate(r.sana)
@@ -1885,6 +1887,7 @@ def kassir_navbati():
 				"nomi": r.izoh or r.budjet_moddasi or r.party or r.expense_account or r.name,
 				"modda": r.budjet_moddasi or "",
 				"party": r.party or "",
+				"tadbir": r.tadbir or "",
 				"sana": str(r.sana),
 				"kechikdi": r.kechikdi,
 				"muhimlik": r.muhimlik,
@@ -2042,6 +2045,9 @@ def _sorovdan_kassa(sorov, tolov_native, sana, company):
 			if (sorov.transaction_type == "Приход" and sorov.party_type == "Customer")
 			else None,
 			"amount": tolov_native,
+			# Tadbir so'rovi bo'lsa — to'lov avtomatik tadbirga biriktiriladi
+			# (tadbir fakti/qarzi Kassa.on_submit'da o'zi qayta hisoblanadi)
+			"tadbir": sorov.tadbir,
 			"remarks": sorov.izoh or f"To'lov so'rovi {sorov.name}",
 		}
 	)

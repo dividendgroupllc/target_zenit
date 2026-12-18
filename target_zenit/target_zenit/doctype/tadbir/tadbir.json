@@ -17,6 +17,18 @@
   "column_break_jami",
   "qoldiq_summa",
   "holat",
+  "section_moliya",
+  "moliya_turi",
+  "ota_ona_summasi",
+  "ota_ona_yigilgan",
+  "ota_ona_holati",
+  "ota_ona_izoh",
+  "column_break_moliya",
+  "maktab_summasi",
+  "maktab_qarzi",
+  "tolov_sorovi",
+  "sorov_tasdiq_holati",
+  "sorov_holati",
   "section_tolovlar",
   "tolovlar_html"
  ],
@@ -105,6 +117,97 @@
    "read_only": 1
   },
   {
+   "fieldname": "section_moliya",
+   "fieldtype": "Section Break",
+   "label": "Moliyalashtirish"
+  },
+  {
+   "fieldname": "moliya_turi",
+   "fieldtype": "Select",
+   "label": "Kim to'laydi",
+   "options": "Maktab to'laydi\nAralash (ota-ona + maktab)\nOta-ona to'laydi",
+   "default": "Maktab to'laydi",
+   "reqd": 1,
+   "in_standard_filter": 1,
+   "description": "Aralashda ota-ona ulushini kiriting — qolgani maktab zimmasiga tushadi"
+  },
+  {
+   "fieldname": "ota_ona_summasi",
+   "fieldtype": "Currency",
+   "options": "valyuta",
+   "label": "Ota-ona ulushi (kutilgan)",
+   "depends_on": "eval:doc.moliya_turi && doc.moliya_turi != \"Maktab to'laydi\"",
+   "description": "Ota-onalardan yig'ilishi kerak bo'lgan summa"
+  },
+  {
+   "fieldname": "ota_ona_yigilgan",
+   "fieldtype": "Currency",
+   "options": "valyuta",
+   "label": "Ota-onadan yig'ilgan",
+   "depends_on": "eval:doc.moliya_turi && doc.moliya_turi != \"Maktab to'laydi\"",
+   "description": "Event manager belgilaydi. Bu pul kassadan o'tmaydi — buxgalteriyaga yozilmaydi"
+  },
+  {
+   "fieldname": "ota_ona_holati",
+   "fieldtype": "Select",
+   "label": "Ota-ona to'lovi",
+   "options": "Yig'ilmagan\nQisman\nYig'ildi",
+   "default": "Yig'ilmagan",
+   "read_only": 1,
+   "depends_on": "eval:doc.moliya_turi && doc.moliya_turi != \"Maktab to'laydi\"",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "ota_ona_izoh",
+   "fieldtype": "Small Text",
+   "label": "Yig'im izohi",
+   "depends_on": "eval:doc.moliya_turi && doc.moliya_turi != \"Maktab to'laydi\""
+  },
+  {
+   "fieldname": "column_break_moliya",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "maktab_summasi",
+   "fieldtype": "Currency",
+   "options": "valyuta",
+   "label": "Maktab ulushi",
+   "read_only": 1,
+   "description": "Umumiy summa − ota-ona ulushi"
+  },
+  {
+   "fieldname": "maktab_qarzi",
+   "fieldtype": "Currency",
+   "options": "valyuta",
+   "label": "Maktab qarzi (to'lanmagan)",
+   "read_only": 1,
+   "in_list_view": 1,
+   "description": "CEO tasdig'iga va kassir navbatiga shu summa chiqadi"
+  },
+  {
+   "fieldname": "tolov_sorovi",
+   "fieldtype": "Link",
+   "options": "Tolov Sorovi",
+   "label": "To'lov so'rovi",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sorov_tasdiq_holati",
+   "fieldtype": "Data",
+   "label": "CEO tasdig'i",
+   "read_only": 1,
+   "fetch_from": "tolov_sorovi.tasdiq_holati",
+   "depends_on": "tolov_sorovi"
+  },
+  {
+   "fieldname": "sorov_holati",
+   "fieldtype": "Data",
+   "label": "So'rov holati",
+   "read_only": 1,
+   "fetch_from": "tolov_sorovi.holat",
+   "depends_on": "tolov_sorovi"
+  },
+  {
    "fieldname": "section_tolovlar",
    "fieldtype": "Section Break",
    "label": "Reja va to'lovlar",
@@ -121,9 +224,14 @@
    "group": "To'lovlar",
    "link_doctype": "Kassa",
    "link_fieldname": "tadbir"
+  },
+  {
+   "group": "To'lovlar",
+   "link_doctype": "Tolov Sorovi",
+   "link_fieldname": "tadbir"
   }
  ],
- "modified": "2026-12-16 10:00:00.000000",
+ "modified": "2026-12-18 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "target_zenit",
  "name": "Tadbir",
