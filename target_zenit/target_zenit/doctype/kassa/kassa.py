@@ -305,6 +305,7 @@ class Kassa(Document):
                         frappe.bold(tadbir_account)
                     )
                 )
+            self.tadbir_tasdigini_tekshir()
             self.ogohlantir_tadbir_ortiqcha_tolov()
         elif tadbir_account and self.expense_account == tadbir_account:
             frappe.throw(
@@ -312,6 +313,49 @@ class Kassa(Document):
                     frappe.bold(tadbir_account)
                 )
             )
+
+    def tadbir_tasdigini_tekshir(self):
+        """Tadbir xarajati faqat CEO TASDIG'IDAN KEYIN to'lanadi.
+
+        Intizom: event manager tadbirni yozadi -> maktab ulushini CEO tasdig'iga
+        yuboradi -> kassir to'lovni KASSIR NAVBATIDAN bajaradi. Shuning uchun
+        tadbirga to'g'ridan-to'g'ri chiqim yozish bloklanadi: tasdiqlanmagan
+        xarajat kassadan chiqib ketmasin.
+
+        Приход (ortiqcha pulni qaytarish) bloklanmaydi — u pul chiqimi emas.
+        System Manager uchun faqat ogohlantirish (ma'lumotni tuzatish imkoni).
+        """
+        if self.docstatus != 0 or self.transaction_type != "Расход":
+            return
+
+        sorov = frappe.db.get_value("Tadbir", self.tadbir, "tolov_sorovi")
+        tasdiq = holat = None
+        if sorov:
+            qiymat = frappe.db.get_value(
+                "Tolov Sorovi", sorov, ["tasdiq_holati", "holat"], as_dict=True
+            )
+            if qiymat:
+                tasdiq, holat = qiymat.tasdiq_holati, qiymat.holat
+
+        if tasdiq == "Tasdiqlandi" and holat != "Bekor":
+            return
+
+        if not sorov:
+            xabar = _(
+                "Bu tadbir bo'yicha CEO tasdig'i so'ralmagan. Tadbir hujjatida "
+                "«CEO tasdig'iga yuborish» tugmasini bosing — to'lov kassir "
+                "navbatida chiqadi."
+            )
+        else:
+            xabar = _(
+                "To'lov so'rovi {0} CEO tomonidan tasdiqlanmagan (holati: {1}) — "
+                "tadbirga chiqim yozib bo'lmaydi."
+            ).format(sorov, tasdiq or "—")
+
+        if "System Manager" in frappe.get_roles():
+            frappe.msgprint(xabar, indicator="orange", alert=True)
+            return
+        frappe.throw(xabar)
 
     def ogohlantir_tadbir_ortiqcha_tolov(self):
         """Chiqim tadbirning qoldig'idan oshsa — ogohlantirish (bloklamaydi).

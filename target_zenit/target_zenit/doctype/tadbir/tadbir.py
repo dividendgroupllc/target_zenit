@@ -510,7 +510,7 @@ def reja_fakt(tadbir):
 
 	reja = {}
 	for q in doc.xarajatlar or []:
-		kalit = q.xarajat_turi or _("Tur ko'rsatilmagan")
+		kalit = (q.item_nomi or "").strip() or _("Nomsiz xarajat")
 		reja[kalit] = reja.get(kalit, 0.0) + flt(q.umumiy_narx)
 
 	fakt, tolovlar = {}, []
@@ -562,7 +562,7 @@ def reja_fakt(tadbir):
 # ------------------------------------------------------- maktab ulushi -> CEO
 
 @frappe.whitelist()
-def sorov_yaratish(tadbir, mode_of_payment, muddat=None, muhimlik=None, izoh=None):
+def sorov_yaratish(tadbir, mode_of_payment=None, muddat=None, muhimlik=None, izoh=None):
 	"""Maktab ulushini CEO tasdig'iga yuborish — Tolov Sorovi yaratadi.
 
 	Zanjir: Tadbir (event manager) -> Tolov Sorovi (CEO tasdig'i) ->
@@ -570,6 +570,9 @@ def sorov_yaratish(tadbir, mode_of_payment, muddat=None, muhimlik=None, izoh=Non
 
 	Ota-onadan yig'iladigan ulush bu yerga KIRMAYDI: u pul kassadan o'tmaydi,
 	faqat tadbirda qayd etiladi. So'rovga faqat maktab zimmasidagi summa tushadi.
+
+	`mode_of_payment` (qaysi kassadan) — KASSIRNING ishi, event manager tanlamaydi:
+	berilmasa UZS kassa avto olinadi, kassir to'lash paytida o'zgartira oladi.
 	"""
 	_biriktirish_ruxsati(tadbir)
 	doc = frappe.get_doc("Tadbir", tadbir)
@@ -606,7 +609,7 @@ def sorov_yaratish(tadbir, mode_of_payment, muddat=None, muhimlik=None, izoh=Non
 			"sana": _sorov_sanasi(doc.sana),
 			"transaction_type": "Расход",
 			"company": company,
-			"mode_of_payment": mode_of_payment,
+			"mode_of_payment": mode_of_payment or _default_mop(company),
 			"party_type": party_type,
 			"expense_account": expense_account,
 			"summa": summa,
@@ -634,6 +637,36 @@ def sorov_yaratish(tadbir, mode_of_payment, muddat=None, muhimlik=None, izoh=Non
 		"tasdiq_holati": sorov.tasdiq_holati,
 		"valyuta": TADBIR_VALYUTA,
 	}
+
+
+def _default_mop(company):
+	"""So'rov uchun default kassa (UZS): naqd ustun, keyin nomi bo'yicha.
+
+	Kassir to'lash paytida boshqa kassani tanlashi mumkin — bu faqat so'rov
+	navbatga tushishi uchun kerak bo'lgan boshlang'ich qiymat.
+	"""
+	# Hamma MOP "Cash" turida yozilgan, shuning uchun tur bo'yicha ajratib
+	# bo'lmaydi: naqd kassa nomi bo'yicha afzal ko'riladi. Terminal/Payme/Click
+	# — "yo'ldagi pul", ulardan xarajat to'lanmaydi.
+	rows = frappe.db.sql(
+		"""
+		SELECT mpa.parent AS mop
+		FROM `tabMode of Payment Account` mpa
+		JOIN `tabMode of Payment` mop ON mop.name = mpa.parent
+		LEFT JOIN `tabAccount` a ON a.name = mpa.default_account
+		WHERE mpa.company = %s AND IFNULL(mop.enabled, 1) = 1
+		  AND IFNULL(a.account_currency, 'UZS') = 'UZS'
+		  AND mop.name NOT LIKE 'Terminal%%' AND mop.name NOT IN ('Payme', 'Click')
+		ORDER BY (mop.name LIKE 'Наличый%%') DESC, (mop.name = 'Xazna') DESC, mop.name
+		""",
+		company,
+		as_dict=True,
+	)
+	if not rows:
+		frappe.throw(
+			_("So'm (UZS) kassasi topilmadi — buxgalter «Mode of Payment» sozlashi kerak")
+		)
+	return rows[0].mop
 
 
 def _sorov_sanasi(tadbir_sanasi):

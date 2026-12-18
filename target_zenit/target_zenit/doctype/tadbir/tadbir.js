@@ -18,23 +18,42 @@ function jami_hisobla(frm) {
 frappe.ui.form.on("Tadbir", {
 	refresh: function (frm) {
 		if (frm.is_new()) return;
+		frm._tz_tasdiq_ogoh = null;
 
-		// Qoldiq bor va foydalanuvchi kassa yoza oladi — to'lovga yo'naltiramiz.
-		// Kassa formasi tadbir linkidan hisob/papka/summani o'zi to'ldiradi.
-		if (flt(frm.doc.qoldiq_summa) > 0 && frappe.model.can_create("Kassa")) {
-			frm.add_custom_button(__("Kassadan to'lash"), function () {
-				frappe.route_options = { tadbir: frm.doc.name };
-				frappe.new_doc("Kassa");
-			}).addClass("btn-primary");
+		// Kassa huquqi bor foydalanuvchi (kassir/buxgalter) — event manager'da bu
+		// huquq yo'q, shuning uchun unga to'lov tugmalari umuman ko'rinmaydi.
+		const kassa_huquqi = frappe.model.can_create("Kassa");
+		const tasdiqlangan = frm.doc.tolov_sorovi &&
+			frm.doc.sorov_tasdiq_holati === "Tasdiqlandi" &&
+			frm.doc.sorov_holati !== "Bekor";
+
+		// To'lov FAQAT CEO tasdig'idan keyin: tasdiqlanmagan tadbirga kassadan
+		// chiqim yozilmaydi (server tomonda ham bloklanadi).
+		if (kassa_huquqi && flt(frm.doc.maktab_qarzi) > 0) {
+			if (tasdiqlangan) {
+				frm.add_custom_button(__("Kassadan to'lash"), function () {
+					frappe.route_options = { tadbir: frm.doc.name };
+					frappe.new_doc("Kassa");
+				}).addClass("btn-primary");
+			} else {
+				frm._tz_tasdiq_ogoh = frm.doc.tolov_sorovi
+					? __("To'lov so'rovi {0} CEO tasdig'ini kutmoqda — to'lov kassir navbatida chiqadi", [frm.doc.tolov_sorovi])
+					: __("CEO tasdig'i so'ralmagan — to'lov uchun avval «CEO tasdig'iga yuborish»");
+			}
 		}
 
 		// Maktab ulushini CEO tasdig'iga yuborish (ota-ona ulushi bu yerga kirmaydi)
 		if (flt(frm.doc.maktab_qarzi) > 0 && frm.perm[0] && frm.perm[0].write) {
-			if (frm.doc.tolov_sorovi && frm.doc.sorov_holati &&
-				!["To'landi", "Bekor"].includes(frm.doc.sorov_holati)) {
-				frm.add_custom_button(__("To'lov so'rovini ochish"), function () {
-					frappe.set_route("Form", "Tolov Sorovi", frm.doc.tolov_sorovi);
-				});
+			// Event manager'da Tolov Sorovi'ni o'qish huquqi yo'q — unga havola
+			// tugmasi ko'rsatilmaydi, so'rov holatini maydondan ko'radi
+			const ochiq_sorov = frm.doc.tolov_sorovi && frm.doc.sorov_holati &&
+				!["To'landi", "Bekor"].includes(frm.doc.sorov_holati);
+			if (ochiq_sorov) {
+				if (frappe.model.can_read("Tolov Sorovi")) {
+					frm.add_custom_button(__("To'lov so'rovini ochish"), function () {
+						frappe.set_route("Form", "Tolov Sorovi", frm.doc.tolov_sorovi);
+					});
+				}
 			} else {
 				frm.add_custom_button(__("CEO tasdig'iga yuborish"), function () {
 					sorov_dialogi(frm);
@@ -44,7 +63,7 @@ frappe.ui.form.on("Tadbir", {
 
 		// Pul allaqachon chiqib ketgan tadbirlar uchun: mavjud submitted chiqimni
 		// biriktirish (hujjat cancel qilinmaydi, provodkaga tegilmaydi)
-		if (frm.perm[0] && frm.perm[0].write) {
+		if (kassa_huquqi && frm.perm[0] && frm.perm[0].write) {
 			frm.add_custom_button(__("Mavjud chiqimni biriktirish"), function () {
 				biriktirish_dialogi(frm);
 			});
@@ -78,7 +97,7 @@ function moliya_jonli(frm) {
 
 // Formada qisqa moliya xulosasi: kim qancha to'laydi, qancha qoldi
 function moliya_xulosasi(frm) {
-	const v = (x) => format_currency(flt(x), "UZS");
+	const v = (x) => format_currency(flt(x), "UZS", 0);
 	const ota = flt(frm.doc.ota_ona_summasi);
 	const qismlar = [
 		`${__("Maktab ulushi")}: <b>${v(frm.doc.maktab_summasi)}</b>`,
@@ -89,8 +108,12 @@ function moliya_xulosasi(frm) {
 		qismlar.splice(1, 0,
 			`${__("Ota-ona ulushi")}: <b>${v(ota)}</b> (${__("yig'ilgan")}: <b>${v(frm.doc.ota_ona_yigilgan)}</b>, ${esc_html(frm.doc.ota_ona_holati || "")})`);
 	}
+	let matn = qismlar.join(" &nbsp;·&nbsp; ");
+	if (frm._tz_tasdiq_ogoh) {
+		matn += `<div style="color:#b54708;margin-top:4px">${esc_html(frm._tz_tasdiq_ogoh)}</div>`;
+	}
 	frm.dashboard.clear_headline();
-	frm.dashboard.set_headline(qismlar.join(" &nbsp;·&nbsp; "));
+	frm.dashboard.set_headline(matn);
 }
 
 // === Maktab ulushi -> CEO tasdig'i ===========================================
@@ -103,19 +126,16 @@ function sorov_dialogi(frm) {
 				fieldtype: "HTML", fieldname: "xulosa",
 				options: `<div class="text-muted" style="margin-bottom:8px">
 					${__("So'rovga faqat maktab zimmasidagi to'lanmagan summa boradi")}:
-					<b>${format_currency(flt(frm.doc.maktab_qarzi), "UZS")}</b>.
+					<b>${format_currency(flt(frm.doc.maktab_qarzi), "UZS", 0)}</b>.
 					${flt(frm.doc.ota_ona_summasi) > 0 ? __("Ota-ona ulushi kassadan o'tmaydi — so'rovga kirmaydi.") : ""}
+					<br>${__("Qaysi kassadan to'lanishini kassir hal qiladi.")}
 				</div>`,
 			},
 			{
-				fieldtype: "Link", fieldname: "mode_of_payment", options: "Mode of Payment",
-				label: __("Qaysi kassadan"), reqd: 1,
-			},
-			{ fieldtype: "Column Break" },
-			{
-				fieldtype: "Date", fieldname: "muddat", label: __("To'lov muddati"),
+				fieldtype: "Date", fieldname: "muddat", label: __("Qachongacha kerak"),
 				default: frm.doc.sana,
 			},
+			{ fieldtype: "Column Break" },
 			{
 				fieldtype: "Select", fieldname: "muhimlik", label: __("Muhimlik"),
 				options: "Majburiy\nMuddatli\nSuriladigan", default: "Muddatli",
@@ -132,7 +152,6 @@ function sorov_dialogi(frm) {
 				method: "target_zenit.target_zenit.doctype.tadbir.tadbir.sorov_yaratish",
 				args: {
 					tadbir: frm.doc.name,
-					mode_of_payment: v.mode_of_payment,
 					muddat: v.muddat,
 					muhimlik: v.muhimlik,
 					izoh: v.izoh,
