@@ -231,7 +231,7 @@
    "link_fieldname": "tadbir"
   }
  ],
- "modified": "2026-12-18 10:00:00.000000",
+ "modified": "2026-12-18 12:30:00.000000",
  "modified_by": "Administrator",
  "module": "target_zenit",
  "name": "Tadbir",
@@ -286,6 +286,12 @@
    "read": 1,
    "report": 1,
    "role": "Nigora_Moliya"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "role": "CEO"
   }
  ],
  "search_fields": "tadbir_nomi,sana",

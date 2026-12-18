@@ -13,9 +13,16 @@ import json
 import frappe
 
 WORKSPACE = "Tadbirlar"
-ROLLAR = ("Event Manager", "System Manager")
+# CEO tadbir xarajatlarini panelda ko'radi (faqat o'qish — Tadbir'ga yozmaydi)
+ROLLAR = ("Event Manager", "System Manager", "CEO")
 
 SHORTCUTS = [
+	{
+		"label": "Tadbirlar paneli",
+		"type": "Page",
+		"link_to": "tadbirlar-paneli",
+		"color": "Grey",
+	},
 	{
 		"label": "Tadbirlar",
 		"type": "DocType",
