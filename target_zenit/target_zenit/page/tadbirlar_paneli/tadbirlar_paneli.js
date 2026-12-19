@@ -20,6 +20,10 @@ frappe.pages["tadbirlar-paneli"].on_page_load = function (wrapper) {
 		navbat: { label: __("Kassir navbatida"), fn: (r) => r.sorov_tasdiq === "Tasdiqlandi" },
 		ota_ona: { label: __("Ota-ona ulushi bor"), fn: (r) => flt(r.ota_ona_summasi) > 0.5 },
 		kelgusi: { label: __("Kelgusi tadbirlar"), fn: (r) => !r.otgan },
+		hisobotsiz: {
+			label: __("Hisobotsiz (rasm yo'q)"),
+			fn: (r) => r.otgan && !cint(r.rasm_soni),
+		},
 	};
 	const $joy = $('<div class="tp-wrap"></div>').appendTo(page.main);
 
@@ -101,6 +105,12 @@ frappe.pages["tadbirlar-paneli"].on_page_load = function (wrapper) {
 				? karta(__("Ota-onadan yig'ilgan"), son(j.ota_ona_yigilgan) + " <small>uzs</small>",
 					`${__("kutilgan")}: ${son(ota)}`, "", "ota_ona")
 				: ""}
+			${karta(__("Hisobot"), `${son(j.rasmli)} / ${son(j.otgan)}`,
+				cint(j.hisobotsiz)
+					? `${son(j.hisobotsiz)} ${__("tadbir rasmsiz")}`
+					: __("hammasi topshirilgan"),
+				cint(j.hisobotsiz) ? "sariq" : "yashil",
+				cint(j.hisobotsiz) ? "hisobotsiz" : "")}
 		</div>`;
 	}
 
@@ -213,7 +223,8 @@ frappe.pages["tadbirlar-paneli"].on_page_load = function (wrapper) {
 				</tr></thead>
 				<tbody>${rows.map((r) => `<tr class="${r.otgan ? "" : "tp-kelgusi"}">
 					<td class="nowrap">${esc(r.sana)}</td>
-					<td><a href="/app/tadbir/${encodeURIComponent(r.name)}">${esc(r.tadbir_nomi || r.name)}</a></td>
+					<td><a href="/app/tadbir/${encodeURIComponent(r.name)}">${esc(r.tadbir_nomi || r.name)}</a>
+						${cint(r.rasm_soni) ? `<span class="tp-rasm" title="${__("hisobot rasmlari")}">🖼 ${cint(r.rasm_soni)}</span>` : ""}</td>
 					<td class="tp-izoh">${esc((r.moliya_turi || "").replace(" (ota-ona + maktab)", ""))}</td>
 					<td class="num">${son(r.umumiy_summa)}</td>
 					<td class="num">${flt(r.ota_ona_summasi) ? son(r.ota_ona_yigilgan) + " / " + son(r.ota_ona_summasi) : "—"}</td>

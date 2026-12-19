@@ -70,6 +70,7 @@ frappe.ui.form.on("Tadbir", {
 		}
 
 		moliya_xulosasi(frm);
+		rasmlarni_chizish(frm);
 		reja_faktni_chizish(frm);
 	},
 
@@ -171,6 +172,41 @@ function sorov_dialogi(frm) {
 		},
 	});
 	d.show();
+}
+
+frappe.ui.form.on("Tadbir Rasmi", {
+	rasm: (frm) => rasmlarni_chizish(frm),
+	rasmlar_remove: (frm) => rasmlarni_chizish(frm),
+});
+
+// Hisobot galereyasi: jadvalga yuklangan rasmlar eskiz ko'rinishida,
+// bosilganda to'liq hajmda yangi oynada ochiladi.
+function rasmlarni_chizish(frm) {
+	const maydon = frm.get_field("rasmlar_html");
+	if (!maydon) return;
+	const rasmlar = (frm.doc.rasmlar || []).filter((r) => r.rasm);
+	if (!rasmlar.length) {
+		maydon.$wrapper.html(
+			`<div class="text-muted">${__("Rasm yuklanmagan — «Rasmlar» jadvaliga qo'shing")}</div>`
+		);
+		return;
+	}
+	maydon.$wrapper.html(`
+		<div class="tz-galereya">${rasmlar.map((r) => `
+			<a href="${encodeURI(r.rasm)}" target="_blank" rel="noopener" title="${frappe.utils.escape_html(r.izoh || "")}">
+				<img src="${encodeURI(r.rasm)}" loading="lazy">
+				${r.izoh ? `<span>${frappe.utils.escape_html(r.izoh)}</span>` : ""}
+			</a>`).join("")}
+		</div>
+		<style>
+			.tz-galereya { display: flex; flex-wrap: wrap; gap: 8px; }
+			.tz-galereya a { display: block; width: 132px; text-decoration: none; }
+			.tz-galereya img { width: 132px; height: 96px; object-fit: cover; border-radius: 6px;
+				border: 1px solid var(--border-color); display: block; }
+			.tz-galereya span { display: block; font-size: 11px; color: var(--text-muted);
+				margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		</style>
+	`);
 }
 
 frappe.ui.form.on("Tadbir Xarajati", {

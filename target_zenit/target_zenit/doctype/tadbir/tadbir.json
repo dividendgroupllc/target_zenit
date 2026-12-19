@@ -29,6 +29,10 @@
   "tolov_sorovi",
   "sorov_tasdiq_holati",
   "sorov_holati",
+  "section_hisobot",
+  "hisobot_matni",
+  "rasmlar",
+  "rasmlar_html",
   "section_tolovlar",
   "tolovlar_html"
  ],
@@ -208,6 +212,30 @@
    "depends_on": "tolov_sorovi"
   },
   {
+   "fieldname": "section_hisobot",
+   "fieldtype": "Section Break",
+   "label": "Tadbir hisoboti",
+   "collapsible": 1,
+   "description": "Tadbir o'tkazilgandan keyin: rasmlar va qisqacha hisobot"
+  },
+  {
+   "fieldname": "hisobot_matni",
+   "fieldtype": "Small Text",
+   "label": "Qisqacha hisobot",
+   "description": "Tadbir qanday o'tdi, nima qilindi — ixtiyoriy"
+  },
+  {
+   "fieldname": "rasmlar",
+   "fieldtype": "Table",
+   "label": "Rasmlar",
+   "options": "Tadbir Rasmi"
+  },
+  {
+   "fieldname": "rasmlar_html",
+   "fieldtype": "HTML",
+   "label": "Rasmlar galereyasi"
+  },
+  {
    "fieldname": "section_tolovlar",
    "fieldtype": "Section Break",
    "label": "Reja va to'lovlar",
@@ -231,7 +259,7 @@
    "link_fieldname": "tadbir"
   }
  ],
- "modified": "2026-12-18 12:30:00.000000",
+ "modified": "2026-12-18 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "target_zenit",
  "name": "Tadbir",

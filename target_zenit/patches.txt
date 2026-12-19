@@ -25,3 +25,6 @@ target_zenit.patches.eski_lms_tozalash
 
 # Tadbir moliyalashtirish (ota-ona / maktab ulushi) — 2026-12-18
 target_zenit.patches.tadbir_moliya_backfill
+
+# Xarajati 0 tadbir «To'langan» — 2026-12-19
+target_zenit.patches.tadbir_nol_xarajat_holati

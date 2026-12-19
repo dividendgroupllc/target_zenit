@@ -107,7 +107,11 @@ class Tadbir(Document):
 		# Umumiy yopilmagan qism: ota-onadan yig'ilgani ham qoplanish hisoblanadi
 		self.qoldiq_summa = max(flt(self.umumiy_summa) - paid - yigilgan, 0.0)
 
-		if paid + yigilgan <= EPSILON:
+		if flt(self.umumiy_summa) <= EPSILON:
+			# Xarajat yozilmagan (yoki hammasi o'chirilgan) tadbir — to'lanadigan
+			# narsa yo'q, "To'lanmagan" deb turishi qarz bordek ko'rinadi
+			self.holat = HOLAT_TOLANGAN
+		elif paid + yigilgan <= EPSILON:
 			self.holat = HOLAT_TOLANMAGAN
 		elif self.maktab_qarzi <= EPSILON and self.qoldiq_summa <= EPSILON:
 			self.holat = HOLAT_TOLANGAN

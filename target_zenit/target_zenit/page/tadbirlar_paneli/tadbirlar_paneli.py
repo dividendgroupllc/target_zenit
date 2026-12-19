@@ -81,6 +81,20 @@ def _tadbirlar(boshlanish, tugash):
 	)
 
 
+def _hisobot_kesimi(tadbirlar):
+	"""Har tadbirga yuklangan rasmlar soni — hisobot topshirilganini ko'rsatadi."""
+	nomlar = [t["name"] for t in tadbirlar]
+	if not nomlar:
+		return
+	sanoq = {}
+	for r in frappe.get_all(
+		"Tadbir Rasmi", filters={"parent": ("in", nomlar)}, fields=["parent", "name"]
+	):
+		sanoq[r.parent] = sanoq.get(r.parent, 0) + 1
+	for t in tadbirlar:
+		t["rasm_soni"] = sanoq.get(t["name"], 0)
+
+
 def _sorov_holatlari(tadbirlar):
 	"""Tadbirlarning ochiq to'lov so'rovlari: jami + har tadbir bo'yicha kesim.
 
@@ -195,6 +209,7 @@ def get_data(rejim="oy", sana=None, surish=0):
 	bugun = getdate(nowdate())
 	rows = _tadbirlar(boshlanish, tugash)
 	sorovlar = _sorov_holatlari(rows)   # rows'ga so'rov holatini ham yozadi
+	_hisobot_kesimi(rows)               # rows'ga rasm sonini yozadi
 
 	jami = {
 		"soni": len(rows),
@@ -207,6 +222,11 @@ def get_data(rejim="oy", sana=None, surish=0):
 		"otgan": sum(1 for r in rows if getdate(r["sana"]) <= bugun),
 		"kelgusi": sum(1 for r in rows if getdate(r["sana"]) > bugun),
 		"yopilgan": sum(1 for r in rows if r["holat"] == "To'langan"),
+		"rasmli": sum(1 for r in rows if r.get("rasm_soni")),
+		# O'tib ketgan, lekin hisoboti (rasmi) yo'q tadbirlar — event manager qarzi
+		"hisobotsiz": sum(
+			1 for r in rows if getdate(r["sana"]) <= bugun and not r.get("rasm_soni")
+		),
 	}
 
 	for r in rows:
