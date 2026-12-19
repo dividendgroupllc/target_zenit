@@ -17,6 +17,8 @@
   "column_break_jami",
   "qoldiq_summa",
   "holat",
+  "bekor_qilindi",
+  "bekor_sababi",
   "section_moliya",
   "moliya_turi",
   "ota_ona_summasi",
@@ -117,8 +119,23 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Holat",
-   "options": "To'lanmagan\nQisman to'langan\nTo'langan",
+   "options": "To'lanmagan\nQisman to'langan\nTo'langan\nBekor qilindi",
    "read_only": 1
+  },
+  {
+   "fieldname": "bekor_qilindi",
+   "fieldtype": "Check",
+   "label": "Bekor qilindi",
+   "read_only": 1,
+   "in_standard_filter": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "bekor_sababi",
+   "fieldtype": "Small Text",
+   "label": "Bekor qilish sababi",
+   "read_only": 1,
+   "depends_on": "bekor_qilindi"
   },
   {
    "fieldname": "section_moliya",
@@ -259,7 +276,7 @@
    "link_fieldname": "tadbir"
   }
  ],
- "modified": "2026-12-18 13:00:00.000000",
+ "modified": "2026-12-19 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "target_zenit",
  "name": "Tadbir",

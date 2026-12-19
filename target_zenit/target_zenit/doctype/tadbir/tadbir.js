@@ -20,6 +20,33 @@ frappe.ui.form.on("Tadbir", {
 		if (frm.is_new()) return;
 		frm._tz_tasdiq_ogoh = null;
 
+		// Bekor qilingan tadbir: hech qanday to'lov amali ko'rsatilmaydi
+		if (frm.doc.bekor_qilindi) {
+			frm.dashboard.clear_headline();
+			frm.dashboard.set_headline(
+				`<span style="color:#b42318">${__("Tadbir bekor qilindi")}</span>` +
+				(frm.doc.bekor_sababi ? ` — ${esc_html(frm.doc.bekor_sababi)}` : "")
+			);
+			if (frm.perm[0] && frm.perm[0].write) {
+				frm.add_custom_button(__("Qayta ochish"), function () {
+					frappe.confirm(
+						__("Tadbir qayta ochilsinmi? Bekor qilingan to'lov so'rovi tiklanmaydi — kerak bo'lsa qaytadan yuboriladi."),
+						function () {
+							frappe.call({
+								method: "target_zenit.target_zenit.doctype.tadbir.tadbir.qayta_ochish",
+								args: { tadbir: frm.doc.name },
+								freeze: true,
+								callback: () => frm.reload_doc(),
+							});
+						}
+					);
+				});
+			}
+			reja_faktni_chizish(frm);
+			rasmlarni_chizish(frm);
+			return;
+		}
+
 		// Kassa huquqi bor foydalanuvchi (kassir/buxgalter) — event manager'da bu
 		// huquq yo'q, shuning uchun unga to'lov tugmalari umuman ko'rinmaydi.
 		const kassa_huquqi = frappe.model.can_create("Kassa");
@@ -69,6 +96,13 @@ frappe.ui.form.on("Tadbir", {
 			});
 		}
 
+		// Bekor qilish — o'chirish o'rniga (navbatga yuborilgan so'rov ham bekor bo'ladi)
+		if (frm.perm[0] && frm.perm[0].write) {
+			frm.add_custom_button(__("Tadbirni bekor qilish"), function () {
+				bekor_dialogi(frm);
+			});
+		}
+
 		moliya_xulosasi(frm);
 		rasmlarni_chizish(frm);
 		reja_faktni_chizish(frm);
@@ -115,6 +149,42 @@ function moliya_xulosasi(frm) {
 	}
 	frm.dashboard.clear_headline();
 	frm.dashboard.set_headline(matn);
+}
+
+// Bekor qilish: sabab majburiy — hujjat tarixida kim nega bekor qilgani qoladi
+function bekor_dialogi(frm) {
+	const d = new frappe.ui.Dialog({
+		title: __("Tadbirni bekor qilish"),
+		fields: [
+			{
+				fieldtype: "HTML", fieldname: "ogoh",
+				options: `<div class="text-muted" style="margin-bottom:8px">${
+					frm.doc.tolov_sorovi
+						? __("Navbatga yuborilgan to'lov so'rovi ham bekor qilinadi.")
+						: __("Tadbir qarz va panel hisobidan chiqadi.")
+				} ${__("Hujjat o'chmaydi — tarixda qoladi.")}</div>`,
+			},
+			{
+				fieldtype: "Small Text", fieldname: "sabab", reqd: 1,
+				label: __("Bekor qilish sababi"),
+			},
+		],
+		primary_action_label: __("Bekor qilish"),
+		primary_action(v) {
+			frappe.call({
+				method: "target_zenit.target_zenit.doctype.tadbir.tadbir.bekor_qilish",
+				args: { tadbir: frm.doc.name, sabab: v.sabab },
+				freeze: true,
+				callback: function (r) {
+					if (!r.message) return;
+					d.hide();
+					frappe.show_alert({ message: __("Tadbir bekor qilindi"), indicator: "orange" });
+					frm.reload_doc();
+				},
+			});
+		},
+	});
+	d.show();
 }
 
 // === Maktab ulushi -> CEO tasdig'i ===========================================

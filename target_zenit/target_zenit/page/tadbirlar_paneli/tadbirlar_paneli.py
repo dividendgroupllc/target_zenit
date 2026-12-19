@@ -68,9 +68,10 @@ def _surish(rejim, sana, yonalish):
 
 
 def _tadbirlar(boshlanish, tugash):
+	# Bekor qilingan tadbirlar panelga kirmaydi: ular na xarajat, na qarz
 	return frappe.get_all(
 		"Tadbir",
-		filters={"sana": ("between", [boshlanish, tugash])},
+		filters={"sana": ("between", [boshlanish, tugash]), "bekor_qilindi": 0},
 		fields=[
 			"name", "tadbir_nomi", "sana", "moliya_turi", "holat",
 			"umumiy_summa", "tolangan_summa", "qoldiq_summa", "maktab_summasi",
@@ -181,7 +182,7 @@ def _kelgusi(bugun):
 	"""Bugundan keyingi tadbirlar — «bizni nima kutmoqda»."""
 	rows = frappe.get_all(
 		"Tadbir",
-		filters={"sana": (">", bugun)},
+		filters={"sana": (">", bugun), "bekor_qilindi": 0},
 		fields=["name", "tadbir_nomi", "sana", "umumiy_summa", "tolangan_summa",
 				"maktab_qarzi", "ota_ona_summasi", "holat", "tolov_sorovi"],
 		order_by="sana asc",

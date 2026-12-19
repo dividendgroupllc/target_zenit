@@ -4,11 +4,12 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import flt
+from frappe.utils import cint, flt
 
 HOLAT_TOLANMAGAN = "To'lanmagan"
 HOLAT_QISMAN = "Qisman to'langan"
 HOLAT_TOLANGAN = "To'langan"
+HOLAT_BEKOR = "Bekor qilindi"
 
 # Yaxlitlash chegarasi (so'm): shundan kichik farq to'liq to'langan hisoblanadi
 EPSILON = 0.5
@@ -39,6 +40,37 @@ class Tadbir(Document):
 		self.tolovlarni_hisobla()
 		self.ogohlantir_summa_kichraysa()
 		self.sorovni_moslash()
+
+	def on_trash(self):
+		"""O'chirishdan oldin bog'lanishlarni tozalash.
+
+		Frappe Link bo'lgan hujjatni o'chirtirmaydi ("Tolov Sorovi ... ga
+		bog'langan"). Bu yerda so'rov BEKOR qilinib, tadbir havolasi uziladi —
+		so'rov yozuvi tarixda qoladi, tadbir esa o'chadi. Pul chiqqan bo'lsa
+		o'chirish bloklanadi: GL'dagi xarajatning egasi yo'qolmasin.
+		"""
+		kassalar = frappe.get_all(
+			"Kassa", filters={"tadbir": self.name, "docstatus": ("<", 2)}, pluck="name"
+		)
+		if kassalar:
+			frappe.throw(
+				_("Bu tadbirga kassa hujjatlari biriktirilgan ({0}) — avval ularni "
+				  "tadbirdan uzing yoki tadbirni o'chirish o'rniga «Bekor qilish»dan "
+				  "foydalaning").format(", ".join(kassalar[:5]))
+			)
+
+		for s in _ochiq_sorovlar(self.name):
+			if flt(s.tolangan_summa) > EPSILON:
+				frappe.throw(
+					_("{0} so'rovi bo'yicha to'lov bo'lgan — tadbirni o'chirib bo'lmaydi").format(
+						s.name
+					)
+				)
+			sorov = frappe.get_doc("Tolov Sorovi", s.name)
+			sorov.holat = "Bekor"
+			sorov.tadbir = None
+			sorov.izoh = (sorov.izoh or "") + _(" | Tadbir o'chirildi: {0}").format(self.name)
+			sorov.save(ignore_permissions=True)
 
 	def moliyani_hisobla(self):
 		"""Ota-ona / maktab ulushini taqsimlash va tekshirish.
@@ -102,6 +134,12 @@ class Tadbir(Document):
 		yigilgan = flt(self.ota_ona_yigilgan)
 
 		self.tolangan_summa = paid
+		if cint(self.bekor_qilindi):
+			# Bekor qilingan tadbir qarz sanalmaydi (to'langani tarix uchun qoladi)
+			self.maktab_qarzi = 0
+			self.qoldiq_summa = 0
+			self.holat = HOLAT_BEKOR
+			return
 		# Kassirga/CEOga ko'rinadigan qarzdorlik — faqat maktab ulushining to'lanmagani
 		self.maktab_qarzi = max(maktab - paid, 0.0)
 		# Umumiy yopilmagan qism: ota-onadan yig'ilgani ham qoplanish hisoblanadi
@@ -124,7 +162,7 @@ class Tadbir(Document):
 		So'rov summasi o'zgarishi Tolov Sorovi'da tasdiqni avtomatik
 		«Kutilmoqda» ga qaytaradi (TASDIQ_MAYDONLARI) — CEO qayta ko'radi.
 		"""
-		if self.is_new() or not self.tolov_sorovi:
+		if self.is_new() or not self.tolov_sorovi or cint(self.bekor_qilindi):
 			return
 		if not frappe.db.exists("Tolov Sorovi", self.tolov_sorovi):
 			self.tolov_sorovi = None
@@ -580,6 +618,8 @@ def sorov_yaratish(tadbir, mode_of_payment=None, muddat=None, muhimlik=None, izo
 	"""
 	_biriktirish_ruxsati(tadbir)
 	doc = frappe.get_doc("Tadbir", tadbir)
+	if cint(doc.bekor_qilindi):
+		frappe.throw(_("Tadbir bekor qilingan — to'lov so'rovi yuborib bo'lmaydi"))
 	doc.tolovlarni_hisobla()
 
 	if doc.tolov_sorovi and frappe.db.exists("Tolov Sorovi", doc.tolov_sorovi):
@@ -683,3 +723,83 @@ def _sorov_sanasi(tadbir_sanasi):
 	if not tadbir_sanasi:
 		return bugun
 	return max(str(tadbir_sanasi), bugun)
+
+
+# --------------------------------------------------- bekor qilish / o'chirish
+
+def _ochiq_sorovlar(tadbir):
+	"""Tadbirga bog'langan to'lov so'rovlari (hammasi, holatidan qat'i nazar)."""
+	return frappe.get_all(
+		"Tolov Sorovi",
+		filters={"tadbir": tadbir},
+		fields=["name", "holat", "tasdiq_holati", "summa", "tolangan_summa"],
+	)
+
+
+@frappe.whitelist()
+def bekor_qilish(tadbir, sabab):
+	"""Tadbirni bekor qilish — navbatga yuborilgan so'rov ham bekor bo'ladi.
+
+	O'chirish o'rniga shu amal ishlatiladi: hujjat tarixda qoladi (kim, qachon,
+	nega bekor qilgani ko'rinib turadi), lekin qarz, navbat va panel
+	hisob-kitoblaridan chiqadi.
+
+	Pul allaqachon chiqib ketgan bo'lsa bekor qilinmaydi — avval pul kassaga
+	qaytarilishi kerak (Kassa'da Приход + shu tadbir).
+	"""
+	doc = _biriktirish_ruxsati(tadbir)
+	sabab = (sabab or "").strip()
+	if not sabab:
+		frappe.throw(_("Bekor qilish sababini yozing"))
+	if cint(doc.bekor_qilindi):
+		frappe.throw(_("Tadbir allaqachon bekor qilingan"))
+
+	doc.tolovlarni_hisobla()
+	if flt(doc.tolangan_summa) > EPSILON:
+		frappe.throw(
+			_("Bu tadbirga kassadan {0} to'langan — avval pulni qaytaring "
+			  "(Kassa'da Приход + shu tadbir), keyin bekor qiling").format(
+				frappe.utils.fmt_money(doc.tolangan_summa, currency=TADBIR_VALYUTA)
+			)
+		)
+
+	bekor_qilingan_sorovlar = []
+	for s in _ochiq_sorovlar(tadbir):
+		if s.holat in ("To'landi", "Bekor"):
+			continue
+		if flt(s.tolangan_summa) > EPSILON:
+			frappe.throw(
+				_("{0} so'rovi bo'yicha to'lov bo'lgan — bekor qilishdan oldin "
+				  "buxgalter bilan hal qiling").format(s.name)
+			)
+		sorov = frappe.get_doc("Tolov Sorovi", s.name)
+		sorov.holat = "Bekor"
+		sorov.izoh = (sorov.izoh or "") + _(" | Tadbir bekor qilindi: {0}").format(sabab)
+		sorov.save(ignore_permissions=True)
+		sorov.add_comment("Comment", _("Tadbir bekor qilindi: {0}").format(sabab))
+		bekor_qilingan_sorovlar.append(s.name)
+
+	doc.db_set(
+		{
+			"bekor_qilindi": 1,
+			"bekor_sababi": sabab,
+			"holat": HOLAT_BEKOR,
+			"maktab_qarzi": 0,
+			"qoldiq_summa": 0,
+		}
+	)
+	doc.add_comment("Comment", _("Tadbir bekor qilindi: {0}").format(sabab))
+	return {"bekor_qilindi": 1, "sorovlar": bekor_qilingan_sorovlar}
+
+
+@frappe.whitelist()
+def qayta_ochish(tadbir):
+	"""Xato bekor qilingan tadbirni qaytarish (so'rov qayta yaratiladi)."""
+	doc = _biriktirish_ruxsati(tadbir)
+	if not cint(doc.bekor_qilindi):
+		frappe.throw(_("Tadbir bekor qilinmagan"))
+
+	doc.db_set({"bekor_qilindi": 0, "bekor_sababi": None, "tolov_sorovi": None})
+	holatni_yangilash(tadbir)
+	doc.add_comment("Comment", _("Tadbir qayta ochildi"))
+	return {"bekor_qilindi": 0}
