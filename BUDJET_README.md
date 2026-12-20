@@ -100,20 +100,35 @@ oshsa funds check ogohlantiradi), reja o'zgarishi — **Oylik Budjet** yoki
 Kunlik kalendar kundan kunga suradi (pul yetmagan to'lov ertangi navbat
 boshiga o'tadi), oy chegarasida ham xuddi shunday:
 
-- **To'lanmagan to'lov** — o'tgan oylardan qolgan tasdiqlangan so'rovlar
-  (holati Navbatda / Qisman / Surildi) shu oyning birinchi hisob kunida
-  navbat BOSHIGA tushadi va to'langunicha oydan oyga yuradi. Jadvalda
-  «⟵ Noyabr 2026» chipi bilan ajralib turadi, tepada esa «O'tgan oydan
-  surildi — N ta to'lov, X mln» banneri chiqadi.
+- **To'lanmagan xarajat** keyingi oyga QOLDIQ emas, **XARAJAT** bo'lib
+  o'tadi — navbat boshiga tushadi va to'langunicha oydan oyga suriladi.
+  Ikki manbadan:
+  1. *to'lov so'rovlari* — o'tgan oylardan qolgan tasdiqlangan so'rovlar
+     (Navbatda / Qisman / Surildi), chuqurligi cheklanmagan;
+  2. *bajarilmagan reja* — o'tgan oyda rejada turgan, lekin to'lanmagan va
+     so'rov ham yozilmagan summa (reja − fakt − ochiq so'rov).
+     «Bir martalik» moddalar bundan mustasno: ular faqat aniq to'lov
+     so'rovi bilan to'lanadi.
+
+  Jadvalda «⟵ Noyabr 2026» chipi bilan ajralib turadi, tepada esa
+  «O'tgan oydan surildi — N ta xarajat, X mln» banneri chiqadi.
+- **Sanasi o'tib ketgan reja yo'qolmaydi** — «Aniq sana» moddasining
+  sanalari o'tib ketgan bo'lsa (masalan 5-dekabrga rejalangan oylik),
+  to'lanmagan qoldig'i BUGUNGI navbatga tushadi (ilgari kalendardan
+  butunlay tushib qolardi).
 - **Qoldiq** — Oylik Budjetda boshlang'ich qoldiq kiritilmagan bo'lsa,
-  o'tgan oy oxiridagi qoldiq olinadi (kiritilgan bo'lsa buxgalter yozgan
-  REAL qoldiq ustun turadi).
+  oy boshiga ERP'dagi haqiqiy kassa/bank qoldig'i olinadi (kiritilgan
+  bo'lsa buxgalter yozgan REAL qoldiq ustun turadi).
+
+Chuqurlik: kunlik panelda bajarilmagan reja BITTA o'tgan oydan olinadi
+(so'rovlar esa qancha eski bo'lsa ham), Yil ko'rinishida esa zanjir 12 oy
+bo'ylab to'liq yuradi.
 
 ## Uch ekranning vazifa chegarasi
 
 | Ekran | Gorizont | Pul manbasi | Javob beradigan savoli | Egasi |
 | --- | --- | --- | --- | --- |
-| **Kalendar** (panel) | joriy oy, kun donaligi | reja zanjiri + o'tgan oydan surilgan to'lovlar | «Bu oy qachon qiyin bo'ladi, navbat qanday yotadi?» | moliyachi + CEO |
+| **Kalendar** (panel) | joriy oy, kun donaligi | reja zanjiri + o'tgan oydan surilgan xarajatlar | «Bu oy qachon qiyin bo'ladi, navbat qanday yotadi?» | moliyachi + CEO |
 | **Yil** (panel) | 12 oy, oy donaligi | oylar zanjiri (qoldiq + surilgan xarajat o'tadi) | «Yil davomida qaysi oyda uzilish bo'ladi, reja oyma-oy qanday o'zgardi?» | CEO + moliyachi |
 | **Kassir navbati** (/app/kassir-navbati) | faqat bugun + kechikkanlar | REAL kassa qoldig'i | «Hozir qo'ldagi pul bilan nimani to'layman?» | kassir |
 

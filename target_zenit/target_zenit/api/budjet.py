@@ -399,6 +399,11 @@ def _taqsimla(modda, qolgan, boshlanish, kunlar, ish_kunlari, profil):
 	if taqsimot == "Aniq sana" and modda.sanalar:
 		sanalar = [int(s) for s in str(modda.sanalar).split(",") if s.strip().isdigit()]
 		qolgan_sanalar = [s for s in sanalar if boshlanish <= s <= kunlar]
+		if not qolgan_sanalar:
+			# belgilangan sanalar o'tib ketgan, lekin pul hali to'lanmagan:
+			# reja yo'qolmaydi — muddati o'tgan to'lov sifatida BUGUNGI navbat
+			# boshiga tushadi, pul yetmasa keyingi kunga (va oyga) suriladi
+			return {min(boshlanish, kunlar): qolgan}
 		for s in qolgan_sanalar:
 			natija[s] = qolgan / len(qolgan_sanalar)
 		return natija
@@ -779,18 +784,24 @@ def get_panel(oy=None, kun=None):
 	# To'lanmagan to'lov keyingi oyga suriladi (kunlik kalendar kundan kunga
 	# surgani kabi): o'tgan oylardan qolgan tasdiqlangan so'rovlar shu oyning
 	# birinchi hisob kunida navbat boshiga tushadi.
+	otgan = _oy_oqimi(otgan_oy)
+	# 1) hujjatli qarz: o'tgan OYLARDAN qolgan tasdiqlangan so'rovlar (chuqurlik cheksiz)
 	surilgan = _otgan_navbat(oy, kurs, mop_valyuta, qoidalar)
+	# 2) o'tgan oyda bajarilmagan REJA ulushi — u ham xarajat bo'lib o'tadi
+	surilgan += [e for e in otgan["carry"] if e["tur"] == "reja"]
 	zanjir = {
 		"oy": otgan_oy,
-		"qoldiq": None,
+		"qoldiq": otgan["bal"],
 		"surilgan_jami": sum(flt(e["qolgan"]) for e in surilgan),
 		"surilgan_n": len(surilgan),
+		"surilgan_sorov": sum(flt(e["qolgan"]) for e in surilgan if e["tur"] == "sorov"),
+		"surilgan_reja": sum(flt(e["qolgan"]) for e in surilgan if e["tur"] == "reja"),
 		"qoldiq_ishlatildi": False,
 	}
 	if abs(flt(budjet.boshlangich_qoldiq)) < 0.009:
-		# qo'lda boshlang'ich qoldiq kiritilmagan — o'tgan oy oxiridan olinadi
-		# (kiritilgan bo'lsa u ustun: buxgalter real kassa qoldig'ini yozadi)
-		zanjir["qoldiq"] = _oy_oqimi(otgan_oy)["bal"]
+		# qo'lda boshlang'ich qoldiq kiritilmagan — oy boshiga ERP'dagi haqiqiy
+		# kassa/bank qoldig'i olinadi (kiritilgan bo'lsa u ustun turadi)
+		zanjir["qoldiq"] = boshlangich_qoldiq_erpdan(f"{oy}-01", kurs)["jami"]
 		budjet.boshlangich_qoldiq = zanjir["qoldiq"]
 		zanjir["qoldiq_ishlatildi"] = True
 
@@ -1586,10 +1597,16 @@ def _oy_oqimi(oy, boshlangich=None, oldingi_carry=None):
 				sanalar=k.sanalar, schyotlar=k.schyotlar, kirim_turi=k.kirim_turi,
 				party_turi=k.party_turi, kalit=k.kalit, kassalar=k.kassalar,
 			))
+		kurs_oy = _oy_kursi(oy)
 		budjet = frappe._dict(
-			oy=oy, kurs=_oy_kursi(oy),
+			oy=oy, kurs=kurs_oy,
 			zaxira=flt(frappe.db.get_single_value("Budjet Sozlamalari", "kunlik_zaxira")) or 15_000_000,
-			boshlangich_qoldiq=flt(boshlangich),
+			# zanjirda oldingi oy qoldig'i beriladi; yakka chaqirilganda esa
+			# ERP'dagi haqiqiy kassa/bank qoldig'i olinadi (0 dan boshlanmaydi)
+			boshlangich_qoldiq=(
+				flt(boshlangich) if boshlangich is not None
+				else boshlangich_qoldiq_erpdan(f"{oy}-01", kurs_oy)["jami"]
+			),
 			boshlangich_sana=f"{oy}-01",
 			moddalar=moddalar,
 		)
@@ -1616,6 +1633,33 @@ def _oy_oqimi(oy, boshlangich=None, oldingi_carry=None):
 	if bugun > kunlar:
 		# oy to'liq o'tgan — kunlar fakt bo'lgani uchun navbat tuzilmaydi:
 		# hali to'lanmagan tasdiqlangan chiqim so'rovlari keyingi oyga suriladi
+		sorov_qoldiq = {}
+		for sr in sorovlar:
+			if sr.transaction_type == "Расход" and sr.get("modda"):
+				sorov_qoldiq[sr.modda] = sorov_qoldiq.get(sr.modda, 0) + sr.qolgan_uzs
+		# bajarilmagan REJA ham suriladi: oyda to'lanmagan xarajat yo'qolmaydi,
+		# keyingi oy to'lanishi kerak. «Bir martalik» modda bundan mustasno —
+		# u faqat aniq to'lov so'rovi bilan to'lanadi.
+		muhimlik_map = _plan_muhimlik(budjet)
+		for m in budjet.moddalar:
+			if m.turi != "Chiqim" or (m.taqsimot or "") == "Bir martalik":
+				continue
+			qoldi = (
+				flt(m.reja)
+				- flt(fakt["modda_jami"].get(m.name, 0))
+				- flt(sorov_qoldiq.get(m.name, 0))
+			)
+			if qoldi <= 0.009:
+				continue
+			carry_out.append(
+				{
+					"tur": "reja", "sorov": None, "otgan_oy": oy, "nomi": m.nomi,
+					"muhimlik": muhimlik_map.get(m.name) or "Suriladigan",
+					"muddat": None, "sana": date(yil, oy_raqam, kunlar),
+					"asl_kun": kunlar, "qisman": True, "qolgan": qoldi,
+					"mop": "", "modda": m.nomi,
+				}
+			)
 		for sr in sorovlar:
 			if sr.transaction_type != "Расход":
 				continue

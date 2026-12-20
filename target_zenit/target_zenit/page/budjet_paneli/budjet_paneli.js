@@ -569,7 +569,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 				<div>
 					<b style="color:#9a5b00">O'tgan oydan surildi</b>
 					<div class="bp-note" style="margin-top:2px">
-						${z.surilgan_n ? `${z.surilgan_n} ta to'lanmagan to'lov — jami <b class="num">${mln(z.surilgan_jami)} mln</b>: navbat boshida turibdi.` : ""}
+						${z.surilgan_n ? `${z.surilgan_n} ta to'lanmagan xarajat — jami <b class="num">${mln(z.surilgan_jami)} mln</b> navbat boshida turibdi${z.surilgan_reja > 0.01e6 && z.surilgan_sorov > 0.01e6 ? ` (so'rov ${mln(z.surilgan_sorov)} + bajarilmagan reja ${mln(z.surilgan_reja)})` : z.surilgan_reja > 0.01e6 ? " (o'tgan oy rejasidan bajarilmagani)" : ""}.` : ""}
 						${z.qoldiq_ishlatildi ? `Oy boshi qoldiq ${esc(oyNomi(z.oy))} oxiridan olindi: <b class="num">${mln(z.qoldiq)} mln</b> (hujjatda boshlang'ich qoldiq kiritilmagan).` : ""}
 					</div>
 				</div>
@@ -753,6 +753,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 				<div class="num bp-i">${x.kirim > 0.01e6 ? "+" + mln(x.kirim) : ""}</div>
 				<div class="num bp-o">${x.chiqim > 0.01e6 ? "−" + mln(x.chiqim) : ""}</div>
 				${x.surilgan_kirdi_jami > 0.01e6 ? `<div class="bp-note" style="font-size:10px;color:#9a5b00">↳ o'tgan oydan ${mln(x.surilgan_kirdi_jami)}</div>` : ""}
+				${x.surilgan_chiqdi_jami > 0.01e6 ? `<div class="bp-note" style="font-size:10px;color:#9a5b00">⤳ keyingi oyga ${mln(x.surilgan_chiqdi_jami)}</div>` : ""}
 				<div class="num bp-b ${x.qoldiq < 0 ? "bp-bad" : ""}" style="margin-top:auto">${mln(x.qoldiq)}</div>
 			</button>`;
 		}).join("");

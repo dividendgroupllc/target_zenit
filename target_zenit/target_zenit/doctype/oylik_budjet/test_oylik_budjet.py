@@ -19,6 +19,7 @@ from target_zenit.target_zenit.api.budjet import (
 	_fakt_yigish,
 	_kassa_yozuvlari,
 	_kunlar_engine,
+	_oy_oqimi,
 	_qoidalar,
 	_taqsimla,
 	_uzs,
@@ -330,7 +331,7 @@ class TestOylikBudjet(FrappeTestCase):
 		self.assertAlmostEqual(kun5["bal"], 0.0, places=1)
 
 	def test_otib_ketgan_aniq_sana_va_qisman_sorov(self):
-		"""O'tgan 'aniq sana' reja kalendardan tushadi; Qisman so'rov qolgani bilan navbatda."""
+		"""O'tgan 'aniq sana' reja yo'qolmaydi — bugunga suriladi; Qisman so'rov qolgani bilan navbatda."""
 		b = bosh_budjet(boshlangich=100 * MLN, sana=date(2026, 12, 20))
 		b.append("moddalar", {"nomi": "Oylik", "turi": "Chiqim", "reja": 50 * MLN,
 							  "taqsimot": "Aniq sana", "sanalar": "14,16",
@@ -348,10 +349,15 @@ class TestOylikBudjet(FrappeTestCase):
 		# surilgan so'rovning faqat QOLGANI (18) bugunga keladi, asl kuni 18
 		self.assertAlmostEqual(kun20["rows"][0]["tolanadi"] / MLN, 18.0, places=1)
 		self.assertEqual(kun20["rows"][0]["asl_kun"], 18)
-		# 14,16 sanalari o'tgan — "Oylik" reja taqsimoti kalendarga tushmaydi
-		# (so'rov 30 ayirilgach qolgan 20 ham sanasi o'tgani uchun yoyilmaydi)
+		# 14,16 sanalari o'tgan, lekin pul to'lanmagan: reja YO'QOLMAYDI —
+		# so'rovning qolgani (18) ayirilgach, 32 mln bugungi navbatga tushadi
+		# (to'lanmasa kundan kunga, oy oxirida keyingi oyga suriladi)
+		self.assertAlmostEqual(
+			sum(r["summa"] for r in kun20["reja_chiqim"]) / MLN, 32.0, places=1
+		)
 		for x in days:
-			self.assertFalse(x["reja_chiqim"], f"kun {x['d']} da kutilmagan reja chiqimi")
+			if x["d"] != 20:
+				self.assertFalse(x["reja_chiqim"], f"kun {x['d']} da kutilmagan reja chiqimi")
 
 	def test_fakt_rekonsiliatsiyasi(self):
 		"""Modda faktlari + taqsimlanmagan + overdraft = Kassa jami (oy bo'yicha)."""
@@ -392,3 +398,52 @@ class TestOylikBudjet(FrappeTestCase):
 		# overdraft yozuvlari modda/taqsimlanmaganga TUSHMAGANINI tekshirish
 		for y in fakt["taqsimlanmagan"]["yozuvlar"]:
 			self.assertNotIn(y["kim"], OVERDRAFT_PARTIES)
+
+	# ------------------------------- oy chegarasidan surilish (to'lanmagan xarajat)
+
+	def test_otib_ketgan_aniq_sana_yoqolmaydi(self):
+		"""Sanasi o'tib ketgan to'lanmagan reja bugungi navbatga tushadi."""
+		m = frappe._dict(taqsimot="Aniq sana", sanalar="5,10", nomi="Arenda")
+		ish = set(range(1, 32))
+		# bugun 20-kun: 5 va 10 o'tib ketgan — reja yo'qolmaydi, 20-kunga tushadi
+		taq = _taqsimla(m, 50 * MLN, 20, 31, ish, None)
+		self.assertEqual(list(taq), [20])
+		self.assertAlmostEqual(taq[20] / MLN, 50.0, places=2)
+		# kelgusi sana bor bo'lsa — odatdagidek o'sha sanaga
+		taq = _taqsimla(m, 50 * MLN, 7, 31, ish, None)
+		self.assertEqual(list(taq), [10])
+
+	def test_otgan_oy_rejasi_xarajat_bolib_suriladi(self):
+		"""To'lanmagan reja keyingi oyga QOLDIQ emas, XARAJAT bo'lib o'tadi."""
+		oy = "2025-02"  # uzoq o'tgan oy — real hujjatlar yo'q
+		for n in frappe.get_all("Oylik Budjet", filters={"oy": oy}, pluck="name"):
+			frappe.delete_doc("Oylik Budjet", n, force=True)
+		b = frappe.new_doc("Oylik Budjet")
+		b.oy = oy
+		b.kurs = 12000
+		b.zaxira = 0
+		b.boshlangich_qoldiq = 10 * MLN
+		b.append("moddalar", {"nomi": "TEST surilish — ijara", "turi": "Chiqim",
+							  "reja": 50 * MLN, "taqsimot": "Ish kunlariga teng"})
+		b.append("moddalar", {"nomi": "TEST surilish — bir martalik", "turi": "Chiqim",
+							  "reja": 30 * MLN, "taqsimot": "Bir martalik"})
+		b.insert()
+		try:
+			r = _oy_oqimi(oy)
+			self.assertEqual(r["manba"], "budjet")
+			surilgan = [e for e in r["carry"] if e["tur"] == "reja"]
+			# «Ish kunlariga teng» reja to'lanmagan — to'liq suriladi
+			self.assertEqual([e["nomi"] for e in surilgan], ["TEST surilish — ijara"])
+			self.assertAlmostEqual(surilgan[0]["qolgan"] / MLN, 50.0, places=2)
+			self.assertEqual(surilgan[0]["otgan_oy"], oy)
+			# «Bir martalik» surilmaydi — u faqat to'lov so'rovi bilan to'lanadi
+			self.assertNotIn("TEST surilish — bir martalik", [e["nomi"] for e in surilgan])
+
+			# kelgusi oy navbati shu xarajat bilan BOSHLANADI (qoldiq emas, xarajat)
+			keyingi = _oy_oqimi("2035-03", boshlangich=r["bal"], oldingi_carry=r["carry"])
+			birinchi = next(d for d in keyingi["days"] if d["rows"])
+			qator = next(x for x in birinchi["rows"] if x["nomi"] == "TEST surilish — ijara")
+			self.assertAlmostEqual(qator["summa"] / MLN, 50.0, places=2)
+			self.assertEqual(qator["otgan_oy"], oy)
+		finally:
+			frappe.delete_doc("Oylik Budjet", b.name, force=True)
