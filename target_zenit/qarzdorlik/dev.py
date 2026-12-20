@@ -1382,9 +1382,8 @@ def test_investor_tahlil_korinishi(case="QI-2026-145130", user="investor@gmail.c
 	"""
 	from frappe.utils import add_to_date, now_datetime
 
-	from target_zenit.telefoniya import audio_ruxsat
-
 	from target_zenit.target_zenit.page.qarzdorlik import qarzdorlik as panel
+	from target_zenit.telefoniya import audio_ruxsat
 
 	frappe.set_user("Administrator")
 	qi = frappe.db.get_value("Qarz Ishi", case, ["student", "payer_phone"], as_dict=True)

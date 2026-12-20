@@ -4,11 +4,12 @@
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
+from target_zenit.telefoniya.audio_ruxsat import AUDIO_ROL
+
 ROL = "Telefoniya Agent"
 
 # Ovoz yozuvini eshitish roli — audio_ruxsat.py ga qarang. Hech kimga avtomatik
 # biriktirilmaydi: administrator kerakli odamga qo'lda beradi.
-from target_zenit.telefoniya.audio_ruxsat import AUDIO_ROL
 
 # Qo'ng'iroq yuboruvchi MASHINA akkauntlari (Android ilova, Asterisk yuklovchisi).
 #
