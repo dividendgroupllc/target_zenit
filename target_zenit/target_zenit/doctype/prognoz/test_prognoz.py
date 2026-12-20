@@ -1,5 +1,5 @@
 # Copyright (c) 2026, Target Zenit
-"""Prognoz + 13 hafta — 7-bosqich testlari."""
+"""Prognoz — 7-bosqich testlari."""
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
@@ -98,18 +98,3 @@ class TestPrognoz(FrappeTestCase):
 			frappe.get_doc({"doctype": "Prognoz", "versiya_oyi": f"{TEST_YIL}-10"}).insert,
 		)
 
-	def test_kassa_13_hafta_tuzilishi(self):
-		"""13 hafta API: 13 hafta, sanalar ketma-ket, dushanbaga yakorlangan."""
-		from target_zenit.target_zenit.api.budjet import kassa_13_hafta
-
-		natija = kassa_13_hafta()
-		haftalar = natija["haftalar"]
-		self.assertEqual(len(haftalar), 13)
-		import datetime
-
-		boshi = datetime.date.fromisoformat(haftalar[0]["boshi"])
-		self.assertEqual(boshi.weekday(), 0)  # dushanba
-		for i in range(1, 13):
-			oldingi = datetime.date.fromisoformat(haftalar[i - 1]["boshi"])
-			joriy = datetime.date.fromisoformat(haftalar[i]["boshi"])
-			self.assertEqual((joriy - oldingi).days, 7)

@@ -7,7 +7,7 @@ Panel: **/app/budjet-paneli** — oltita ko'rinish, ISH OQIMI TARTIBIDA:
 *Byudjet* (oy rejasi) → *Joylash* (xarajatlarni kunlarga taqsimlash) →
 *Kalendar* (kunlik to'lovlar + CEO tasdig'i) → *Kassir* (ijro,
 /app/kassir-navbati bilan bitta) → *Reja–Fakt* (Budget vs Actuals — nazorat) →
-*13 hafta* (kassa prognozi). Sarlavhada «Bog'lanmagan fakt» qizil chipi —
+*Yil* (12 oylik kalendar, oyma-oy). Sarlavhada «Bog'lanmagan fakt» qizil chipi —
 moddaga tushmagan Kassa yozuvlari 0 bo'lguncha bosib bog'lab chiqiladi.
 
 ## Kim nima qiladi
@@ -61,16 +61,64 @@ avtomatik qayta tasdiqqa qaytadi.
 6. Keyingi oyda «**Yangi oy rejasi**» tugmasi: moddalar nusxalanadi, har
    moddaning yoniga o'tgan oy FAKTI taklif sifatida chiqadi.
 
+## Yil ko'rinishi (12 oylik kalendar)
+
+Kunlik kalendarning oylik darajadagi aynisi: har katak — bitta oy, ichida
+**kirim / chiqim / oy oxiri qoldiq**. Ikki narsa AVTOMAT keyingi oyga o'tadi:
+
+1. **Qoldiq** — oyning oxirgi qoldig'i keyingi oyning «oy boshi» ustuni;
+2. **To'lanmay qolgan xarajat** — oy oxirida pul yetmay surilgan to'lov
+   keyingi oy navbatining BOSHIGA tushadi (kunlik kalendar kundan kunga
+   surgani kabi). Masalan: kassada 100 mln, uchta 50 mln xarajat bor —
+   ikkitasi to'lanadi, uchinchisi keyingi oyning to'lanishi kerak bo'lgan
+   xarajatiga qo'shiladi va katakda «↳ o'tgan oydan» bo'lib ko'rinadi.
+
+Har oy uchun reja manbasi: **oylik budjet** → bo'lmasa **yillik oy limiti** →
+ikkalasi ham yo'q bo'lsa faqat fakt ko'rinadi (qoldiq zanjiri uzilmaydi).
+Yil boshidagi qoldiq: ilk oyning oylik budjeti, u yo'q bo'lsa ERP'dagi
+kassa/bank qoldig'i.
+
+Oyni bosganda o'sha oyning tafsiloti ochiladi — moddalar (reja / fakt / farq)
+va **oy davomidagi o'zgarishlar**:
+
+| Blok | Nimani ko'rsatadi |
+| --- | --- |
+| O'tgan oydan surilgan | to'lanmay kelgan to'lovlar |
+| Kutilmagan — rejada yo'q edi | rejasiz modda bo'yicha ketgan pul + moddaga bog'lanmagan chiqim |
+| Rejadan oshdi | fakt limitdan oshgan moddalar |
+| Bajarilmadi | reja bor edi, pul ketmadi (o'tgan oylar) |
+| Bekor qilingan to'lov so'rovlari | holati «Bekor» so'rovlar |
+| Virement | moddadan moddaga ko'chirilgan reja |
+
+Ekran **faqat o'qiydi** — hech narsani o'zgartirmaydi. O'zgarish odatdagi
+yo'l bilan kiritiladi: kutilmagan xarajat — **To'lov So'rovi** (limitdan
+oshsa funds check ogohlantiradi), reja o'zgarishi — **Oylik Budjet** yoki
+**Virement**. Yil ko'rinishi ularning oyma-oy natijasini ko'rsatadi.
+
+## Kalendar (kunlik) — oy chegarasi ham suriladi
+
+Kunlik kalendar kundan kunga suradi (pul yetmagan to'lov ertangi navbat
+boshiga o'tadi), oy chegarasida ham xuddi shunday:
+
+- **To'lanmagan to'lov** — o'tgan oylardan qolgan tasdiqlangan so'rovlar
+  (holati Navbatda / Qisman / Surildi) shu oyning birinchi hisob kunida
+  navbat BOSHIGA tushadi va to'langunicha oydan oyga yuradi. Jadvalda
+  «⟵ Noyabr 2026» chipi bilan ajralib turadi, tepada esa «O'tgan oydan
+  surildi — N ta to'lov, X mln» banneri chiqadi.
+- **Qoldiq** — Oylik Budjetda boshlang'ich qoldiq kiritilmagan bo'lsa,
+  o'tgan oy oxiridagi qoldiq olinadi (kiritilgan bo'lsa buxgalter yozgan
+  REAL qoldiq ustun turadi).
+
 ## Uch ekranning vazifa chegarasi
 
 | Ekran | Gorizont | Pul manbasi | Javob beradigan savoli | Egasi |
 | --- | --- | --- | --- | --- |
-| **Kalendar** (panel) | joriy oy, kun donaligi | reja zanjiri (prognoz) | «Bu oy qachon qiyin bo'ladi, navbat qanday yotadi?» | moliyachi + CEO |
-| **13 hafta** (panel) | 91 kun, hafta donaligi | reja zanjiri, oylar ulangan | «Chorakda kassa uziladimi — qachon, qancha?» | CEO + moliyachi (investor ko'radi) |
+| **Kalendar** (panel) | joriy oy, kun donaligi | reja zanjiri + o'tgan oydan surilgan to'lovlar | «Bu oy qachon qiyin bo'ladi, navbat qanday yotadi?» | moliyachi + CEO |
+| **Yil** (panel) | 12 oy, oy donaligi | oylar zanjiri (qoldiq + surilgan xarajat o'tadi) | «Yil davomida qaysi oyda uzilish bo'ladi, reja oyma-oy qanday o'zgardi?» | CEO + moliyachi |
 | **Kassir navbati** (/app/kassir-navbati) | faqat bugun + kechikkanlar | REAL kassa qoldig'i | «Hozir qo'ldagi pul bilan nimani to'layman?» | kassir |
 
-Qoida: **Kalendar — rejalashtirish va CEO tasdig'i; 13 hafta — strategik likvidlik
-(qizil haftani 1–2 oy oldin ko'rsatadi, rejasiz oylarni fosh qiladi); Kassir
+Qoida: **Kalendar — rejalashtirish va CEO tasdig'i; Yil — yillik likvidlik
+va oyma-oy nazorat (faqat o'qiydi); Kassir
 navbati — ijro** (kutilayotgan kirim ko'rsatiladi, lekin hisobga olinmaydi,
 kelgusi kunlar ko'rinmaydi). IJRO FAQAT kassir ekranida: «To'lash»/«Qisman»
 QORALAMA Kassa ochadi — schyot va kassani kassir hujjatda tekshirib O'ZI
@@ -118,8 +166,14 @@ submit qiladi, so'rov shunda To'landi bo'ladi (avto-submit yo'q).
 
 - Doctype'lar: `Oylik Budjet` (submittable, BUD-YYYY-MM) + child `Budjet Moddasi`,
   `Tolov Sorovi` (submittable EMAS — holati har kuni o'zgaradi, to'langani qulflanadi).
-- API: `target_zenit/target_zenit/api/budjet.py` — `get_panel(oy)`, `tasdiqlash(oy)`,
+- API: `target_zenit/target_zenit/api/budjet.py` — `get_panel(oy)`,
+  `yillik_panel(yil)` (12 oylik ko'rinish), `tasdiqlash(oy)`,
   `boshlangich_qoldiq_erpdan`, `yangi_oy_rejasi`, `otgan_oy_faktini_toldir`.
+  Oylar zanjiri `_oy_oqimi(oy, boshlangich, oldingi_carry)` orqali quriladi:
+  kunlik engine oy chegarasidan to'lanmagan navbatni `carry_out` bilan
+  keyingi oyga uzatadi. `get_panel` esa `_otgan_navbat(oy, …)` bilan
+  o'tgan oylardan qolgan to'lanmagan so'rovlarni kunlik navbat boshiga
+  qo'yadi (payloadda `zanjir`).
 - Sahifa: `target_zenit/target_zenit/page/budjet_paneli/`.
 - `Tolov Sorovi.party_type` ro'yxati Kassa bilan bitta mexanizmda sinxronlanadi
   (`setup/kassa_party_types.py`, Property Setter, har migrate'da).

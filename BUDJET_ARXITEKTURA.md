@@ -160,7 +160,6 @@ ochiq — maker-checker buziladi); Oylik submit Accounts Manager'dan CEO'ga o'ta
 | `/app/budjet-paneli` (mavjud, kengayadi) | hamma | oylik reja/fakt/kunlik + «mavjud = limit − band − fakt» ustuni |
 | `/app/yillik-budjet` | moliyachi, CEO | 12 oylik matritsa, farazlar, phasing, himoya rejimi |
 | `/app/ceo-tasdiq` | CEO | kutilayotgan so'rovlar/virementlar inbox'i: summa, modda, qoldiqqa ta'siri, bir bosishda tasdiq/rad |
-| `/app/kassa-prognoz` | moliyachi, g'aznachi | 13 haftalik dumalab prognoz (oy chegarasidan oshadi, dushanba yangilanadi) |
 
 ## 5. Amalga oshirish bosqichlari
 
@@ -172,7 +171,7 @@ ochiq — maker-checker buziladi); Oylik submit Accounts Manager'dan CEO'ga o'ta
 | 4 | **Commitment control**: funds check + band/mavjud formulasi panelda | ikki marta sarflash yopiladi | 1 kun |
 | 5 | **Oy Yopilishi** + variance izohlar + oy qulfi | nazorat marosimi | 1 kun |
 | 6 | **Virement + contingency + amendment** | qonuniy moslashuvchanlik | 1 kun |
-| 7 | **Prognoz (rolling)** + 13 haftalik kassa ko'rinishi | boshqaruv signali | 1–2 kun |
+| 7 | **Prognoz (rolling)** | boshqaruv signali | 1–2 kun |
 
 Har bosqich mustaqil deploy bo'ladi; mavjud modul (kunlik navbat, Kassa oqimi,
 fakt matching) saqlanib, ustiga quriladi.

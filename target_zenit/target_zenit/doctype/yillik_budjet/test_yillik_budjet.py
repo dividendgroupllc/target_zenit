@@ -1,5 +1,5 @@
 # Copyright (c) 2026, Target Zenit
-"""Yillik Budjet — 2-bosqich testlari: phasing, fiskal oylar, limit generatsiyasi."""
+"""Yillik Budjet — phasing, fiskal oylar, limit generatsiyasi, 12 oylik ko'rinish."""
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
@@ -138,3 +138,61 @@ class TestYillikBudjet(FrappeTestCase):
 			frappe.ValidationError, oylik_rejani_yillikdan_toldir, oy
 		)
 		doc.cancel()
+
+	def test_yillik_panel_zanjiri(self):
+		"""12 oylik ko'rinish: 12 oy, qoldiq keyingi oyga o'tadi, limit = reja."""
+		from target_zenit.target_zenit.api.budjet import yillik_panel
+
+		k1 = katalog_moddasi("TST-OP-1", nomi="Test oshxona")
+		doc = self._yillik([{"katalog": k1, "yillik_summa": 120 * MLN, "phasing": "Teng taqsim"}])
+		doc.submit()
+
+		p = yillik_panel(TEST_YIL)
+		self.assertEqual(len(p["oylar"]), 12)
+		self.assertEqual(p["oylar"][0]["oy"], f"{TEST_YIL}-09")
+		self.assertEqual(p["yillik"]["name"], doc.name)
+
+		for i, x in enumerate(p["oylar"]):
+			# reja manbasi — yillik oy limiti (oylik budjet tuzilmagan)
+			self.assertEqual(x["manba"], "limit")
+			self.assertAlmostEqual(x["reja_chiqim"] / MLN, 10.0, places=2)
+			if i:
+				# oy boshi = o'tgan oy oxiri (zanjir uzilmaydi)
+				self.assertAlmostEqual(
+					x["ochilish"], p["oylar"][i - 1]["qoldiq"], places=2
+				)
+		doc.cancel()
+
+	def test_oy_oxirida_tolanmagan_keyingi_oyga_suriladi(self):
+		"""Pul yetmasa xarajat keyingi oy navbatining boshiga o'tadi."""
+		from datetime import date
+
+		from target_zenit.target_zenit.api.budjet import _kunlar_engine
+
+		budjet = frappe._dict(
+			oy=f"{TEST_YIL}-10", kurs=1, zaxira=0, boshlangich_qoldiq=100.0,
+			boshlangich_sana=f"{TEST_YIL}-10-01", moddalar=[],
+		)
+		fakt = {
+			"modda_jami": {}, "modda_kunlik": {}, "modda_schyot": {}, "modda_mop": {},
+			"kun_kirim": {}, "kun_chiqim": {}, "yolda": {},
+			"taqsimlanmagan": {"kirim": 0, "chiqim": 0, "yozuvlar": [], "schyot_kesim": {}},
+			"overdraft": {"olindi": 0, "qaytarildi": 0},
+		}
+		# o'tgan oydan 150 surilgan, kassada 100 — 100 to'lanadi, 50 keyingi oyga
+		surilgan = [{
+			"tur": "sorov", "sorov": None, "nomi": "Ijara", "muhimlik": "Suriladigan",
+			"muddat": None, "sana": date(TEST_YIL, 9, 25), "asl_kun": 25,
+			"qisman": True, "qolgan": 150.0, "mop": "", "modda": "Ijara",
+		}]
+		chiqdi = []
+		days = _kunlar_engine(
+			budjet, fakt, [], 1, 31, set(range(1, 32)), {},
+			oldingi_carry=surilgan, carry_out=chiqdi,
+		)
+		self.assertAlmostEqual(days[0]["paid"], 100.0, places=2)
+		self.assertAlmostEqual(days[-1]["bal"], 0.0, places=2)
+		self.assertEqual(len(chiqdi), 1)
+		self.assertAlmostEqual(chiqdi[0]["qolgan"], 50.0, places=2)
+		# kiruvchi ro'yxat o'zgarmaydi (nusxa olinadi)
+		self.assertAlmostEqual(surilgan[0]["qolgan"], 150.0, places=2)

@@ -7,6 +7,7 @@ from frappe.utils import flt
 
 from target_zenit.target_zenit.api.budjet import (
 	_mop_valyutalari,
+	_otgan_navbat,
 	_sorovlar,
 	sorovni_rad_et,
 	sorovni_tasdiqla,
@@ -328,3 +329,26 @@ class TestTolovSorovi(FrappeTestCase):
 		s.reload()
 		self.assertEqual(s.tasdiq_holati, "Kutilmoqda")
 		self.assertTrue(flt(s.summa) > 0)
+
+	def test_tolanmagan_sorov_keyingi_oyga_suriladi(self):
+		"""Oy chegarasi: to'lanmagan tasdiqlangan so'rov keyingi oy navbatiga o'tadi."""
+		s = sorov_yarat(izoh="TEST tasdiq surilish")
+		sorovni_tasdiqla(s.name)
+
+		keyingi = f"{TEST_OY[:4]}-{int(TEST_OY[5:7]) + 1:02d}"
+		# keyingi oyning O'Z navbatida yo'q (sanasi o'tgan oyda)
+		self.assertNotIn(
+			s.name, [x.name for x in _sorovlar(keyingi, _mop_valyutalari(), 12000)]
+		)
+		# lekin oy chegarasidan o'tuvchi navbatda bor — to'langunicha suriladi
+		surilgan = _otgan_navbat(keyingi, 12000, _mop_valyutalari())
+		qator = next((e for e in surilgan if e["sorov"].name == s.name), None)
+		self.assertIsNotNone(qator)
+		self.assertAlmostEqual(qator["qolgan"] / MLN, 1.0, places=2)
+		self.assertEqual(qator["otgan_oy"], TEST_OY)
+
+		# to'langandan keyin surilmaydi
+		frappe.db.set_value("Tolov Sorovi", s.name, {"holat": "To'landi",
+													 "tolangan_summa": s.summa})
+		surilgan = _otgan_navbat(keyingi, 12000, _mop_valyutalari())
+		self.assertNotIn(s.name, [e["sorov"].name for e in surilgan])

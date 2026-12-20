@@ -1,6 +1,7 @@
 // Oylik budjet paneli — 5 ko'rinish: reja / reja va fakt / kunlik (to'lov
-// kalendari) / 13 hafta / kassir (ijro). Hamma ma'lumot bitta API'dan:
-// target_zenit...api.budjet.get_panel(oy); kassir bo'limi kassir_navbati()dan.
+// kalendari) / kassir (ijro) / yil (12 oylik kalendar). Oy ma'lumoti bitta
+// API'dan: target_zenit...api.budjet.get_panel(oy); kassir bo'limi
+// kassir_navbati()dan, yillik bo'lim yillik_panel(yil)dan.
 // Reja summalari BU YERDA tahrirlanmaydi — "Tahrirlash" Oylik Budjet formasini ochadi.
 // Kassir bo'limi uchun umumiy yadro (window.tz_kassir_mount):
 // {% include "target_zenit/target_zenit/page/kassir_navbati/kassir_core.js" %}
@@ -14,9 +15,12 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 
 	const holat = {
 		oy: frappe.datetime.get_today().slice(0, 7),
-		view: "fakt", // reja | fakt | kunlik | hafta | kassir
+		view: "fakt", // reja | fakt | kunlik | kassir | yil
 		kun: null, // kalendar tanlangan kun
 		data: null,
+		yil: null, // moliya yili boshi (serverdan keladi)
+		yil_data: null,
+		yil_oy: null, // yil ko'rinishida tanlangan oy (YYYY-MM)
 	};
 
 	const $joy = $('<div class="bp-wrap"></div>').appendTo(page.main);
@@ -55,7 +59,6 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 	// ---------------------------------------------------------------- yuklash
 
 	function yukla() {
-		holat.hafta_data = null; // 13 hafta keshi yangilanadi
 		$joy.html('<div class="bp-empty">' + __("Yuklanmoqda…") + "</div>");
 		frappe.call({
 			method: "target_zenit.target_zenit.api.budjet.get_panel",
@@ -94,17 +97,30 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			? `<span class="bp-chipst c-red" data-act="bog-fakt" role="button" tabindex="0" style="font-size:12px;padding:4px 10px;cursor:pointer">⛓ Bog'lanmagan fakt: ${mln(tqJami)} mln — bog'lash</span>`
 			: "";
 
+		// yil ko'rinishi oyga emas, moliya yiliga bog'langan
+		const yilRejim = holat.view === "yil";
+		const yd = holat.yil_data;
+		const yilChip = yilRejim && yd
+			? (yd.yillik
+				? `<span class="bp-chip-ok">${esc(yd.yillik.holat)} · ${esc(yd.yillik.name)}</span>`
+				: '<span class="bp-chip-draft">Yillik budjet tasdiqlanmagan</span>')
+			: "";
+
 		return `
 		<div class="bp-head">
 			<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-				<h2 class="bp-title">${esc(oyNomi(holat.oy))} — ${holat.view === "reja" ? "Byudjet (oy rejasi)" : holat.view === "fakt" ? "Reja–Fakt (Budget vs Actuals)" : holat.view === "kunlik" ? "To'lov kalendari" : holat.view === "kassir" ? "Kassir navbati (ijro)" : holat.view === "joylash" ? "Kunlarga joylashtirish (taqsimot)" : "13 haftalik kassa prognozi"}</h2>
-				${holatChip} ${bugunChip} ${qulfChip} ${bogChip}
+				<h2 class="bp-title">${yilRejim ? esc(yilNomi()) + " — Yillik budjet (oyma-oy)" : esc(oyNomi(holat.oy)) + " — " + (holat.view === "reja" ? "Byudjet (oy rejasi)" : holat.view === "fakt" ? "Reja–Fakt (Budget vs Actuals)" : holat.view === "kunlik" ? "To'lov kalendari" : holat.view === "kassir" ? "Kassir navbati (ijro)" : "Kunlarga joylashtirish (taqsimot)")}</h2>
+				${yilRejim ? yilChip : `${holatChip} ${bugunChip} ${qulfChip} ${bogChip}`}
 			</div>
 			<div class="bp-controls">
 				<div class="bp-seg">
-					<button data-oy="-1" title="${__("Oldingi oy")}">‹</button>
-					<button data-oy="0" style="min-width:130px;font-weight:600">${esc(oyNomi(holat.oy))}</button>
-					<button data-oy="1" title="${__("Keyingi oy")}">›</button>
+					${yilRejim
+						? `<button data-yil="-1" title="${__("Oldingi moliya yili")}">‹</button>
+						   <button data-yil="0" style="min-width:150px;font-weight:600">${esc(yilNomi())}</button>
+						   <button data-yil="1" title="${__("Keyingi moliya yili")}">›</button>`
+						: `<button data-oy="-1" title="${__("Oldingi oy")}">‹</button>
+						   <button data-oy="0" style="min-width:130px;font-weight:600">${esc(oyNomi(holat.oy))}</button>
+						   <button data-oy="1" title="${__("Keyingi oy")}">›</button>`}
 				</div>
 				<div class="bp-seg" data-views>
 					<!-- tartib = ish oqimi: reja → joylash → kalendar → ijro → nazorat → prognoz -->
@@ -113,10 +129,15 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 					<button data-v="kunlik" class="${holat.view === "kunlik" ? "on" : ""}">Kalendar</button>
 					<button data-v="kassir" class="${holat.view === "kassir" ? "on" : ""}">Kassir</button>
 					<button data-v="fakt" class="${holat.view === "fakt" ? "on" : ""}">Reja–Fakt</button>
-					<button data-v="hafta" class="${holat.view === "hafta" ? "on" : ""}">13 hafta</button>
+					<button data-v="yil" class="${yilRejim ? "on" : ""}">Yil</button>
 				</div>
-				${b && frappe.model.can_write("Oylik Budjet") ? `<button class="bp-btn" data-act="tahrir">${__("Tahrirlash")}</button>` : ""}
-				${b && b.docstatus === 1 && frappe.model.can_create("Oylik Budjet") ? `<button class="bp-btn" data-act="yangi-oy">${__("Yangi oy rejasi")}</button>` : ""}
+				${yilRejim
+					? (yd && yd.yillik
+						? `<button class="bp-btn" data-act="yillik-och">${__("Yillik budjet")}</button>`
+						: `<button class="bp-btn" data-act="yillik-yangi">${__("Yillik budjet tuzish")}</button>`)
+					: ""}
+				${!yilRejim && b && frappe.model.can_write("Oylik Budjet") ? `<button class="bp-btn" data-act="tahrir">${__("Tahrirlash")}</button>` : ""}
+				${!yilRejim && b && b.docstatus === 1 && frappe.model.can_create("Oylik Budjet") ? `<button class="bp-btn" data-act="yangi-oy">${__("Yangi oy rejasi")}</button>` : ""}
 				${frappe.model.can_create("Tolov Sorovi") && !(d && d.oy_yopilgan) ? `<button class="bp-btn pri" data-act="sorov">+ ${__("To'lov so'rovi")}</button>` : ""}
 			</div>
 		</div>`;
@@ -142,13 +163,27 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 				yukla();
 			});
 		});
+		$joy.find("[data-yil]").on("click", function () {
+			const k = parseInt($(this).attr("data-yil"), 10);
+			if (!k || holat.yil == null) return;
+			holat.yil += k;
+			holat.yil_oy = null;
+			yilYukla();
+		});
 		$joy.find("[data-views] button").on("click", function () {
 			const v = $(this).attr("data-v");
 			jlHimoya(() => {
 				holat.view = v;
 				holat.jl = null;
-				chiz();
+				if (v === "yil" && !holat.yil_data) yilYukla();
+				else chiz();
 			});
+		});
+		$joy.find('[data-act="yillik-och"]').on("click", () => {
+			frappe.set_route("Form", "Yillik Budjet", holat.yil_data.yillik.name);
+		});
+		$joy.find('[data-act="yillik-yangi"]').on("click", () => {
+			frappe.new_doc("Yillik Budjet", { yil: holat.yil });
 		});
 		$joy.find('[data-act="tahrir"]').on("click", () => {
 			frappe.set_route("Form", "Oylik Budjet", holat.data.budjet.name);
@@ -180,6 +215,12 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			$joy.html(sarlavha() + '<div class="bp-kassir-joy"></div>');
 			sarlavhaUla();
 			window.tz_kassir_mount($joy.find(".bp-kassir-joy"), { panelda: true });
+			return;
+		}
+		if (holat.view === "yil") {
+			$joy.html(sarlavha() + yilView());
+			sarlavhaUla();
+			yilUla();
 			return;
 		}
 		if (holat.view === "joylash") {
@@ -223,7 +264,6 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		let body = "";
 		if (holat.view === "reja") body = rejaView();
 		else if (holat.view === "fakt") body = faktView();
-		else if (holat.view === "hafta") body = haftaView();
 		else body = kunlikView();
 		$joy.html(sarlavha() + body);
 		sarlavhaUla();
@@ -271,7 +311,8 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 
 		return `
 		${kpi4([
-			{ l: `Boshlang'ich qoldiq${b.boshlangich_sana ? " · " + b.boshlangich_sana.slice(8, 10) + "." + b.boshlangich_sana.slice(5, 7) : ""}`, v: mln(b.boshlangich_qoldiq), s: "Hisobdagi va jarayondagi pul" },
+			{ l: `Boshlang'ich qoldiq${b.boshlangich_sana ? " · " + b.boshlangich_sana.slice(8, 10) + "." + b.boshlangich_sana.slice(5, 7) : ""}`, v: mln(b.boshlangich_qoldiq),
+			  s: (d.zanjir && d.zanjir.qoldiq_ishlatildi) ? `${esc(oyNomi(d.zanjir.oy))} oxiridan surildi` : "Hisobdagi va jarayondagi pul" },
 			{ l: "Tushum rejasi", v: mln(b.tushum_jami), rang: "#1366AE", top: "#1366AE", s: tushum.filter((m) => m.reja).length + " modda" },
 			{ l: "Chiqim rejasi", v: mln(b.chiqim_jami), rang: "#C2410C", top: "#C2410C", s: chiqim.filter((m) => m.reja).length + " modda" },
 			{ l: "Qoldiq · oy oxiri (reja)", v: mln(b.yakuniy_qoldiq), neg: b.yakuniy_qoldiq < 0, s: b.yakuniy_qoldiq < 0 ? `Kamomad: ${mln(-(b.tushum_jami - b.chiqim_jami))} mln yopish kerak` : "Reja bo'yicha yetadi" },
@@ -521,8 +562,22 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		const sel = holat.kun || bugunKun;
 		const qizil = d.kpi.birinchi_qizil_kun;
 
+		const z = d.zanjir || {};
+		const zanjirBanner = (z.surilgan_n || z.qoldiq_ishlatildi) ? `
+			<div class="bp-banner" style="background:#fff4e5;border:1px solid #f0d9b5;margin:0 0 20px">
+				<div class="bp-dot" style="background:#9A5B00"></div>
+				<div>
+					<b style="color:#9a5b00">O'tgan oydan surildi</b>
+					<div class="bp-note" style="margin-top:2px">
+						${z.surilgan_n ? `${z.surilgan_n} ta to'lanmagan to'lov — jami <b class="num">${mln(z.surilgan_jami)} mln</b>: navbat boshida turibdi.` : ""}
+						${z.qoldiq_ishlatildi ? `Oy boshi qoldiq ${esc(oyNomi(z.oy))} oxiridan olindi: <b class="num">${mln(z.qoldiq)} mln</b> (hujjatda boshlang'ich qoldiq kiritilmagan).` : ""}
+					</div>
+				</div>
+			</div>` : "";
+
 		return `
 		${tasdiqBolimi()}
+		${zanjirBanner}
 		${kpi4([
 			{ l: `Mavjud pul · ${bugunKun}-kun`, v: mln(bugun.open + bugun.inc), s: `Kun boshi ${mln(bugun.open)} + kirim ${mln(bugun.inc)}${d.kpi.yolda > 0.01e6 ? ` · yo'lda (Payme, Click, terminal) ${mln(d.kpi.yolda)}` : ""}` },
 			{ l: "Bugun to'lanadi", v: mln(d.kpi.bugun_tolanadi), rang: "#17632F", top: "#17632F", s: `${bugun.rows.filter((r) => r.st !== "surildi").length} ta to'lov${bugun.rows.some((r) => r.st === "qisman") ? ", qismani bor" : ""}` },
@@ -614,75 +669,242 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		</div>`;
 	}
 
-	// ------------------------------------------------------- 4: 13 hafta view
+	// --------------------------------------------- 6: yil view (12 oy kalendar)
+	// Kunlik kalendarning oylik darajadagi aynisi: har katak — bitta oy
+	// (kirim / chiqim / oy oxiri qoldiq). Qoldiq keyingi oyga O'TADI, oy
+	// oxirida to'lanmay qolgan xarajat ham keyingi oy navbatiga suriladi.
+	// Ekran faqat o'qiydi: o'zgarish To'lov So'rovi / Oylik Budjet / Virement
+	// orqali kiritiladi, bu yerda oyma-oy natijasi ko'rinadi.
 
-	function haftaView() {
-		const hd = holat.hafta_data;
-		if (!hd) {
-			frappe.call({
-				method: "target_zenit.target_zenit.api.budjet.kassa_13_hafta",
-				callback(r) {
-					holat.hafta_data = r.message || { haftalar: [] };
-					if (holat.view === "hafta") chiz();
-				},
-			});
-			return `<div class="bp-card bp-empty">${__("13 haftalik prognoz hisoblanmoqda…")}</div>`;
+	function yilNomi() {
+		if (holat.yil == null) return "Moliya yili";
+		const d = holat.yil_data;
+		if (d && d.davr && d.davr.slice(0, 4) !== d.davr.slice(-7, -3)) {
+			return `${holat.yil}/${String(holat.yil + 1).slice(2)} moliya yili`;
 		}
-		const haftalar = hd.haftalar || [];
-		if (!haftalar.length) return `<div class="bp-card bp-empty">Ma'lumot yo'q</div>`;
-		const mx = Math.max(...haftalar.map((h) => Math.max(h.kirim, h.chiqim)), 1);
-		const H = 110;
-		const sana = (s) => s.slice(8, 10) + "." + s.slice(5, 7);
-		const qizil = hd.qizil_hafta;
+		return `${holat.yil} yil`;
+	}
+
+	function yilYukla() {
+		holat.yil_data = null;
+		$joy.html(sarlavha() + `<div class="bp-card bp-empty">${__("12 oylik ko'rinish hisoblanmoqda…")}</div>`);
+		frappe.call({
+			method: "target_zenit.target_zenit.api.budjet.yillik_panel",
+			args: { yil: holat.yil },
+			callback(r) {
+				holat.yil_data = r.message || null;
+				if (holat.yil_data) {
+					holat.yil = holat.yil_data.yil;
+					if (!holat.yil_oy || !holat.yil_data.oylar.some((x) => x.oy === holat.yil_oy)) {
+						const joriy = holat.yil_data.oylar.find((x) => x.holat === "joriy");
+						holat.yil_oy = (joriy || holat.yil_data.oylar[0]).oy;
+					}
+				}
+				if (holat.view === "yil") chiz();
+			},
+		});
+	}
+
+	function yilView() {
+		const y = holat.yil_data;
+		if (!y) return `<div class="bp-card bp-empty">${__("12 oylik ko'rinish hisoblanmoqda…")}</div>`;
+		const j = y.jami;
+		const qizil = j.qizil_oy ? y.oylar.find((x) => x.oy === j.qizil_oy) : null;
 
 		return `
 		${kpi4([
-			{ l: "Gorizont", v: "13 hafta", noUnit: true, s: `${sana(haftalar[0].boshi)} — ${sana(haftalar[12].tugashi)} · har dushanba yangilanadi` },
-			{ l: "13 hafta kirim prognozi", v: mln(haftalar.reduce((a, h) => a + h.kirim, 0)), rang: "#1366AE", top: "#1366AE", s: "oylik reja + tasdiqlangan so'rovlar" },
-			{ l: "13 hafta chiqim prognozi", v: mln(haftalar.reduce((a, h) => a + h.chiqim, 0)), rang: "#C2410C", top: "#C2410C", s: "navbat + reja taqsimoti" },
+			{ l: "Yillik chiqim rejasi", v: mln(j.reja_chiqim), rang: "#C2410C", top: "#C2410C",
+			  s: y.yillik ? `${esc(y.yillik.name)} · kurs ${(y.yillik.kurs || 0).toLocaleString("ru-RU")}` : "Yillik budjet yo'q — oylik rejalardan yig'ildi" },
+			{ l: "Yillik kirim rejasi", v: mln(j.reja_kirim), rang: "#1366AE", top: "#1366AE",
+			  s: `Fakt + prognoz: ${mln(j.kirim)} mln` },
+			{ l: "Yil oxiri qoldiq", v: mln(j.yil_oxiri), neg: j.yil_oxiri < 0,
+			  s: j.yil_oxiri < 0 ? "12 oy zanjirida pul yetmaydi" : "Oylar zanjiri bo'yicha" },
 			qizil
-				? { l: "Birinchi qizil hafta", v: `${qizil}-hafta`, neg: true, noUnit: true, s: `${sana(haftalar[qizil - 1].boshi)} haftasida qoldiq minusga tushadi` }
-				: { l: "Gorizont oxiri qoldiq", v: mln(haftalar[12].qoldiq), rang: "#17632F", s: "13 hafta davomida kassa uzilmaydi" },
+				? { l: "Birinchi minus oy", v: qizil.nomi, neg: true, noUnit: true,
+					s: `${mln(qizil.qoldiq)} mln — shu oyda kassa uziladi` }
+				: { l: "Kutilmagan xarajatlar", v: String(j.kutilmagan_n), noUnit: true,
+					s: `Rejada yo'q edi · bekor qilingan so'rovlar: ${j.bekor_n} ta` },
 		])}
-		<div class="bp-card" style="padding:20px 24px;margin-bottom:20px">
+		<div class="bp-card bp-pad" style="margin-bottom:20px">
 			<div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px">
-				<div class="bp-h3">Haftalik oqim</div>
+				<div class="bp-h3">${esc(y.davr)} — 12 oy kalendari</div>
 				<div class="bp-legend">
-					<span><span class="bp-sw" style="background:#1366AE"></span>kirim</span>
-					<span><span class="bp-sw" style="background:#C2410C"></span>chiqim</span>
-					<span>pastda: hafta oxiri qoldiq</span>
+					<span><span class="bp-sw" style="background:#f3f5f7;border:1px solid #d5dbe0"></span>fakt</span>
+					<span><span class="bp-sw" style="background:#fff;border:1px solid #d5dbe0"></span>reja</span>
+					<span><span class="bp-sw" style="background:#fff1ef;border:1px solid #f3c9c0"></span>pul yetmaydi</span>
+					<span>katakda: kirim / chiqim / oy oxiri qoldiq, mln</span>
 				</div>
 			</div>
-			<div style="display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:8px;margin-top:16px;overflow-x:auto">
-				${haftalar.map((h) => `
-				<div class="bp-col7">
-					<div style="height:${H}px;display:flex;align-items:flex-end;gap:3px">
-						<div style="width:11px;height:${Math.max(h.kirim > 0 ? 2 : 1, Math.round(h.kirim / mx * H))}px;background:#1366AE;border-radius:3px 3px 0 0"></div>
-						<div style="width:11px;height:${Math.max(h.chiqim > 0 ? 2 : 1, Math.round(h.chiqim / mx * H))}px;background:#C2410C;border-radius:3px 3px 0 0"></div>
-					</div>
-					<div style="font-weight:600;font-size:11px">${h.n}-h</div>
-					<div class="num" style="font-size:10.5px;color:#5f6b76">${sana(h.boshi)}</div>
-					<div class="num bp-b ${h.qoldiq < 0 ? "bp-bad" : ""}" style="font-size:11.5px">${mln(h.qoldiq)}</div>
+			<div class="bp-cal12" style="margin-top:14px">${yilKalendar()}</div>
+			<div style="margin-top:16px">${yilOyTafsilot()}</div>
+			<div class="bp-note" style="margin-top:12px">${__("Oyni bossangiz tafsiloti ochiladi. Qoldiq avtomat keyingi oyga o'tadi; oy oxirida pul yetmay to'lanmay qolgan xarajat ham keyingi oy navbatining boshiga suriladi.")}</div>
+		</div>
+		${yilJadval()}`;
+	}
+
+	function yilKalendar() {
+		return holat.yil_data.oylar.map((x) => {
+			const cls = "bp-mon" + (x.holat === "fakt" ? " past" : "") + (x.holat === "joriy" ? " today" : "")
+				+ (x.qoldiq < -0.009 ? " negd" : "") + (x.oy === holat.yil_oy ? " sel" : "");
+			const belgi = x.holat === "fakt" ? "fakt" : x.holat === "joriy" ? "joriy oy"
+				: x.manba === "budjet" ? "oylik reja" : x.manba === "limit" ? "yillik limit" : "reja yo'q";
+			return `<button class="${cls}" data-ym="${esc(x.oy)}">
+				<div class="n">${esc(x.nomi)} <span class="wd">${belgi}</span></div>
+				<div class="num bp-i">${x.kirim > 0.01e6 ? "+" + mln(x.kirim) : ""}</div>
+				<div class="num bp-o">${x.chiqim > 0.01e6 ? "−" + mln(x.chiqim) : ""}</div>
+				${x.surilgan_kirdi_jami > 0.01e6 ? `<div class="bp-note" style="font-size:10px;color:#9a5b00">↳ o'tgan oydan ${mln(x.surilgan_kirdi_jami)}</div>` : ""}
+				<div class="num bp-b ${x.qoldiq < 0 ? "bp-bad" : ""}" style="margin-top:auto">${mln(x.qoldiq)}</div>
+			</button>`;
+		}).join("");
+	}
+
+	function yilOyTafsilot() {
+		const y = holat.yil_data;
+		const i = y.oylar.findIndex((x) => x.oy === holat.yil_oy);
+		if (i < 0) return "";
+		const x = y.oylar[i];
+		const sof = x.kirim - x.chiqim;
+
+		const nav = `<div style="display:flex;gap:8px;align-items:center;justify-content:center;margin-bottom:12px">
+			${i > 0 ? `<button class="bp-btn" data-ym-nav="${esc(y.oylar[i - 1].oy)}">‹ ${esc(y.oylar[i - 1].nomi)}</button>` : ""}
+			<span class="bp-chipdate" style="font-size:13px;padding:6px 14px">${esc(x.nomi)} ${esc(x.oy.slice(0, 4))}${x.holat === "fakt" ? " · fakt" : x.holat === "joriy" ? " · joriy oy" : " · reja"}</span>
+			${i < y.oylar.length - 1 ? `<button class="bp-btn" data-ym-nav="${esc(y.oylar[i + 1].oy)}">${esc(y.oylar[i + 1].nomi)} ›</button>` : ""}
+		</div>`;
+
+		const kpi = `<div class="bp-card" style="overflow:hidden;margin-bottom:14px">
+			<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr))">
+				${[["Oy boshi qoldiq", mln(x.ochilish), "", x.surilgan_kirdi_jami > 0.01e6 ? `+ surilgan xarajat ${mln(x.surilgan_kirdi_jami)}` : ""],
+				   ["Kirim", "+" + mln(x.kirim), "#1366AE", `reja ${mln(x.reja_kirim)}`],
+				   ["Chiqim", "−" + mln(x.chiqim), "#C2410C", `reja ${mln(x.reja_chiqim)}`],
+				   ["Keyingi oyga suriladi", mln(x.surilgan_chiqdi_jami), x.surilgan_chiqdi_jami > 0.01e6 ? "#9A5B00" : "",
+					x.surilgan_chiqdi_n ? `${x.surilgan_chiqdi_n} ta to'lov` : "hammasi to'lanadi"],
+				   ["Oy oxiri qoldiq", mln(x.qoldiq), x.qoldiq < 0 ? "#B42318" : "", `sof oqim ${mlnS(sof)}`]]
+				.map(([l, v, c, sub], k) => `
+				<div style="padding:13px 16px;${k < 4 ? "border-right:1px solid var(--border-color,#eef1f3);" : ""}${k === 3 && x.surilgan_chiqdi_jami > 0.01e6 ? "background:#fff4e5;" : ""}">
+					<div style="font-size:11px;color:#5f6b76">${l}</div>
+					<div class="num" style="font-size:19px;font-weight:700;margin-top:2px${c ? ";color:" + c : ""}">${v}</div>
+					${sub ? `<div style="font-size:10.5px;color:#8a949d;margin-top:1px">${sub}</div>` : ""}
 				</div>`).join("")}
 			</div>
-		</div>
-		<div class="bp-card bp-scroll" style="margin-bottom:20px">
+		</div>`;
+
+		// o'zgarishlar: surilgan / kutilmagan / oshgan / bajarilmagan / bekor / virement
+		const blok = (sarlavha, rang, rows) => rows.length ? `
+			<div style="margin-bottom:14px">
+				<div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:${rang};margin-bottom:6px">${sarlavha} · ${rows.length}</div>
+				<div style="display:flex;flex-direction:column;gap:5px">${rows.map((r) => `
+					<div style="display:flex;justify-content:space-between;gap:16px;font-size:12.5px;border-bottom:1px solid var(--border-color,#f1f3f5);padding-bottom:4px">
+						<span>${r.l}</span><b class="num" style="color:${rang};white-space:nowrap">${r.v}</b>
+					</div>`).join("")}</div>
+			</div>` : "";
+
+		const ozgarishlar =
+			blok("O'tgan oydan surilgan", "#9A5B00", x.surilgan_kirdi.map((r) => ({
+				l: esc(r.nomi) + (r.tur === "reja"
+					? ' <span class="bp-chipst c-gray">reja</span>'
+					: ' <span class="bp-chipst" style="background:#e8f1fa;color:#1366ae">so&#39;rov</span>'),
+				v: mln(r.summa),
+			})))
+			+ blok("Kutilmagan — rejada yo'q edi", "#B42318", x.kutilmagan.map((m) => ({
+				l: esc(m.nomi), v: mln(m.fakt),
+			})).concat(x.boglanmagan_chiqim > 0.01e6
+				? [{ l: "Moddaga bog'lanmagan chiqim", v: mln(x.boglanmagan_chiqim) }] : []))
+			+ blok("Rejadan oshdi", "#B42318", x.oshgan.map((m) => ({
+				l: `${esc(m.nomi)} <span class="bp-note">(reja ${mln(m.reja)})</span>`, v: "+" + mln(m.oshdi),
+			})))
+			+ blok("Bajarilmadi — reja bor edi, pul ketmadi", "#5F6B76", x.bajarilmagan.map((m) => ({
+				l: esc(m.nomi), v: mln(m.reja),
+			})))
+			+ blok("Bekor qilingan to'lov so'rovlari", "#5F6B76", x.bekor.map((r) => ({
+				l: `<a href="/app/tolov-sorovi/${encodeURIComponent(r.name)}">${esc(r.nomi)}</a> <span class="bp-note">${esc(r.sana.slice(5))}</span>`,
+				v: mln(r.summa),
+			})))
+			+ blok("Virement — moddadan moddaga ko'chirildi", "#1366AE", x.virement.map((v) => ({
+				l: `<a href="/app/virement/${encodeURIComponent(v.name)}">${esc(v.manba)} → ${esc(v.maqsad)}</a>${v.sabab ? ` <span class="bp-note">${esc(v.sabab)}</span>` : ""}`,
+				v: mln(v.summa),
+			})));
+
+		const moddaQator = (m) => {
+			const farq = m.reja - m.fakt;
+			const yomon = m.turi === "Tushum" ? farq > 0 : farq < 0;
+			return `<tr>
+				<td class="l">${esc(m.nomi)}${m.reja < 0.009 && m.fakt > 0.009 ? ' <span class="bp-chipst c-red">rejada yo\'q</span>' : ""}</td>
+				<td class="num">${m.reja ? mln(m.reja) : "—"}</td>
+				<td class="num">${mln(m.fakt)}</td>
+				<td class="num" style="color:${m.reja ? (yomon ? "#B42318" : "#17632F") : "inherit"}">${m.reja ? mln(farq) : "—"}</td>
+			</tr>`;
+		};
+		const tushum = x.moddalar.filter((m) => m.turi === "Tushum");
+		const chiqim = x.moddalar.filter((m) => m.turi === "Chiqim");
+		const jadval = x.moddalar.length ? `
+			<div class="bp-card bp-scroll">
+				<table class="bp-table">
+					<thead><tr><th>Modda</th><th>Reja${x.manba === "limit" ? " (yillik limit)" : ""}</th><th>Fakt</th><th>Farq</th></tr></thead>
+					<tbody>
+						<tr class="sec"><td class="l" style="color:#1366AE">TUSHUM</td><td class="num">${mln(x.reja_kirim)}</td><td class="num">${mln(x.fakt_kirim)}</td><td></td></tr>
+						${tushum.map(moddaQator).join("")}
+						<tr class="sec"><td class="l" style="color:#C2410C">CHIQIM</td><td class="num">${mln(x.reja_chiqim)}</td><td class="num">${mln(x.fakt_chiqim)}</td><td></td></tr>
+						${chiqim.map(moddaQator).join("")}
+					</tbody>
+				</table>
+			</div>`
+			: `<div class="bp-card bp-pad bp-note">${__("Bu oyga reja yo'q — faqat fakt ko'rsatilgan. Yillik budjet tasdiqlansa yoki oylik reja tuzilsa, reja ustuni to'ladi.")}</div>`;
+
+		return `${nav}${kpi}
+		<div class="bp-g2m">
+			${jadval}
+			<div class="bp-card bp-pad">
+				<div class="bp-h3" style="margin-bottom:12px">Oy davomidagi o'zgarishlar</div>
+				${ozgarishlar || `<div class="bp-note">${__("Bu oyda rejadan chetlanish yo'q.")}</div>`}
+				<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;border-top:1px solid var(--border-color,#eef1f3);padding-top:12px">
+					<button class="bp-btn" data-ym-och="${esc(x.oy)}">${__("Oylik panelda ochish")}</button>
+					${frappe.model.can_create("Tolov Sorovi") ? `<button class="bp-btn pri" data-yil-sorov>+ ${__("To'lov so'rovi")}</button>` : ""}
+				</div>
+			</div>
+		</div>`;
+	}
+
+	function yilJadval() {
+		const y = holat.yil_data;
+		return `<div class="bp-card bp-scroll" style="margin-bottom:20px">
 			<table class="bp-table">
-				<thead><tr><th style="text-align:left">Hafta</th><th style="text-align:left">Davr</th><th>Kirim</th><th>Chiqim</th><th>Sof oqim</th><th>Hafta oxiri qoldiq</th></tr></thead>
-				<tbody>${haftalar.map((h) => `
-					<tr${h.qoldiq < 0 ? ' style="background:#fff4f2"' : ""}>
-						<td class="l num">${h.n}</td>
-						<td class="l num">${sana(h.boshi)} — ${sana(h.tugashi)}</td>
-						<td class="num" style="color:#1366AE">${h.kirim > 0.01e6 ? "+" + mln(h.kirim) : "0"}</td>
-						<td class="num" style="color:#C2410C">${h.chiqim > 0.01e6 ? "−" + mln(h.chiqim) : "0"}</td>
-						<td class="num" style="color:${h.kirim - h.chiqim < 0 ? "#B42318" : "#17632F"}">${mlnS(h.kirim - h.chiqim)}</td>
-						<td class="num" style="font-weight:700;color:${h.qoldiq < 0 ? "#B42318" : "inherit"}">${mln(h.qoldiq)}</td>
+				<thead><tr><th style="text-align:left">Oy</th><th>Oy boshi</th><th>Kirim</th><th>Chiqim</th><th>Sof oqim</th><th>Surilgan</th><th>Oy oxiri qoldiq</th><th style="text-align:left">Reja manbasi</th></tr></thead>
+				<tbody>${y.oylar.map((x) => `
+					<tr${x.qoldiq < 0 ? ' style="background:#fff4f2"' : ""}${x.oy === holat.yil_oy ? ' class="sec"' : ""}>
+						<td class="l"><a href="#" data-ym-nav="${esc(x.oy)}">${esc(x.nomi)}</a></td>
+						<td class="num">${mln(x.ochilish)}</td>
+						<td class="num" style="color:#1366AE">${x.kirim > 0.01e6 ? "+" + mln(x.kirim) : "0"}</td>
+						<td class="num" style="color:#C2410C">${x.chiqim > 0.01e6 ? "−" + mln(x.chiqim) : "0"}</td>
+						<td class="num" style="color:${x.kirim - x.chiqim < 0 ? "#B42318" : "#17632F"}">${mlnS(x.kirim - x.chiqim)}</td>
+						<td class="num" style="color:${x.surilgan_chiqdi_jami > 0.01e6 ? "#9A5B00" : "inherit"}">${x.surilgan_chiqdi_jami > 0.01e6 ? mln(x.surilgan_chiqdi_jami) : "—"}</td>
+						<td class="num" style="font-weight:700;color:${x.qoldiq < 0 ? "#B42318" : "inherit"}">${mln(x.qoldiq)}</td>
+						<td class="l bp-note">${x.manba === "budjet" ? "Oylik budjet" : x.manba === "limit" ? "Yillik oy limiti" : "reja yo'q"}</td>
 					</tr>`).join("")}
 				</tbody>
 			</table>
-		</div>
-		${(hd.rejasiz_oylar || []).length ? `<div class="bp-banner red" style="margin-top:0"><div class="bp-dot" style="background:#9A5B00"></div><div style="color:#9a5b00"><b>Rejasiz oylar:</b> ${hd.rejasiz_oylar.map(esc).join(", ")} — bu oylarda qoldiq o'zgarmay turibdi. Yillik budjet tasdiqlansa yoki oylik reja tuzilsa prognoz to'ladi.</div></div>` : ""}
-		<div class="bp-note" style="margin-top:12px">Manba: oylik budjet (bor oylar) yoki yillik oy limitlari; chiqim — tasdiqlangan so'rovlar navbati + reja taqsimoti. Oylar zanjirlangan: har oy oldingi oyning oxirgi qoldig'idan boshlanadi.</div>`;
+			<div style="padding:9px 16px;border-top:1px solid var(--border-color,#eef1f3);font-size:11.5px;color:#8a949d">
+				${__("Oy oxiri qoldiq keyingi oyning «oy boshi» ustuniga o'tadi. «Surilgan» — oy oxirida pul yetmay to'lanmay qolgan va keyingi oy navbatiga o'tgan xarajat.")}
+			</div>
+		</div>`;
+	}
+
+	function yilUla() {
+		$joy.find("[data-ym]").on("click", function () {
+			holat.yil_oy = $(this).attr("data-ym");
+			chiz();
+		});
+		$joy.find("[data-ym-nav]").on("click", function (e) {
+			e.preventDefault();
+			holat.yil_oy = $(this).attr("data-ym-nav");
+			chiz();
+		});
+		$joy.find("[data-ym-och]").on("click", function () {
+			holat.oy = $(this).attr("data-ym-och");
+			holat.view = "fakt";
+			holat.kun = null;
+			yukla();
+		});
+		$joy.find("[data-yil-sorov]").on("click", () => sorovDialog());
 	}
 
 	function kpi4(items) {
@@ -732,7 +954,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 				<tr${r.tur === "reja" ? ' style="background:var(--subtle-fg,#fafbfc)"' : ""}>
 					<td class="l"><div style="font-weight:500">${r.sorov ? `<a href="/app/tolov-sorovi/${encodeURIComponent(r.sorov)}">${esc(r.nomi)}</a>` : esc(r.nomi)}
 						${r.tur === "reja" ? '<span class="bp-chipst c-gray" style="margin-left:5px">Reja</span>' : '<span class="bp-chipst" style="margin-left:5px;background:#e8f1fa;color:#1366ae">So\'rov</span>'}</div>
-						<div class="bp-note">${esc(r.modda || "")}${r.mop ? " · " + esc(r.mop) : ""}${r.asl_kun !== kun.d ? ` · ${r.asl_kun}-kundan surilgan` : ""}</div></td>
+						<div class="bp-note">${esc(r.modda || "")}${r.mop ? " · " + esc(r.mop) : ""}${r.otgan_oy ? ` · <b style="color:#9a5b00">${esc(oyNomi(r.otgan_oy))}dan surilgan</b>` : r.asl_kun !== kun.d ? ` · ${r.asl_kun}-kundan surilgan` : ""}</div></td>
 					<td class="l">${chipM(r.muhimlik)}</td>
 					<td class="num">${mln(r.summa)}</td>
 					<td class="l">${chipSt(r, d1)}</td>
@@ -835,7 +1057,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 					: `<span class="bp-chipst c-gray">Surildi → ${d1}</span>`;
 				jadval += `<tr${r.st !== "tolanadi" ? ' style="background:var(--subtle-fg,#fafbfc)"' : ""}>
 					<td class="num" style="color:#8a949d">${n}</td>
-					<td class="l"><div style="font-weight:600;font-size:13px">${r.sorov ? `<a href="/app/tolov-sorovi/${encodeURIComponent(r.sorov)}">${esc(r.nomi)}</a>` : esc(r.nomi)}${r.asl_kun !== sel ? ` <span class="bp-chipst c-gray">⟵ ${r.asl_kun}-kundan</span>` : ""}</div>
+					<td class="l"><div style="font-weight:600;font-size:13px">${r.sorov ? `<a href="/app/tolov-sorovi/${encodeURIComponent(r.sorov)}">${esc(r.nomi)}</a>` : esc(r.nomi)}${r.otgan_oy ? ` <span class="bp-chipst c-amb">⟵ ${esc(oyNomi(r.otgan_oy))}</span>` : r.asl_kun !== sel ? ` <span class="bp-chipst c-gray">⟵ ${r.asl_kun}-kundan</span>` : ""}</div>
 						<div class="bp-note">${esc(r.modda || "")}${r.mop ? " · " + esc(r.mop) : ""}</div></td>
 					<td class="l">${r.tur === "reja" ? '<span class="bp-chipst c-gray">Reja</span>' : '<span class="bp-chipst" style="background:#e8f1fa;color:#1366ae">So\'rov</span>'}</td>
 					<td class="num">${mln(r.summa)}</td>
@@ -1298,11 +1520,11 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 				callback(r) {
 					J.ozgardi = false;
 					frappe.show_alert({
-						message: __("Joylashtirish saqlandi ({0} yozuv) — Kunlik va 13 hafta endi shu taqsimot bilan ishlaydi",
+						message: __("Joylashtirish saqlandi ({0} yozuv) — Kunlik endi shu taqsimot bilan ishlaydi",
 							[(r.message || {}).yozuvlar || 0]),
 						indicator: "green",
 					});
-					yukla(); // panel zanjiri (kunlik/13 hafta) ham yangilansin
+					yukla(); // panel zanjiri (kunlik) ham yangilansin
 				},
 			});
 		});
