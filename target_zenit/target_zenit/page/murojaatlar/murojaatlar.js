@@ -518,7 +518,7 @@ class TZMurojaatPanel {
 	// Ovoz yozuvi + transkript + AI tahlil: rahbar matnga ishonmay, ota-onaning
 	// o'z ovozini eshitib tekshirishi mumkin
 	d_suhbatlar(qlar, m) {
-		qlar = (qlar || []).filter((q) => q.audio || q.transkript || q.ai_xulosa);
+		qlar = (qlar || []).filter((q) => q.yozuv_mavjud || q.audio || q.transkript || q.ai_xulosa);
 		if (!qlar.length) return "";
 		const kartalar = qlar.slice(0, 8).map((q, i) => {
 			const url = `/api/method/target_zenit.telefoniya.api.stream_recording?qongiroq=${encodeURIComponent(q.name)}`;
@@ -533,7 +533,9 @@ class TZMurojaatPanel {
 						<span class="mut">${this.esc(q.tugash_sababi || "")}</span>
 					</div>
 					${q.audio ? `<audio class="mur-audio" controls preload="none" src="${url}"></audio>`
-						: `<div class="mut small">${__("ovoz yozuvi yo'q")}</div>`}
+						: `<div class="mut small">${q.yozuv_mavjud
+							? __("🔒 Ovoz yozuvi bor — eshitish faqat administratorga")
+							: __("ovoz yozuvi yo'q")}</div>`}
 					${q.ai_xulosa ? `<div class="mur-ai">${this.ai_html(q.ai_xulosa)}</div>` : ""}
 					${q.transkript ? `
 						<details class="mur-trans"><summary>${__("Transkript")} (${this.fmt(q.transkript_sozlar)} ${__("so'z")})</summary>

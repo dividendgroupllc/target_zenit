@@ -4,7 +4,7 @@ import os
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from target_zenit.telefoniya import storage
+from target_zenit.telefoniya import audio_ruxsat, storage
 from target_zenit.telefoniya.utils import format_phone, normalize_phone
 
 
@@ -71,3 +71,53 @@ class TestYozuvSaqlash(FrappeTestCase):
 		baza = storage.baza_papka()
 		self.assertNotIn(os.path.join("private", "files"), baza)
 		self.assertNotIn(os.path.join("public", "files"), baza)
+
+
+class TestAudioRuxsati(FrappeTestCase):
+	"""Ovozni faqat administrator eshitadi — tahlil hammaga ochiq.
+
+	Qo'ng'iroqni KO'RISH roli (investor, CEO, Operator, sotuv menejeri…) audio
+	ochishga yetmaydi: eshitish uchun alohida `AUDIO_ROL` kerak.
+	"""
+
+	def test_administrator_eshitadi(self):
+		self.assertTrue(audio_ruxsat.eshitishi_mumkinmi("Administrator"))
+
+	def test_guest_eshitmaydi(self):
+		self.assertFalse(audio_ruxsat.eshitishi_mumkinmi("Guest"))
+
+	def test_korish_rollari_yetarli_emas(self):
+		"""Hujjatni ko'ra oladigan rollarning HECH BIRI audio bermaydi."""
+		from target_zenit.target_zenit.doctype.telefon_qongirogi.telefon_qongirogi import (
+			HAMMASINI_KORADI,
+		)
+
+		self.assertNotIn(audio_ruxsat.AUDIO_ROL, HAMMASINI_KORADI)
+
+		asl = frappe.get_roles
+		try:
+			for rol in sorted(HAMMASINI_KORADI):
+				frappe.get_roles = lambda user=None, _r=rol: ["All", _r]
+				self.assertFalse(
+					audio_ruxsat.eshitishi_mumkinmi("xodim@test.local"),
+					msg=f"'{rol}' roli audio ochib yubordi",
+				)
+		finally:
+			frappe.get_roles = asl
+
+	def test_audio_roli_ochadi(self):
+		asl = frappe.get_roles
+		try:
+			frappe.get_roles = lambda user=None: ["All", audio_ruxsat.AUDIO_ROL]
+			self.assertTrue(audio_ruxsat.eshitishi_mumkinmi("rahbar@test.local"))
+		finally:
+			frappe.get_roles = asl
+
+	def test_tekshir_toxtatadi(self):
+		asl = frappe.get_roles
+		try:
+			frappe.get_roles = lambda user=None: ["All", "System Manager", "CEO", "investor"]
+			with self.assertRaises(frappe.PermissionError):
+				audio_ruxsat.tekshir("rahbar@test.local")
+		finally:
+			frappe.get_roles = asl

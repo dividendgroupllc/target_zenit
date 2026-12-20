@@ -29,8 +29,18 @@ function pleer_chiz(frm) {
 		return;
 	}
 
+	// Ovozni faqat administrator eshitadi (telefoniya/audio_ruxsat.py). Boshqalar
+	// uchun pleer umuman chizilmaydi — transkript va AI xulosa esa joyida qoladi.
+	if (!cint(frappe.boot && frappe.boot.telefoniya_audio)) {
+		maydon.$wrapper.html(
+			`<div class="text-muted">🔒 ${__("Ovoz yozuvi mavjud, lekin uni faqat administrator eshita oladi.")}
+				<br>${__("Quyidagi transkript va AI tahlili ochiq.")}</div>`
+		);
+		return;
+	}
+
 	// Yozuv Frappe `files` papkasidan tashqarida — faqat shu endpoint beradi,
-	// u ruxsatni tekshiradi (menejer o'zinikini, rahbar hammasini).
+	// u ruxsatni tekshiradi (hujjat o'qish huquqi + audio ruxsati).
 	const url =
 		"/api/method/target_zenit.telefoniya.api.stream_recording?qongiroq=" +
 		encodeURIComponent(frm.doc.name);

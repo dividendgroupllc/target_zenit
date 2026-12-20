@@ -235,6 +235,55 @@ class TestTolovSorovi(FrappeTestCase):
 		self.assertEqual(s.tasdiq_holati, "Tasdiqlandi")
 		self.assertRaises(frappe.ValidationError, sorovni_tola, s.name, 2 * MLN)
 
+	def test_sorovni_tola_qoralama_oqimi(self):
+		"""To'lash = QORALAMA Kassa; so'rov Kassa SUBMIT bo'lgandagina To'landi.
+
+		QAROR (2026-12-19): avto-submit yo'q — schyot/kassa tanlovi kassirda.
+		"""
+		from target_zenit.target_zenit.api.budjet import sorovni_tola
+
+		s = sorov_yarat(summa=1 * MLN, izoh="TEST qoralama oqimi")
+		sorovni_tasdiqla(s.name)
+
+		r1 = sorovni_tola(s.name)
+		self.assertTrue(r1["qoralama"])
+		self.assertFalse(r1["mavjud"])
+		kassa = frappe.get_doc("Kassa", r1["kassa"])
+		self.assertEqual(kassa.docstatus, 0)  # QORALAMA — submit bo'lmagan
+		s.reload()
+		self.assertEqual(s.holat, "Navbatda")  # hali to'lanmagan
+		self.assertEqual(flt(s.tolangan_summa), 0.0)
+		self.assertEqual(s.linked_kassa, kassa.name)
+
+		# ikkinchi bosish — yangi qoralama YARATILMAYDI, o'shanisi qaytadi
+		r2 = sorovni_tola(s.name)
+		self.assertEqual(r2["kassa"], r1["kassa"])
+		self.assertTrue(r2["mavjud"])
+
+		try:
+			# kassir Kassa'ni submit qiladi — so'rov shundagina To'landi
+			kassa.submit()
+			s.reload()
+			self.assertEqual(s.holat, "To'landi")
+			self.assertEqual(flt(s.tolangan_summa), 1 * MLN)
+
+			# cancel — so'rov navbatga qaytadi
+			kassa.reload()
+			kassa.cancel()
+			s.reload()
+			self.assertEqual(s.holat, "Navbatda")
+			self.assertEqual(flt(s.tolangan_summa), 0.0)
+		finally:
+			# iz qoldirmaslik: kassa + u yaratgan JE/PE lar
+			if kassa.docstatus == 1:
+				kassa.reload()
+				kassa.cancel()
+			frappe.delete_doc("Kassa", kassa.name, force=True)
+			for nm in frappe.get_all("Journal Entry", filters={"cheque_no": kassa.name}, pluck="name"):
+				frappe.delete_doc("Journal Entry", nm, force=True)
+			for nm in frappe.get_all("Payment Entry", filters={"reference_no": kassa.name}, pluck="name"):
+				frappe.delete_doc("Payment Entry", nm, force=True)
+
 	def test_kassir_navbati_tuzilishi(self):
 		"""Kassir ekrani: faqat tasdiqlangan, sana<=bugun; kechikkanlar tepada."""
 		from target_zenit.target_zenit.api.budjet import kassir_navbati

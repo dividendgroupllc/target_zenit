@@ -98,14 +98,15 @@ window.tz_kassir_mount = function ($joy, sozlama) {
 				<td class="num" style="font-weight:700">${x.n}</td>
 				<td>
 					<div style="font-weight:600;font-size:13.5px"><a href="/app/tolov-sorovi/${encodeURIComponent(x.sorov)}">${esc(x.nomi)}</a></div>
-					<div class="kn-sub">${x.kechikdi ? `<span class="kn-chip kn-cLate">${x.sana.slice(8, 10)}-${x.sana.slice(5, 7)} · ${x.kechikdi} kun kechikdi</span> ` : ""}${esc(x.modda || "")}${x.party ? " · " + esc(x.party) : ""}${x.tadbir ? ` · <a href="/app/tadbir/${encodeURIComponent(x.tadbir)}">tadbir ${esc(x.tadbir)}</a>` : ""} · ${esc(x.sorov)}${x.qaror === "qisman" ? ` · <span style="color:#8a5000;font-weight:600">pul ${mln(x.tolanadigan_uzs)} ga yetadi, ${mln(x.summa_uzs - x.tolanadigan_uzs)} navbatda qoladi</span>` : ""}</div>
+					<div class="kn-sub">${x.kechikdi ? `<span class="kn-chip kn-cLate">${x.sana.slice(8, 10)}-${x.sana.slice(5, 7)} · ${x.kechikdi} kun kechikdi</span> ` : ""}${esc(x.modda || "")}${x.party ? " · " + esc(x.party) : ""}${x.tadbir ? ` · <a href="/app/tadbir/${encodeURIComponent(x.tadbir)}">tadbir ${esc(x.tadbir)}</a>` : ""} · ${esc(x.sorov)}${x.qoralama ? ` · <span class="kn-chip kn-cS">qoralama Kassa submit kutmoqda</span>` : x.qaror === "qisman" ? ` · <span style="color:#8a5000;font-weight:600">pul ${mln(x.tolanadigan_uzs)} ga yetadi, ${mln(x.summa_uzs - x.tolanadigan_uzs)} navbatda qoladi</span>` : ""}</div>
 				</td>
 				<td>${chipM(x.muhimlik)}</td>
 				<td style="color:#55606a;font-size:12.5px">${esc(x.mop)}${x.valyuta === "USD" ? ' <span class="kn-chip kn-cI">$</span>' : ""}</td>
 				<td class="r num">${mln(x.summa_uzs)}</td>
 				<td class="r num" style="font-weight:${x.qoldiq < 0.01e6 ? "700" : "600"};color:${x.qoldiq < 15e6 ? "#b4460c" : "inherit"}">${mln(x.qoldiq)}</td>
 				<td style="white-space:nowrap">${!tolaydi ? "" :
-					x.qaror === "tolash" ? `<button class="kn-go" data-tola="${esc(x.sorov)}">${__("To'lash")}</button>`
+					x.qoralama ? `<button class="kn-off" style="border-color:#d9a24a;color:#8a5000;background:#fcf3e3" data-qoralama="${esc(x.qoralama)}">${__("Kassada ochish")}</button>`
+					: x.qaror === "tolash" ? `<button class="kn-go" data-tola="${esc(x.sorov)}">${__("To'lash")}</button>`
 					: x.qaror === "qisman" ? `<button class="kn-off" data-qisman="${esc(x.sorov)}" data-max="${x.tolanadigan_uzs}" data-valyuta="${esc(x.valyuta)}" data-native="${x.summa_native}">${__("Qisman")}</button>`
 					: `<span class="kn-dis">${__("Pul yetmaydi")}</span>`}</td>
 			</tr>`;
@@ -184,11 +185,16 @@ window.tz_kassir_mount = function ($joy, sozlama) {
 		$joy.find("[data-zayavka]").on("click", () =>
 			frappe.new_doc("Tolov Sorovi", { sana: holat.data.bugun }));
 
+		// qoralama Kassa allaqachon ochilgan — kassir uni hujjatda yakunlaydi
+		$joy.find("[data-qoralama]").on("click", function () {
+			frappe.set_route("Form", "Kassa", $(this).attr("data-qoralama"));
+		});
+
 		$joy.find("[data-tola]").on("click", function () {
 			const nom = $(this).attr("data-tola");
 			const x = holat.data.navbat.find((q) => q.sorov === nom);
 			frappe.confirm(
-				__("«{0}» — {1} mln to'lansinmi? Kassa yozuvi yaratilib submit qilinadi (qaytarib bo'lmaydi).", [esc(x.nomi), mln(x.summa_uzs)]),
+				__("«{0}» — {1} mln: QORALAMA Kassa yaratilsinmi? Schyot va kassani Kassa hujjatida tekshirib, submit'ni o'zingiz bosasiz — so'rov shunda to'langan bo'ladi.", [esc(x.nomi), mln(x.summa_uzs)]),
 				() => tola(nom, null)
 			);
 		});
@@ -218,14 +224,16 @@ window.tz_kassir_mount = function ($joy, sozlama) {
 			method: "target_zenit.target_zenit.api.budjet.sorovni_tola",
 			args: { name: nom, summa },
 			freeze: true,
-			freeze_message: __("Kassa yozuvi yaratilmoqda…"),
+			freeze_message: __("Qoralama Kassa yaratilmoqda…"),
 			callback(r) {
 				const m = r.message || {};
 				frappe.show_alert({
-					message: __("To'landi: {0} (holat: {1})", [m.kassa || "", m.holat || ""]),
-					indicator: "green",
+					message: m.mavjud
+						? __("Ochiq qoralama bor edi — o'sha ochilmoqda: {0}", [m.kassa || ""])
+						: __("Qoralama Kassa yaratildi: {0} — schyotni tekshirib submit qiling", [m.kassa || ""]),
+					indicator: m.mavjud ? "orange" : "blue",
 				});
-				yukla();
+				if (m.kassa) frappe.set_route("Form", "Kassa", m.kassa);
 			},
 		});
 	}

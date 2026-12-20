@@ -1842,8 +1842,18 @@ def kassir_navbati():
 		fields=["name", "sana", "party", "party_type", "expense_account",
 				"payment_category", "mode_of_payment", "summa", "tolangan_summa",
 				"muhimlik", "muddat", "qisman_mumkin", "izoh", "budjet_moddasi",
-				"tadbir"],
+				"tadbir", "linked_kassa"],
 	)
+	# ochiq qoralama Kassalar — kassir «To'lash» o'rniga o'shani ochadi
+	qoralama_map = {}
+	kassalar_roy = [r.linked_kassa for r in rows if r.linked_kassa]
+	if kassalar_roy:
+		qoralama_map = {
+			k.name: True
+			for k in frappe.get_all(
+				"Kassa", filters={"name": ("in", kassalar_roy), "docstatus": 0}, fields=["name"]
+			)
+		}
 	for r in rows:
 		r.sana = getdate(r.sana)
 		r.qolgan_native = max(0.0, flt(r.summa) - flt(r.tolangan_summa))
@@ -1898,6 +1908,8 @@ def kassir_navbati():
 				"tolanadigan_uzs": tolanadigan,
 				"qoldiq": qoldiq,
 				"qaror": qaror,
+				# ochiq qoralama Kassa — submit kassirda qolgan
+				"qoralama": r.linked_kassa if qoralama_map.get(r.linked_kassa) else "",
 			}
 		)
 
@@ -1962,10 +1974,12 @@ def kassir_navbati():
 
 @frappe.whitelist()
 def sorovni_tola(name, summa=None):
-	"""Kassir: BITTA tasdiqlangan so'rovni hozir to'lash (Kassa yaratilib submit).
+	"""Kassir: BITTA tasdiqlangan so'rov uchun QORALAMA Kassa yaratish.
 
-	summa — kassa valyutasida; berilmasa qolgan to'liq to'lanadi. Qisman
-	to'lovda qolgani navbatda qoladi.
+	summa — kassa valyutasida; berilmasa qolgan to'liq summa. Kassa qoralama
+	bo'lib ochiladi: schyot/kassani kassir hujjatda tekshirib O'ZI submit
+	qiladi — so'rov holati shunda yangilanadi. Ochiq qoralama bor bo'lsa,
+	yangisini yaratmay o'shanisi qaytariladi.
 	"""
 	if not frappe.has_permission("Kassa", "create"):
 		frappe.throw(_("To'lash uchun Kassa yaratish huquqi kerak"), frappe.PermissionError)
@@ -1987,49 +2001,45 @@ def sorovni_tola(name, summa=None):
 	if tolov < qolgan - 0.009 and not sorov.qisman_mumkin:
 		frappe.throw(_("Bu so'rovda qisman to'lash ruxsat etilmagan"))
 
-	kassa_nomi = _sorovdan_kassa(sorov, tolov, getdate(nowdate()), _kompaniya())
+	kassa_nomi, mavjud = _sorovdan_kassa(sorov, tolov, getdate(nowdate()), _kompaniya())
 	sorov.reload()
-	return {"kassa": kassa_nomi, "holat": sorov.holat,
-			"tolangan_summa": sorov.tolangan_summa}
+	return {"kassa": kassa_nomi, "qoralama": 1, "mavjud": 1 if mavjud else 0,
+			"holat": sorov.holat, "tolangan_summa": sorov.tolangan_summa}
 
 
 def _sorov_schyoti(sorov, company):
-	"""To'lov paytidagi xarajat schyoti (CoA).
+	"""Qoralama Kassa uchun xarajat schyoti TAKLIFI (CoA).
 
-	So'rov yozuvchi (CEO, ta'minotchi...) schyotni bilmaydi — so'rovda schyot
-	bo'sh bo'lsa, so'rov MODDASINING katalogidagi birinchi schyot avto olinadi.
-	Schyot kerak bo'lib (xarajat papkasi) topilmasa — tushunarli xato.
+	So'rov yozuvchi (CEO, ta'minotchi...) schyotni bilmaydi — katalogdagi
+	birinchi schyot faqat oldindan to'ldirib qo'yiladi. Topilmasa — bo'sh
+	qoladi: YAKUNIY tanlov baribir kassirniki, u Kassa hujjatida tekshirib/
+	tanlab submit qiladi (schyotsiz xarajatni Kassa'ning o'zi submit paytida
+	to'xtatadi).
 	"""
 	if sorov.expense_account or sorov.transaction_type != "Расход":
 		return sorov.expense_account
-	schyot = None
 	if sorov.katalog:
 		roy = qatorlar(
 			frappe.db.get_value("Budjet Modda Katalogi", sorov.katalog, "schyotlar") or ""
 		)
 		if roy:
-			schyot = roy[0]
-	if not schyot:
-		from target_zenit.target_zenit.doctype.kassa.kassa import is_expense_party_type
-
-		if is_expense_party_type(sorov.party_type, company):
-			frappe.throw(
-				_(
-					"{0} uchun xarajat schyoti topilmadi: so'rovda schyot yo'q, "
-					"modda katalogida ({1}) ham schyot yozilmagan. Katalog moddasiga "
-					"schyot kiriting yoki so'rovga schyot qo'ying."
-				).format(sorov.name, sorov.katalog or "modda tanlanmagan")
-			)
-	return schyot
+			return roy[0]
+	return None
 
 
 def _sorovdan_kassa(sorov, tolov_native, sana, company):
-	"""Bitta so'rovdan Kassa yozuvi yaratib submit qilish + so'rov holatini yangilash.
+	"""Bitta so'rovdan QORALAMA Kassa yaratish — submit KASSIRDA.
 
-	tolov_native — kassa valyutasida (USD kassada dollarda). Kassa'ning o'zi
-	Payment Entry / Journal Entry chiqaradi. Schyot so'rovda bo'lmasa —
-	katalogdan avto (_sorov_schyoti).
+	QAROR (2026-12-19): avto-submit YO'Q. Kassir «To'lash»ni bosganda faqat
+	qoralama Kassa ochiladi (so'rovdan to'ldirilgan, schyot — katalogdan
+	taklif); kassir schyot/kassani tekshirib O'ZI submit qiladi. So'rovning
+	tolangan_summa/holati Kassa SUBMIT bo'lganda yangilanadi
+	(kassa.py -> tolov_sorovini_yangilash), cancel'da qaytadi.
 	"""
+	# ochiq qoralama turgan bo'lsa — ikkinchisini yaratmaymiz
+	if sorov.linked_kassa and frappe.db.get_value("Kassa", sorov.linked_kassa, "docstatus") == 0:
+		return sorov.linked_kassa, True
+
 	kassa = frappe.get_doc(
 		{
 			"doctype": "Kassa",
@@ -2052,17 +2062,13 @@ def _sorovdan_kassa(sorov, tolov_native, sana, company):
 		}
 	)
 	kassa.insert()
-	kassa.submit()
 
 	frappe.flags.in_budjet_tasdiqlash = True
 	try:
-		sorov.db_set("tolangan_summa", flt(sorov.tolangan_summa) + tolov_native)
 		sorov.db_set("linked_kassa", kassa.name)
-		toliq = flt(sorov.tolangan_summa) >= flt(sorov.summa) - 0.009
-		sorov.db_set("holat", "To'landi" if toliq else "Qisman")
 	finally:
 		frappe.flags.in_budjet_tasdiqlash = False
-	return kassa.name
+	return kassa.name, False
 
 
 # ---------------------------------------------------------------- tasdiqlash
@@ -2111,7 +2117,7 @@ def tasdiqlash(oy, kun=None):
 			if tolov_native <= 0.009:
 				continue
 
-			kassa_nomi = _sorovdan_kassa(sorov, tolov_native, sana, company)
+			kassa_nomi, _mavjud = _sorovdan_kassa(sorov, tolov_native, sana, company)
 			yaratilgan.append({"kassa": kassa_nomi, "sorov": sorov.name, "summa": tolov_native})
 	except Exception:
 		frappe.db.rollback(save_point=savepoint)

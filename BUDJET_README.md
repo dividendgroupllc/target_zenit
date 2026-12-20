@@ -72,9 +72,9 @@ avtomatik qayta tasdiqqa qaytadi.
 Qoida: **Kalendar — rejalashtirish va CEO tasdig'i; 13 hafta — strategik likvidlik
 (qizil haftani 1–2 oy oldin ko'rsatadi, rejasiz oylarni fosh qiladi); Kassir
 navbati — ijro** (kutilayotgan kirim ko'rsatiladi, lekin hisobga olinmaydi,
-kelgusi kunlar ko'rinmaydi). IJRO FAQAT kassir ekranida — har to'lov
-alohida «To'lash»/«Qisman» bilan bajariladi; paneldagi «Kassir navbati →»
-tugmasi o'sha ekranga olib o'tadi.
+kelgusi kunlar ko'rinmaydi). IJRO FAQAT kassir ekranida: «To'lash»/«Qisman»
+QORALAMA Kassa ochadi — schyot va kassani kassir hujjatda tekshirib O'ZI
+submit qiladi, so'rov shunda To'landi bo'ladi (avto-submit yo'q).
 
 ## Kunlik ish (buxgalter)
 
@@ -88,11 +88,14 @@ tugmasi o'sha ekranga olib o'tadi.
    - `Qisman to'lash mumkin`: pul yetmasa yetgani to'lanadi, qolgani ertaga.
 2. Navbat tartibi: muhimlik → asl sana (eskisi oldin) → summa (kattasi oldin).
    Surilgan to'lov asl sanasini saqlaydi — ertangi navbat boshida turadi.
-3. **To'lash — kassir ekranida** (/app/kassir-navbati): CEO tasdiqlagan
-   so'rovlar u yerda muddati o'tganlar tepada turadi; har biri alohida
-   «To'lash» (yoki pul yetmasa «Qisman») bilan to'lanadi — **Kassa yozuvi
-   yaratilib submit bo'ladi** (Payment Entry / Journal Entry avtomatik).
-   Bu qadam qaytarib bo'lmaydi.
+3. **To'lash — kassir ekranida** (Kassir tabi yoki /app/kassir-navbati):
+   CEO tasdiqlagan so'rovlar u yerda muddati o'tganlar tepada turadi.
+   «To'lash» (pul yetmasa «Qisman») **QORALAMA Kassa** yaratadi — so'rovdan
+   to'ldirilgan, schyot katalogdan faqat TAKLIF qilib qo'yilgan. Kassir
+   Kassa hujjatida schyot/kassani tekshirib-tanlab **o'zi submit qiladi**
+   (PE/JE shunda avtomatik chiqadi) — so'rov shunda To'landi bo'ladi.
+   Kassa cancel qilinsa so'rov navbatga qaytadi. Ochiq qoralama turganda
+   navbatda «Kassada ochish» tugmasi ko'rinadi (ikkinchi qoralama ochilmaydi).
 
 ## Hisob qoidalari (qisqa)
 

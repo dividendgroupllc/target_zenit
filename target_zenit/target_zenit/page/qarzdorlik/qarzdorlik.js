@@ -856,7 +856,9 @@ class TZQarzPanel {
 				<div class="sb-chap">
 					${q.audio
 						? `<audio class="sb-audio" controls preload="none" src="${url}"></audio>`
-						: `<div class="mini">${q.yozuv_ochirildi ? "yozuv o'chirilgan" : "yozuv yo'q"}</div>`}
+						: `<div class="mini">${q.yozuv_ochirildi ? "yozuv o'chirilgan"
+							: q.yozuv_mavjud ? "🔒 yozuv bor — eshitish faqat administratorga"
+							: "yozuv yo'q"}</div>`}
 					${q.transkript
 						? `<div class="sb-matn-bar">
 								<span class="mini">${q.transkript_sozlar || 0} so'z</span>

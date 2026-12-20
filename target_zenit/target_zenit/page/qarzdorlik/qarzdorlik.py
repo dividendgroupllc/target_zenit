@@ -159,10 +159,18 @@ def _qongiroqlar(student: str, payer_phone=None, payer_name=None, limit: int = 6
 			               fields=["name", "employee_name"]) if xodimlar else []
 		)
 	}
+	# Ovozni faqat administrator eshitadi; transkript va AI tahlil hammaga
+	# avvalgidek ochiq (telefoniya/audio_ruxsat.py).
+	from target_zenit.telefoniya import audio_ruxsat
+
+	audio_ok = audio_ruxsat.eshitishi_mumkinmi()
 	for r in rows:
 		r["menejer"] = u_map.get(r.foydalanuvchi) or x_map.get(r.xodim) or "—"
 		r["kim"] = raqamlar.get(r.normal_telefon) or r.kontakt_ism or r.aloqador_ism or ""
-		r["audio"] = 1 if (r.yozuv_bor and not r.yozuv_ochirildi) else 0
+		# `yozuv_mavjud` — yozuv bor-yo'qligi (statistika uchun, o'zgarmaydi),
+		# `audio` — pleer chiziladimi (ruxsatga bog'liq).
+		r["yozuv_mavjud"] = 1 if (r.yozuv_bor and not r.yozuv_ochirildi) else 0
+		r["audio"] = r["yozuv_mavjud"] if audio_ok else 0
 	return rows
 
 

@@ -1375,11 +1375,14 @@ def test_investor_suhbatlari(user="investor@gmail.com", case=None):
 
 def test_investor_tahlil_korinishi(case="QI-2026-145130", user="investor@gmail.com"):
 	"""To'liq oqim: ovoz yozuvi + transkript + AI tahlili bor qo'ng'iroq
-	yaratiladi va INVESTOR uni qarzdorlik kartasida ko'ra olishi tekshiriladi
-	(matn to'liq keladimi, pleer manzili ochiladimi). Oxirida o'chiriladi.
+	yaratiladi va INVESTOR uni qarzdorlik kartasida ko'ra olishi tekshiriladi:
+	matn va AI tahlil TO'LIQ keladi, OVOZ esa yopiq (2026-12-20 dan beri audio
+	faqat administratorga). Oxirida qo'ng'iroq o'chiriladi.
 	bench --site target.local execute target_zenit.qarzdorlik.dev.test_investor_tahlil_korinishi
 	"""
 	from frappe.utils import add_to_date, now_datetime
+
+	from target_zenit.telefoniya import audio_ruxsat
 
 	from target_zenit.target_zenit.page.qarzdorlik import qarzdorlik as panel
 
@@ -1410,11 +1413,17 @@ def test_investor_tahlil_korinishi(case="QI-2026-145130", user="investor@gmail.c
 		      f"({q.get('transkript_sozlar')} so'z) | tahlil {len(q.get('ai_xulosa') or '')} belgi")
 		assert q.get("transkript") == matn, "transkript to'liq kelmadi"
 		assert q.get("ai_xulosa") == xulosa, "AI tahlil kelmadi"
-		# Pleer endpointi: ruxsat tekshiruvi o'tadimi (fayl yo'qligi boshqa xato)
+		# Hujjatni ko'rish ruxsati — bor; OVOZNI eshitish — yo'q (faqat admin).
 		doc = frappe.get_doc("Telefon Qongirogi", d.name)
 		doc.check_permission("read")
-		print("  stream_recording ruxsati: OK")
-		print("OK — investor ovoz yozuvi, to'liq matn va AI tahlilni ko'ra oladi")
+		assert q["audio"] == 0, "investorga pleer ochilib qoldi"
+		assert q["yozuv_mavjud"] == 1, "yozuv bor belgisi yo'qoldi"
+		try:
+			audio_ruxsat.tekshir()
+			raise AssertionError("investor ovozni eshita oldi — ruxsat buzilgan")
+		except frappe.PermissionError:
+			print("  stream_recording: ovoz yopiq (faqat administrator) — OK")
+		print("OK — investor matn va AI tahlilni ko'radi, ovozni EShITMAYDI")
 	finally:
 		frappe.set_user("Administrator")
 		frappe.delete_doc("Telefon Qongirogi", d.name, force=True, ignore_permissions=True)

@@ -437,6 +437,9 @@ def get_telefon(from_date=None, to_date=None, masul=None, limit=1200, sanalar=No
     kunlik = {}
     takliflar = []
 
+    from target_zenit.telefoniya import audio_ruxsat
+
+    audio_ok = audio_ruxsat.eshitishi_mumkinmi()
     for q in qongiroqlar:
         mos = xarita.get(q.normal_telefon) or {}
         q["student"] = q.student or mos.get("student")
@@ -447,7 +450,10 @@ def get_telefon(from_date=None, to_date=None, masul=None, limit=1200, sanalar=No
             frappe.db.get_value("Employee", q.xodim, "user_id") if q.xodim else None)
         q["masul"] = user
         q["menejer"] = userlar.get(user) or xodimlar.get(q.xodim) or "—"
-        q["audio"] = 1 if (q.yozuv_bor and not q.yozuv_ochirildi and q.fayl_yoli) else 0
+        # Yozuv bor-yo'qligi — hisobot ko'rsatkichi (o'zgarmaydi);
+        # `audio` esa pleer ruxsati — faqat administratorga (audio_ruxsat.py).
+        q["yozuv_mavjud"] = 1 if (q.yozuv_bor and not q.yozuv_ochirildi and q.fayl_yoli) else 0
+        q["audio"] = q["yozuv_mavjud"] if audio_ok else 0
         q["gaplashildi"] = 1 if (q.tugash_sababi == "Javob berildi" and flt(q.suhbat_vaqti) > 0) else 0
         q["mavzu"] = _xulosa_qatori(q.ai_xulosa, "MAVZU")
         q["natija"] = _xulosa_qatori(q.ai_xulosa, "NATIJA")
@@ -467,7 +473,7 @@ def get_telefon(from_date=None, to_date=None, masul=None, limit=1200, sanalar=No
         m["gaplashildi"] += q["gaplashildi"]
         m["daqiqa"] += flt(q.suhbat_vaqti) / 60.0
         m["kunlar"].add(sana)
-        m["yozuv"] += q["audio"]
+        m["yozuv"] += q["yozuv_mavjud"]
         m["tahlil"] += 1 if q.ai_xulosa else 0
         m["taklif"] += 1 if taklif else 0
         if q["gaplashildi"] and q.normal_telefon:
@@ -557,7 +563,7 @@ def get_telefon(from_date=None, to_date=None, masul=None, limit=1200, sanalar=No
             "mijozlar": len({q.normal_telefon for q in qongiroqlar
                              if q["gaplashildi"] and q.normal_telefon}),
             "oquvchilar": len({q["student"] for q in qongiroqlar if q["student"]}),
-            "yozuv": sum(q["audio"] for q in qongiroqlar),
+            "yozuv": sum(q["yozuv_mavjud"] for q in qongiroqlar),
             "tahlil": sum(1 for q in qongiroqlar if q.ai_xulosa),
             "taklif": len(takliflar),
             # Yo'naltirilgan / hal qilingan / e'tiborsiz qolgan takliflar

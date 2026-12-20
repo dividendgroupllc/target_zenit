@@ -625,7 +625,9 @@ window.TZSotuvNazoratiView = class TZSotuvNazoratiView {
 			<div class="sb-grid">
 				<div class="sb-chap">
 					${q.audio ? `<audio class="sb-audio" controls preload="none" src="${url}"></audio>`
-						: `<div class="tz-sub">${q.yozuv_ochirildi ? "yozuv o'chirilgan" : "yozuv yo'q"}</div>`}
+						: `<div class="tz-sub">${q.yozuv_ochirildi ? "yozuv o'chirilgan"
+							: q.yozuv_mavjud ? "🔒 yozuv bor — eshitish faqat administratorga"
+							: "yozuv yo'q"}</div>`}
 					${q.transkript_bor ? `<div class="sb-matn-bar">
 							<span class="tz-sub">${this.fmt(q.transkript_sozlar)} so'z</span>
 							<button class="tz-seg-opt" data-matn="${this.esc(q.name)}">matnni ko'rsatish</button></div>

@@ -266,11 +266,40 @@ class Kassa(Document):
             self.create_conversion_payment_entry()
 
         self.tadbir_holatini_yangilash()
+        self.tolov_sorovini_yangilash()
 
     def on_cancel(self):
         """Cancel bo'lganda bog'langan Payment Entry yoki Journal Entry ni cancel qilish"""
         self.cancel_linked_entries()
         self.tadbir_holatini_yangilash()
+        self.tolov_sorovini_yangilash()
+
+    def tolov_sorovini_yangilash(self):
+        """Budjet to'lov so'rovi bilan bog'langan Kassa submit/cancel bo'lganda
+        so'rovning to'langan summasi va holatini yuritish.
+
+        Qoralama oqimi (2026-12-19): kassir «To'lash»da faqat qoralama Kassa
+        ochiladi; so'rov AYNAN SHU YERDA — kassir Kassa'ni submit qilganda —
+        To'landi/Qisman bo'ladi, cancel'da esa navbatga qaytadi.
+        """
+        if not frappe.db.table_exists("Tolov Sorovi"):
+            return
+        nom = frappe.db.get_value("Tolov Sorovi", {"linked_kassa": self.name}, "name")
+        if not nom:
+            return
+        sorov = frappe.get_doc("Tolov Sorovi", nom)
+        yon = flt(self.amount) if self.docstatus == 1 else -flt(self.amount)
+        frappe.flags.in_budjet_tasdiqlash = True
+        try:
+            tolangan = max(0.0, flt(sorov.tolangan_summa) + yon)
+            sorov.db_set("tolangan_summa", tolangan)
+            if self.docstatus == 1:
+                toliq = tolangan >= flt(sorov.summa) - 0.009
+                sorov.db_set("holat", "To'landi" if toliq else "Qisman")
+            else:
+                sorov.db_set("holat", "Qisman" if tolangan > 0.009 else "Navbatda")
+        finally:
+            frappe.flags.in_budjet_tasdiqlash = False
 
     def validate_tadbir(self):
         """Tadbir havolasi ↔ xarajat hisobi mosligi.

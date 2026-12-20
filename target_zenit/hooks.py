@@ -41,7 +41,7 @@ app_include_js = [
 	"/assets/target_zenit/js/mavzu_import.js?v=20261012",
 	# Sotuv nazorati: bitta ko'rinish — /app/sotuv-nazorati sahifasi ham,
 	# investor dashboardning "Sotuv nazorati" bo'limi ham shuni ishlatadi
-	"/assets/target_zenit/js/sotuv_nazorati_view.js?v=20261104",
+	"/assets/target_zenit/js/sotuv_nazorati_view.js?v=20261220",
 ]
 
 # include js, css files in header of web template
@@ -352,6 +352,11 @@ permission_query_conditions = {
 has_permission = {
 	"Telefon Qongirogi": "target_zenit.target_zenit.doctype.telefon_qongirogi.telefon_qongirogi.has_permission",
 }
+
+# Ovoz yozuvini ESHITISH ruxsati (faqat administrator) desk JS uchun boot'ga
+# qo'yiladi — pleer shu bayroq bo'yicha chiziladi. Haqiqiy himoya server tomonda:
+# telefoniya/audio_ruxsat.py + api.stream_recording.
+extend_bootinfo = "target_zenit.telefoniya.audio_ruxsat.bootinfo"
 
 # Moliya bo'limi boshlig'i roli (Nigora_Moliya) — Page/Workspace JSON'laridagi
 # rol havolasi ishlashi uchun rol sinxronizatsiyadan OLDIN yaratiladi

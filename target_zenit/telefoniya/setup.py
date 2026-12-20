@@ -6,6 +6,10 @@ from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
 ROL = "Telefoniya Agent"
 
+# Ovoz yozuvini eshitish roli — audio_ruxsat.py ga qarang. Hech kimga avtomatik
+# biriktirilmaydi: administrator kerakli odamga qo'lda beradi.
+from target_zenit.telefoniya.audio_ruxsat import AUDIO_ROL
+
 # Qo'ng'iroq yuboruvchi MASHINA akkauntlari (Android ilova, Asterisk yuklovchisi).
 #
 # Nega ro'yxat kodda turadi: 2026-11-11 da ingest butunlay to'xtab qolgan edi, chunki
@@ -48,6 +52,7 @@ CUSTOM_FIELDS = {
 
 def after_migrate():
 	_rol_yarat()
+	_audio_rol_yarat()
 	_rolni_biriktir()
 	_docpermni_tekshir()
 	create_custom_fields(CUSTOM_FIELDS, update=True)
@@ -66,6 +71,21 @@ def _rol_yarat():
 		}
 	).insert(ignore_permissions=True)
 	frappe.logger("telefoniya").info(f"'{ROL}' roli yaratildi")
+
+
+def _audio_rol_yarat():
+	"""`AUDIO_ROL` ni yaratadi (idempotent). Egasiz rol — ruxsat yopiq demakdir."""
+	if frappe.db.exists("Role", AUDIO_ROL):
+		return
+	frappe.get_doc(
+		{
+			"doctype": "Role",
+			"role_name": AUDIO_ROL,
+			"desk_access": 1,
+			"is_custom": 1,
+		}
+	).insert(ignore_permissions=True)
+	frappe.logger("telefoniya").info(f"'{AUDIO_ROL}' roli yaratildi")
 
 
 def ingest_foydalanuvchilar() -> list[str]:

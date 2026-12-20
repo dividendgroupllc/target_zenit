@@ -27,7 +27,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, get_datetime
 
-from target_zenit.telefoniya import matcher, setup, storage, stt
+from target_zenit.telefoniya import audio_ruxsat, matcher, setup, storage, stt
 from target_zenit.telefoniya.utils import normalize_phone
 
 DOCTYPE = "Telefon Qongirogi"
@@ -391,11 +391,17 @@ def stream_recording(qongiroq: str):
 	"""Yozuvni brauzerga beradi — pleer shu URL'ni o'qiydi.
 
 	Fayl Frappe `files` papkasidan tashqarida, shuning uchun to'g'ridan-to'g'ri
-	URL bilan olinmaydi. Ruxsat shu yerda tekshiriladi: menejer faqat o'z
-	qo'ng'irog'ini, rahbar hammasini eshitadi.
+	URL bilan olinmaydi. Ikki bosqichli tekshiruv:
+	  1. qo'ng'iroq hujjatini o'qish huquqi (menejer o'zinikini, rahbar hammasini);
+	  2. OVOZNI eshitish huquqi — faqat administrator (audio_ruxsat.py).
+
+	Ikkinchisi birinchisidan torroq: tahlil va transkript ko'pchilikka ochiq,
+	ovozning o'zi esa emas. Bu YAGONA audio oqimi nuqtasi, shuning uchun bu
+	yerdagi tekshiruv UI'dagi har qanday yashirishdan ustun.
 	"""
 	doc = frappe.get_doc(DOCTYPE, qongiroq)
 	doc.check_permission("read")
+	audio_ruxsat.tekshir()
 
 	if not doc.yozuv_bor or not doc.fayl_yoli:
 		frappe.throw(_("Bu qo'ng'iroqda ovoz yozuvi yo'q"), frappe.DoesNotExistError)
