@@ -856,28 +856,31 @@ def _taqsimla(
 		if yopilgan > bor:
 			bogli_oy[r.name] = yopilgan
 
-	# 4) Bog'lanmagan pul — oylik qatorlarga FIFO
+	# 4) Bog'lanmagan qaytim AVVAL umumiy poldan yechiladi — FIFO'dan OLDIN.
+	#    Qaytim odatda ortiqcha to'langan (hali taqsimlanmagan) puldan beriladi,
+	#    shuning uchun pol SOF holda oylarga quyilishi kerak. Aks holda FIFO
+	#    avval brutto avansni oyga yozib "to'landi" deb ko'rsatardi, keyin
+	#    qaytim o'sha oydan yechilib, oy hech qachon olmaydigan summa "to'langan"
+	#    ustunida qolardi. (2026-12-24: Xayrullayev M. — 3 895 000 avans,
+	#    215 000 qaytim; Dekabrga real 5 700 000 tushgan, panel esa 5 760 000
+	#    "to'langan" + 60 000 qaytim ko'rsatardi.)
+	#    (2026-10-15: Kamiljonov X. — 53.83 mln to'lov, 130 ming qaytim, 42 mln
+	#    avans; qaytim oydan yechilsa panel 130 mingni qarz deb ko'rsatardi.)
+	left_q = max(q_pool, 0.0)
+	avansdan = min(left_q, max(pool, 0.0))
+	pool -= avansdan
+	left_q -= avansdan
+
+	# Sof pol — oylik qatorlarga FIFO
 	for r in oy_rows:
 		bor = bogli_oy.get(r.name, 0.0)
 		a = min(max(pool, 0.0), max(flt(r.amount) - bor, 0.0))
 		alloc[r.name] = bor + a
 		pool -= a
 
-	# 5) Bog'lanmagan qaytim — AVVAL taqsimlanmagan puldan (avans), keyin
-	#    oxirgi to'langan OYLIK qatordan (LIFO).
-	#
-	#    Avans birinchi bo'lishi SHART: odatda qaytim aynan ORTIQCHA to'langan
-	#    puldan beriladi (kassir ko'proq olgan, qolganini qaytargan). Uni oy
-	#    qatoridan yechsak, to'liq to'langan oy yana "to'lanmagan" bo'lib
-	#    ko'rinardi — holbuki o'sha oy uchun pul to'liq tushgan va ortiqchasi
-	#    avansda turibdi. (2026-10-15: Kamiljonov X. — 53.83 mln to'lov,
-	#    130 ming qaytim, 42 mln avans; panel 130 mingni qarz deb ko'rsatardi.)
-	#
+	# 5) Poldan oshgan qaytim — oxirgi to'langan OYLIK qatordan (LIFO): bu
+	#    endi oyga haqiqatda yozilgan (bog'langan) pulning qaytarilishi.
 	#    SI qatorlariga tegilmaydi: ularning qaytimi faqat bog'langan bo'lishi kerak.
-	left_q = max(q_pool, 0.0)
-	avansdan = min(left_q, max(pool, 0.0))
-	pool -= avansdan
-	left_q -= avansdan
 	for r in reversed(oy_rows):
 		bor = qaytim.get(r.name, 0.0)
 		take = min(left_q, max(alloc.get(r.name, 0.0) - bor, 0.0))

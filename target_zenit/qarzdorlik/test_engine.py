@@ -178,14 +178,20 @@ class TestTaqsimot(FrappeTestCase):
 		self.assertEqual(qaytim.get("r_sent", 0), 0)
 
 	def test_boglanmagan_qaytim_si_qatoriga_tegmaydi(self):
-		"""Bog'lanmagan qaytim faqat oylik qatorlardan (LIFO) yechiladi."""
+		"""Poldan oshgan bog'lanmagan qaytim faqat oylik qatorlardan (LIFO)
+		yechiladi — SI qatoriga tegmaydi. Pol bo'sh bo'lishi uchun hamma
+		to'lov bog'langan."""
 		rows = [
 			si("r_kitob", "2026-08-31", 2_000_000, "SI-1"),
 			oy("r_sent", "2026-09-01", 3_000_000),
 			oy("r_okt", "2026-10-01", 3_000_000),
 		]
 		alloc, qaytim, _a = taqsim(
-			rows, tolov=6_000_000, qaytim=1_000_000, linked_t={"SI-1": 2_000_000}
+			rows,
+			tolov=8_000_000,
+			qaytim=1_000_000,
+			linked_t={"SI-1": 2_000_000, "SI-SENT": 3_000_000, "SI-OKT": 3_000_000},
+			tuition={"SI-SENT": "2026-09", "SI-OKT": "2026-10"},
 		)
 
 		self.assertEqual(qaytim["r_kitob"], 0)           # SI qatoriga tegilmadi
@@ -203,18 +209,52 @@ class TestTaqsimot(FrappeTestCase):
 		self.assertEqual(qaytim["r_sent"], 0)               # qator qarzga aylanmadi
 		self.assertEqual(avans, 2_870_000)                  # 3M avans - 130k qaytim
 
-	def test_avansdan_ortgan_qaytim_oydan_yechiladi(self):
-		"""Qaytim avansdan ko'p bo'lsa, ortig'i oxirgi to'langan oydan (LIFO)."""
+	def test_qaytim_polga_sigsa_oylar_sof_pul_bilan_tolanadi(self):
+		"""Qaytim taqsimlanmagan pulga sig'sa, oylar SOF pol bilan to'lanadi —
+		oyga brutto yozilib, keyin undan qaytim yechilmaydi (2026-12-24:
+		Xayrullayev M. — avansdan berilgan qaytim Dekabrni brutto "to'langan"
+		qilib ko'rsatardi)."""
 		rows = [
 			oy("r_sent", "2026-09-05", 5_000_000, "SI-SENT"),
 			oy("r_okt", "2026-10-05", 5_000_000, "SI-OKT"),
 		]
 		alloc, qaytim, avans = taqsim(rows, tolov=11_000_000, qaytim=1_500_000)
 
-		self.assertEqual(avans, 0)                          # 1M avans qaytimga ketdi
-		self.assertEqual(qaytim["r_okt"], 500_000)          # qolgan 500k oxirgi oydan
+		self.assertEqual(avans, 0)                          # 11M - 1.5M = 9.5M sof pol
+		self.assertEqual(alloc["r_sent"], 5_000_000)
+		self.assertEqual(alloc["r_okt"], 4_500_000)         # sof poldan FIFO
+		self.assertEqual(qaytim.get("r_okt", 0), 0)         # oydan qaytim yechilmadi
 		self.assertEqual(qaytim.get("r_sent", 0), 0)
-		self.assertEqual(alloc["r_okt"], 5_000_000)
+
+	def test_xayrullayev_avans_qaytimi_keyingi_oyni_brutto_kilmaydi(self):
+		"""2026-12-24 regressiyasi (TR-2026-142007): avgustda 3 895 000 avans,
+		noyabrda shundan 215 000 qaytarilgan. Dekabrga bog'langan 2 020 000 +
+		avans qoldig'i 3 680 000 = 5 700 000 tushgan. Oldin panel Dekabrni
+		brutto 5 760 000 "to'langan" + 60 000 qaytim deb ko'rsatardi."""
+		m = 5_760_000
+		rows = [
+			si("r_kitob", "2026-08-31", 2_000_000, "SI-KITOB"),
+			oy("r_sen", "2026-09-01", m),
+			oy("r_okt", "2026-10-01", m),
+			oy("r_noy", "2026-11-01", m),
+			oy("r_dek", "2026-12-01", m),
+		]
+		alloc, qaytim, avans = taqsim(
+			rows,
+			tolov=2_000_000 + m * 3 + 2_020_000 + 3_895_000,
+			qaytim=215_000,
+			linked_t={"SI-KITOB": 2_000_000, "SI-SEN": m, "SI-OKT": m,
+			          "SI-NOY": m, "SI-DEK": 2_020_000},
+			tuition={"SI-SEN": "2026-09", "SI-OKT": "2026-10",
+			         "SI-NOY": "2026-11", "SI-DEK": "2026-12"},
+		)
+
+		self.assertEqual(alloc["r_dek"], 5_700_000)        # sof tushgan pul
+		self.assertEqual(qaytim.get("r_dek", 0), 0)
+		# qoldiq = amount - alloc + qaytim = 60 000
+		self.assertEqual(m - alloc["r_dek"] + qaytim.get("r_dek", 0), 60_000)
+		self.assertEqual(alloc["r_noy"], m)
+		self.assertEqual(avans, 0)
 
 	# ------------------------------------------------------- pul saqlanishi
 
@@ -374,14 +414,15 @@ class TestTaqsimot(FrappeTestCase):
 
 	def test_kategoriya_qaytimi_polidan_oshsa_umumiyga(self):
 		"""Qaytim o'z kategoriya polidan katta bo'lsa, ortig'i umumiy qaytim
-		yo'liga tushadi (avans, keyin oylardan LIFO)."""
+		yo'liga tushadi (avval umumiy pol, yetmasa oylardan LIFO)."""
 		rows = [oy("r_sent", "2026-09-05", 1_000_000)]
 		alloc, qaytim, avans = taqsim(
 			rows, tolov=1_100_000, qaytim=300_000,
 			kat_t={"Kitob": 100_000}, kat_q={"Kitob": 300_000},
 		)
-		self.assertEqual(alloc["r_sent"], 1_000_000)
-		self.assertEqual(qaytim["r_sent"], 200_000)       # 300k - 100k (kitob polidan)
+		# kitob polidan 100k, qolgan 200k umumiy poldan (1M - 200k = 800k sof)
+		self.assertEqual(alloc["r_sent"], 800_000)
+		self.assertEqual(qaytim.get("r_sent", 0), 0)
 		self.assertEqual(avans, 0)
 
 	def test_pul_yoqolmaydi_kategoriya_bilan(self):
