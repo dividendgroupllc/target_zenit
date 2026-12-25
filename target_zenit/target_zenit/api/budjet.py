@@ -1055,6 +1055,10 @@ def get_panel(oy=None, kun=None):
 		"tasdiq_kutilmoqda": tasdiq_kutilmoqda,
 		"ceo_mi": _ceo_mi(),
 		"oy_yopilgan": oy_yopilgan,
+		"variance": {
+			"foiz": flt(frappe.db.get_single_value("Budjet Sozlamalari", "variance_foiz")) or 10,
+			"summa": flt(frappe.db.get_single_value("Budjet Sozlamalari", "variance_summa")) or 5_000_000,
+		},
 	}
 
 

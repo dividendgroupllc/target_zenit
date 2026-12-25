@@ -16,6 +16,8 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 	const holat = {
 		oy: frappe.datetime.get_today().slice(0, 7),
 		view: "fakt", // reja | fakt | kunlik | kassir | yil
+		batafsil: false, // reja-fakt: kengaytirilgan ustunlar
+		gOchiq: {}, // chiqim guruhlari ochiq/yopiq
 		kun: null, // kalendar tanlangan kun
 		data: null,
 		yil: null, // moliya yili boshi (serverdan keladi)
@@ -392,77 +394,88 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		const d = holat.data, b = d.budjet;
 		const prognoz = d.kpi.oy_oxiri_prognoz;
 		const farqReja = prognoz - b.yakuniy_qoldiq;
+		const V = d.variance || { foiz: 10, summa: 5e6 };
 
-		// moddaning CoA bog'lami — fakt aynan shu qoida bilan Kassa'dan yig'iladi
-		const bogYozuv = (m) => {
-			const bog = m.bog || {};
-			let matn = "", rang = "#8a949d";
-			if (m.turi === "Chiqim") {
-				if ((bog.schyotlar || []).length) matn = bog.schyotlar[0] + (bog.schyotlar.length > 1 ? ` +${bog.schyotlar.length - 1} schyot` : "");
-				else if (bog.party_turi) matn = "kontragent turi: " + bog.party_turi;
-				else if (bog.kalit) matn = "kalit so'z: " + bog.kalit;
-			} else if (bog.kirim_turi) matn = "kirim turi: " + bog.kirim_turi;
-			else if (bog.kalit) matn = "kalit so'z: " + bog.kalit;
-			if (m.bog_yoq) { matn = "schyotga BOG'LANMAGAN — fakt tushmaydi"; rang = "#b42318"; }
-			else if (m.bog_takror) { matn += " · TAKROR bog'lam (fakt birinchi moddada)"; rang = "#9a5b00"; }
-			if (!matn) return "";
-			const ochiladi = Object.keys(m.fakt_schyot || {}).length;
-			return `<div class="bp-note" style="margin-top:1px;font-size:10.5px;color:${rang}">⛓ ${esc(matn)}${ochiladi ? ' · <span style="color:#1366ae">▾ fakt kesimi</span>' : ""}</div>`;
+		// --- materiallik: og'ish jiddiymi? (Budjet Sozlamalari chegaralari) ---
+		const muhimmi = (m, disp) => {
+			if (Math.abs(disp) >= V.summa) return true;
+			if (m.reja && Math.abs(disp) / m.reja * 100 >= V.foiz) return true;
+			return false;
 		};
 
-		// yashirin qator: fakt AYNAN qaysi CoA schyotidan va qaysi kassadan
+		// --- bog'lam izohi: oddiy rejimda FAQAT muammo, batafsilda to'liq ---
+		const bogIzoh = (m) => {
+			if (m.bog_yoq) return `<div class="bp-note" style="margin-top:1px;font-size:10.5px;color:#b42318">⛓ schyotga BOG'LANMAGAN — fakt tushmaydi</div>`;
+			if (m.bog_takror) return `<div class="bp-note" style="margin-top:1px;font-size:10.5px;color:#9a5b00">⛓ TAKROR bog'lam (fakt birinchi moddada)</div>`;
+			if (!holat.batafsil) return "";
+			const bog = m.bog || {};
+			let matn = "";
+			if (m.turi === "Chiqim") {
+				if ((bog.schyotlar || []).length) matn = bog.schyotlar[0] + (bog.schyotlar.length > 1 ? ` +${bog.schyotlar.length - 1}` : "");
+				else if (bog.party_turi) matn = "kontragent: " + bog.party_turi;
+				else if (bog.kalit) matn = "kalit: " + bog.kalit;
+			} else if (bog.kirim_turi) matn = "kirim turi: " + bog.kirim_turi;
+			else if (bog.kalit) matn = "kalit: " + bog.kalit;
+			return matn ? `<div class="bp-note" style="margin-top:1px;font-size:10.5px;color:#8a949d">⛓ ${esc(matn)}</div>` : "";
+		};
+
+		// --- holat belgisi: bitta ustun, bitta javob ---
+		const holatV3 = (m, muhim, aMi, disp) => {
+			if (m.bog_yoq) return '<span class="bp-chipst c-red">bog\'lam yo\'q</span>';
+			if (!m.reja && m.fakt > 0.009e6) return '<span class="bp-chipst c-amb">reja yo\'q</span>';
+			if (muhim && aMi) return '<span class="bp-chipst c-red">izoh kerak</span>';
+			if (m.holat === "Tez sarflanmoqda") return '<span class="bp-chipst c-amb">tez sur\'at</span>';
+			if (m.holat === "Rejadan oshdi") return '<span class="bp-chipst c-amb">oshdi</span>';
+			if (m.fakt <= 0.009e6) return `<span class="bp-chipst c-gray">${esc(m.holat && m.holat.startsWith("Kutilmoqda") ? m.holat.replace(/(\d+)$/, "$1-kun") : "boshlanmadi")}</span>`;
+			return '<span class="bp-chipst c-ok">✓</span>';
+		};
+
+		// --- yashirin qator: fakt qaysi schyot/kassadan (qator bosilganda) ---
+		const cols = holat.batafsil ? 6 : 5;
 		const kesimQator = (m) => {
 			const sch = Object.entries(m.fakt_schyot || {}).sort((a, b) => b[1] - a[1]);
 			const mop = Object.entries(m.fakt_mop || {}).sort((a, b) => b[1] - a[1]);
 			if (!sch.length && !mop.length) return "";
 			const royxat = (juft) => juft.map(([a, s]) =>
 				`<div style="display:flex;justify-content:space-between;gap:18px"><span>${esc(a)}</span><b class="num">${mln(s)}</b></div>`).join("");
-			return `<tr data-accrow="${esc(m.name)}" hidden><td colspan="7" style="background:var(--subtle-fg,#fafbfc);padding:8px 16px 10px">
+			return `<tr data-accrow="${esc(m.name)}" hidden><td colspan="${cols}" style="background:var(--subtle-fg,#fafbfc);padding:8px 16px 10px">
 				<div style="display:flex;gap:34px;flex-wrap:wrap;font-size:11.5px">
-					<div style="min-width:240px"><div style="font-weight:700;font-size:10px;text-transform:uppercase;color:#8a949d;margin-bottom:4px">${__("Fakt — harajat schyoti (CoA) kesimida")}</div>${royxat(sch)}</div>
-					<div style="min-width:200px"><div style="font-weight:700;font-size:10px;text-transform:uppercase;color:#8a949d;margin-bottom:4px">${__("Fakt — kassa kesimida")}</div>${royxat(mop)}</div>
+					${sch.length ? `<div style="min-width:220px"><div style="font-weight:700;font-size:10px;text-transform:uppercase;color:#8a949d;margin-bottom:4px">${__("Schyot kesimida")}</div>${royxat(sch)}</div>` : ""}
+					${mop.length ? `<div style="min-width:180px"><div style="font-weight:700;font-size:10px;text-transform:uppercase;color:#8a949d;margin-bottom:4px">${__("Kassa kesimida")}</div>${royxat(mop)}</div>` : ""}
 				</div></td></tr>`;
 		};
 
+		// --- modda qatori ---
 		const qator = (m) => {
-			const rang = m.turi === "Tushum" ? "#1366AE" : "#C2410C";
-			const foiz = m.foiz == null ? null : Math.round(m.foiz * 10) / 10;
-			const farqRang = m.turi === "Tushum"
-				? (m.farq > 0 ? "#B42318" : "#17632F")
-				: (m.farq < 0 ? "#B42318" : "#17632F");
-			// commitment control: mavjud = limit(yillik) yoki reja − fakt − band
-			const mavjudTd = m.mavjud == null
+			const disp = m.fakt - m.reja; // kursdagidek: Variance = Actual − Budget
+			const aMi = m.turi === "Tushum" ? disp < 0 : disp > 0; // Adverse?
+			const muhim = m.reja ? muhimmi(m, disp) : false;
+			const nol = Math.abs(disp) < 0.01e6;
+			let farqHtml;
+			if (!m.reja) farqHtml = '<span style="color:#8a949d">—</span>';
+			else if (nol) farqHtml = '<span style="color:#8a949d">0</span>';
+			else {
+				const rang = muhim ? (aMi ? "#B42318" : "#17632F") : "#8a949d";
+				const vazn = muhim ? 700 : 400;
+				const harf = aMi ? "A" : "F";
+				const foiz = (Math.round(disp / m.reja * 1000) / 10).toLocaleString("ru-RU");
+				farqHtml = `<span style="color:${rang};font-weight:${vazn}">${mlnS(disp)} ${harf}</span><div class="bp-note num" style="font-size:10.5px;color:${rang}">${foiz} %</div>`;
+			}
+			const mavjudTd = !holat.batafsil ? "" : (m.mavjud == null
 				? '<td class="num">—</td>'
-				: `<td class="num" style="font-weight:600;color:${m.mavjud < -0.009e6 ? "#B42318" : "#17632F"}">${mln(m.mavjud)}${m.band > 0.01e6 ? `<div class="bp-note" style="font-weight:400">band ${mln(m.band)}</div>` : ""}</td>`;
+				: `<td class="num" style="font-weight:600;color:${m.mavjud < -0.009e6 ? "#B42318" : "#17632F"}">${mln(m.mavjud)}${m.band > 0.01e6 ? `<div class="bp-note" style="font-weight:400">band ${mln(m.band)}</div>` : ""}</td>`);
 			const ochiladi = Object.keys(m.fakt_schyot || {}).length;
 			return `<tr${ochiladi ? ` data-acc="${esc(m.name)}" style="cursor:pointer"` : ""}>
-				<td class="l">${esc(m.nomi)}${bogYozuv(m)}</td>
+				<td class="l">${esc(m.nomi)}${bogIzoh(m)}</td>
 				<td class="num">${m.reja ? mln(m.reja) : '<span style="color:#B42318">—</span>'}</td>
 				<td class="num">${mln(m.fakt)}</td>
-				<td class="num" style="color:${farqRang}">${m.reja ? mln(m.farq) : "—"}${m.reja ? `<div class="bp-note num" style="font-size:10.5px">${(Math.round(m.farq / m.reja * 1000) / 10).toLocaleString("ru-RU")} %</div>` : ""}</td>
+				<td class="num">${farqHtml}</td>
 				${mavjudTd}
-				<td class="l" style="min-width:122px"><div style="display:flex;align-items:center;gap:8px">
-					<div class="bp-pb" style="flex:1;min-width:60px"><div style="width:${Math.min(100, foiz || 0)}%;background:${(foiz || 0) > 100 ? "#B42318" : rang}"></div></div>
-					<span class="num" style="font-size:12px;font-weight:600;min-width:46px;text-align:right">${foiz == null ? "—" : foiz.toLocaleString("ru-RU") + " %"}</span>
-				</div></td>
-				<td class="l">${chipHolat(m.holat)}</td>
+				<td class="l">${holatV3(m, muhim, aMi, disp)}</td>
 			</tr>${kesimQator(m)}`;
 		};
 
-		const secQator = (nom, reja, fakt, rang) => `<tr class="sec">
-			<td class="l" style="color:${rang}">${nom}</td>
-			<td class="num">${mln(reja)}</td><td class="num">${mln(fakt)}</td>
-			<td class="num" style="color:${rang}">${reja ? mln(reja - fakt) : ""}</td><td></td>
-			<td class="l num" style="font-weight:700;font-size:12.5px">${reja ? Math.round(fakt / reja * 1000) / 10 + " %" : ""}</td>
-			<td></td>
-		</tr>`;
-
-		const tushum = d.moddalar.filter((m) => m.turi === "Tushum");
-		const chiqim = d.moddalar.filter((m) => m.turi === "Chiqim");
-		const etibor = d.moddalar.filter((m) =>
-			["Tez sarflanmoqda", "Rejadan oshdi", "Reja yo'q"].includes(m.holat));
-
-		// kategoriya ostki-sarlavhali qatorlar (bitta kategoriya bo'lsa tekis ro'yxat)
+		// --- kategoriya ostki-sarlavhalari ---
 		const katQatorlar = (rows) => {
 			const guruhlar = katGuruhla(rows);
 			if (guruhlar.length <= 1) return rows.map(qator).join("");
@@ -472,17 +485,100 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 				return `<tr><td class="l" style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#5f6b76;background:var(--subtle-fg,#fbfbfc)">${esc(g.kat)}</td>
 					<td class="num" style="font-size:12px;font-weight:700;background:var(--subtle-fg,#fbfbfc)">${mln(reja)}</td>
 					<td class="num" style="font-size:12px;font-weight:700;background:var(--subtle-fg,#fbfbfc)">${mln(faktJ)}</td>
-					<td colspan="4" style="background:var(--subtle-fg,#fbfbfc)"></td></tr>`
+					<td colspan="${cols - 3}" style="background:var(--subtle-fg,#fbfbfc)"></td></tr>`
 					+ g.rows.map(qator).join("");
 			}).join("");
 		};
 
+		// --- taqsimlanmagan (tomonga qarab) ---
+		const taqsQator = (tomon) => {
+			const t = d.taqsimlanmagan;
+			if (!t) return "";
+			const s = tomon === "Tushum" ? t.kirim : t.chiqim;
+			if (s < 0.01e6) return "";
+			return `<tr>
+				<td class="l" style="color:#9a5b00">Taqsimlanmagan <a href="#" data-act="taqsimlanmagan">ko'rish</a></td>
+				<td class="num">—</td>
+				<td class="num" style="color:#9a5b00;font-weight:600">${mln(s)}</td>
+				<td></td>${holat.batafsil ? "<td></td>" : ""}
+				<td class="l"><span class="bp-chipst c-amb">tekshirish</span></td>
+			</tr>`;
+		};
+
+		// --- chiqim guruhlari: ichida muammolisi borlari o'zi ochiq keladi ---
+		const GURUH = [
+			{ nom: "Ish haqi va soliqlar", kodlar: ["X1", "X2", "X3", "X4"] },
+			{ nom: "Bino: ijara, kommunal, aloqa", kodlar: ["X5", "X6", "X7", "X8"] },
+			{ nom: "Oshxona", kodlar: ["X9"] },
+			{ nom: "O'quv jarayoni", kodlar: ["X10"] },
+			{ nom: "Marketing va tadbirlar", kodlar: ["X13", "X14"] },
+			{ nom: "Xorijiy xodimlar", kodlar: ["X15"] },
+			{ nom: "Ma'muriy-xo'jalik", kodlar: ["X11", "X12", "X16", "X17", "X20", "X21", "X22", "X23"] },
+			{ nom: "Bank va moliyaviy", kodlar: ["X18", "X19", "M1", "M2", "M4"] },
+			{ nom: "Investitsiya", kodlar: ["K1", "K2"] },
+		];
+		const kodGuruh = {};
+		GURUH.forEach((g, i) => g.kodlar.forEach((k) => { kodGuruh[k] = i; }));
+		const guruhQatorlar = (rows) => {
+			const bloklar = GURUH.map((g, gi) => ({ gi, nom: g.nom, rows: rows.filter((m) => kodGuruh[m.katalog] === gi) }))
+				.filter((x) => x.rows.length);
+			const qolgan = rows.filter((m) => kodGuruh[m.katalog] === undefined);
+			if (qolgan.length) bloklar.push({ gi: 90, nom: "Boshqa", rows: qolgan });
+			return bloklar.map((blok) => {
+				const reja = blok.rows.reduce((a, m) => a + m.reja, 0);
+				const faktJ = blok.rows.reduce((a, m) => a + m.fakt, 0);
+				const disp = faktJ - reja;
+				const qizil = blok.rows.filter((m) => {
+					const dd = m.fakt - m.reja;
+					const aMi = m.turi === "Tushum" ? dd < 0 : dd > 0;
+					return (m.reja && muhimmi(m, dd) && aMi) || m.bog_yoq || (!m.reja && m.fakt > 0.009e6);
+				}).length;
+				const ochiq = holat.gOchiq[blok.gi] !== undefined ? holat.gOchiq[blok.gi] : qizil > 0;
+				const foiz = reja ? Math.round(faktJ / reja * 100) : 0;
+				const farqR = Math.abs(disp) < 0.01e6 ? "#8a949d" : (disp > 0 ? "#B42318" : "#17632F");
+				return `<tr class="bp-grp" data-grp="${blok.gi}">
+					<td class="l"><span class="bp-chev${ochiq ? " ochiq" : ""}">▸</span><b>${esc(blok.nom)}</b><span class="bp-note" style="margin-left:6px">${blok.rows.length}</span>${qizil ? `<span class="bp-chipst c-red" style="margin-left:7px">${qizil}</span>` : ""}</td>
+					<td class="num" style="font-weight:700">${mln(reja)}</td>
+					<td class="num" style="font-weight:700">${mln(faktJ)}</td>
+					<td class="num" style="font-weight:600;color:${farqR}">${Math.abs(disp) < 0.01e6 ? "0" : mlnS(disp) + (disp > 0 ? " A" : " F")}</td>
+					${holat.batafsil ? "<td></td>" : ""}
+					<td class="l"><span class="num" style="font-size:11.5px;font-weight:600">${foiz}%</span></td>
+				</tr>` + (ochiq ? blok.rows.map(qator).join("") : "");
+			}).join("");
+		};
+
+		// --- bitta tomon jadvali (chap: Tushum, o'ng: Chiqim) ---
+		const tomonJadval = (tomon) => {
+			const rang = tomon === "Tushum" ? "#1366AE" : "#C2410C";
+			const rows = d.moddalar.filter((m) => m.turi === tomon);
+			const reja = tomon === "Tushum" ? b.tushum_jami : b.chiqim_jami;
+			const fakt = tomon === "Tushum" ? d.tushum_fakt : d.chiqim_fakt;
+			const foiz = reja ? Math.round(fakt / reja * 1000) / 10 : 0;
+			return `<div class="bp-card bp-scroll">
+				<div style="display:flex;justify-content:space-between;align-items:baseline;padding:12px 16px 8px;border-bottom:2px solid ${rang}">
+					<div style="font-weight:700;letter-spacing:.04em;color:${rang}">${tomon === "Tushum" ? "TUSHUM" : "CHIQIM"}</div>
+					<div class="num" style="font-size:12.5px"><b>${mln(fakt)}</b> / ${mln(reja)} mln · <b style="color:${rang}">${foiz.toLocaleString("ru-RU")} %</b></div>
+				</div>
+				<table class="bp-table">
+					<thead><tr><th style="text-align:left">Modda</th><th>Reja</th><th>Fakt</th><th>Farq</th>${holat.batafsil ? "<th>Mavjud</th>" : ""}<th style="text-align:left">Holat</th></tr></thead>
+					<tbody>${tomon === "Chiqim" ? guruhQatorlar(rows) : katQatorlar(rows)}${taqsQator(tomon)}</tbody>
+				</table>
+			</div>`;
+		};
+
+		const sofReja = b.tushum_jami - b.chiqim_jami;
+		const sofFakt = d.tushum_fakt - d.chiqim_fakt;
+
+		const etibor = d.moddalar.filter((m) =>
+			["Tez sarflanmoqda", "Rejadan oshdi", "Reja yo'q"].includes(m.holat));
+
 		return `
-		<div class="bp-card" style="padding:14px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:20px">
+		<div class="bp-card" style="padding:12px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px">
 			<div class="bp-lbl" style="white-space:nowrap">Oy o'tishi</div>
-			<div style="flex:1 1 260px;height:10px;border-radius:5px;background:#e9edf0;overflow:hidden"><div style="width:${Math.round(d.oy_otishi)}%;height:100%;background:var(--text-color,#1f272e)"></div></div>
+			<div style="flex:1 1 220px;height:10px;border-radius:5px;background:#e9edf0;overflow:hidden"><div style="width:${Math.round(d.oy_otishi)}%;height:100%;background:var(--text-color,#1f272e)"></div></div>
 			<div class="num" style="font-size:13px;font-weight:600">${Math.round(d.oy_otishi)} %</div>
-			<div class="bp-note">Fakt ERP Kassa'dan avtomatik yig'iladi</div>
+			<div class="bp-note" style="flex:1">Fakt ERP Kassa'dan avtomatik · og'ish chegarasi: ${V.foiz}% yoki ${mln(V.summa)} mln</div>
+			<button class="bp-btn${holat.batafsil ? " pri" : ""}" data-batafsil style="font-size:12px">${holat.batafsil ? "Oddiy ko'rinish" : "Batafsil"}</button>
 		</div>
 		${kpi4([
 			{ l: "Tushum · fakt / reja", v: `${mln(d.tushum_fakt)} <small>/ ${mln(b.tushum_jami)} mln</small>`, rang: "#1366AE", top: "#1366AE", bar: { w: b.tushum_jami ? d.tushum_fakt / b.tushum_jami * 100 : 0, rang: "#1366AE" }, s: `<b>${b.tushum_jami ? Math.round(d.tushum_fakt / b.tushum_jami * 1000) / 10 : 0} %</b> bajarildi · oy o'tishi ${Math.round(d.oy_otishi)} %` },
@@ -490,67 +586,44 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			{ l: "Hozirgi qoldiq", v: mln(d.kpi.hozirgi_qoldiq), s: "Kalendar hisobidan (barcha kassalar)" },
 			{ l: "Oy oxiriga prognoz qoldiq", v: mln(prognoz), neg: prognoz < 0, s: `Reja: ${mln(b.yakuniy_qoldiq)} · <b style="color:${farqReja < 0 ? "#B42318" : "#17632F"}">${mlnS(farqReja)} mln ${farqReja < 0 ? "rejadan yomon" : "rejadan yaxshi"}</b>` },
 		])}
-		<div class="bp-g2m">
-			<div class="bp-card bp-scroll">
-				<table class="bp-table">
-					<thead><tr><th>Modda</th><th>Reja</th><th>Fakt</th><th>Farq</th><th>Mavjud</th><th style="text-align:left">Bajarilish</th><th style="text-align:left">Holat</th></tr></thead>
-					<tbody>
-						${secQator("TUSHUM", b.tushum_jami, d.tushum_fakt, "#1366AE")}
-						${katQatorlar(tushum)}
-						${secQator("CHIQIM", b.chiqim_jami, d.chiqim_fakt, "#C2410C")}
-						${katQatorlar(chiqim)}
-						${taqsimlanmaganQator()}
-						<tr class="sec"><td class="l">SOF OQIM (Net)</td>
-							<td class="num" style="color:${b.tushum_jami - b.chiqim_jami < 0 ? "#B42318" : "#17632F"}">${mln(b.tushum_jami - b.chiqim_jami)}</td>
-							<td class="num" style="color:${d.tushum_fakt - d.chiqim_fakt < 0 ? "#B42318" : "#17632F"}">${mlnS(d.tushum_fakt - d.chiqim_fakt)}</td>
-							<td></td><td></td><td></td><td></td></tr>
-					</tbody>
-				</table>
-				<div style="padding:9px 16px;border-top:1px solid var(--border-color,#eef1f3);font-size:11.5px;color:#8a949d">
-					${__("Atamalar (jahon standarti): Reja = Budget · Fakt = Actual · Farq = Variance · Band = Commitment · Mavjud = Available (limit − band − fakt) · Bajarilish = % of budget")}
+		<div class="bp-fx">
+			${tomonJadval("Tushum")}
+			${tomonJadval("Chiqim")}
+		</div>
+		<div class="bp-card" style="margin-top:16px;padding:12px 20px;display:flex;gap:28px;flex-wrap:wrap;align-items:baseline">
+			<div style="font-weight:700">SOF OQIM (Net)</div>
+			<div class="num">Reja: <b style="color:${sofReja < 0 ? "#B42318" : "#17632F"}">${mlnS(sofReja)} mln</b></div>
+			<div class="num">Fakt: <b style="color:${sofFakt < 0 ? "#B42318" : "#17632F"}">${mlnS(sofFakt)} mln</b></div>
+			${holat.batafsil ? `<div class="bp-note" style="flex:1;min-width:260px;text-align:right">${__("Reja = Budget · Fakt = Actual · Farq = Actual − Budget (F foydaga, A zararga) · Mavjud = limit − band − fakt")}</div>` : ""}
+		</div>
+		<div class="bp-fx" style="margin-top:16px">
+			<div class="bp-card bp-pad">
+				<div class="bp-h3">E'tibor kerak</div>
+				<div style="display:flex;flex-direction:column;gap:12px;margin-top:12px;font-size:13px">
+					${etibor.map((m) => `
+						<div style="display:flex;gap:10px"><div class="bp-dot" style="background:#B42318"></div>
+						<div><div style="font-weight:600">${esc(m.nomi)} — ${m.holat === "Reja yo'q" ? "reja kiritilmagan" : m.foiz != null ? Math.round(m.foiz) + " %" : ""}</div>
+						<div class="bp-note" style="margin-top:2px">${m.holat === "Reja yo'q" ? `Fakt ${mln(m.fakt)} mln, budjetga summa qo'yish kerak.` : `Reja ${mln(m.reja)} mln, fakt ${mln(m.fakt)} mln.`}</div></div></div>`).join("")}
+					${(d.bog_ogohlar || []).slice(0, 5).map((a) => `
+						<div style="display:flex;gap:10px"><div class="bp-dot" style="background:#D97706"></div>
+						<div style="font-size:12.5px">${esc(a.matn)}</div></div>`).join("")}
+					${(d.alerts || []).filter((a) => a.tur === "katta_tolov").slice(0, 3).map((a) => `
+						<div style="display:flex;gap:10px"><div class="bp-dot" style="background:#1366AE"></div>
+						<div style="font-weight:500">${esc(a.matn)}</div></div>`).join("")}
+					${!etibor.length && !(d.alerts || []).length && !(d.bog_ogohlar || []).length ? '<div class="bp-note">Hammasi rejada.</div>' : ""}
 				</div>
 			</div>
-			<div style="display:flex;flex-direction:column;gap:20px">
-				<div class="bp-card bp-pad">
-					<div class="bp-h3">E'tibor kerak</div>
-					<div style="display:flex;flex-direction:column;gap:12px;margin-top:12px;font-size:13px">
-						${etibor.map((m) => `
-							<div style="display:flex;gap:10px"><div class="bp-dot" style="background:#B42318"></div>
-							<div><div style="font-weight:600">${esc(m.nomi)} — ${m.holat === "Reja yo'q" ? "reja kiritilmagan" : m.foiz != null ? Math.round(m.foiz) + " %" : ""}</div>
-							<div class="bp-note" style="margin-top:2px">${m.holat === "Reja yo'q" ? `Fakt ${mln(m.fakt)} mln, budjetga summa qo'yish kerak.` : `Reja ${mln(m.reja)} mln, fakt ${mln(m.fakt)} mln.`}</div></div></div>`).join("")}
-						${(d.bog_ogohlar || []).slice(0, 5).map((a) => `
-							<div style="display:flex;gap:10px"><div class="bp-dot" style="background:#D97706"></div>
-							<div style="font-size:12.5px">${esc(a.matn)}</div></div>`).join("")}
-						${(d.alerts || []).filter((a) => a.tur === "katta_tolov").slice(0, 3).map((a) => `
-							<div style="display:flex;gap:10px"><div class="bp-dot" style="background:#1366AE"></div>
-							<div style="font-weight:500">${esc(a.matn)}</div></div>`).join("")}
-						${!etibor.length && !(d.alerts || []).length && !(d.bog_ogohlar || []).length ? '<div class="bp-note">Hammasi rejada.</div>' : ""}
-					</div>
+			<div class="bp-card bp-pad">
+				<div class="bp-h3">Oy oxiri hisobi</div>
+				<div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;font-size:13px">
+					<div style="display:flex;justify-content:space-between"><span class="bp-note">Hozirgi qoldiq</span><span class="num" style="font-weight:600">${mln(d.kpi.hozirgi_qoldiq)}</span></div>
+					<div style="display:flex;justify-content:space-between"><span class="bp-note">+ tushum rejasidan qolgan</span><span class="num" style="font-weight:600;color:#1366AE">+${mln(d.tushum_qolgan)}</span></div>
+					<div style="display:flex;justify-content:space-between"><span class="bp-note">− chiqim rejasidan qolgan</span><span class="num" style="font-weight:600;color:#C2410C">−${mln(d.chiqim_qolgan)}</span></div>
+					<div style="display:flex;justify-content:space-between;border-top:1px solid var(--border-color,#e2e6ea);padding-top:8px"><span style="font-weight:600">Prognoz oy oxiri</span><span class="num" style="font-weight:700;color:${prognoz < 0 ? "#B42318" : "#17632F"}">${mln(prognoz)}</span></div>
 				</div>
-				<div class="bp-card bp-pad">
-					<div class="bp-h3">Oy oxiri hisobi</div>
-					<div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;font-size:13px">
-						<div style="display:flex;justify-content:space-between"><span class="bp-note">Hozirgi qoldiq</span><span class="num" style="font-weight:600">${mln(d.kpi.hozirgi_qoldiq)}</span></div>
-						<div style="display:flex;justify-content:space-between"><span class="bp-note">+ tushum rejasidan qolgan</span><span class="num" style="font-weight:600;color:#1366AE">+${mln(d.tushum_qolgan)}</span></div>
-						<div style="display:flex;justify-content:space-between"><span class="bp-note">− chiqim rejasidan qolgan</span><span class="num" style="font-weight:600;color:#C2410C">−${mln(d.chiqim_qolgan)}</span></div>
-						<div style="display:flex;justify-content:space-between;border-top:1px solid var(--border-color,#e2e6ea);padding-top:8px"><span style="font-weight:600">Prognoz oy oxiri</span><span class="num" style="font-weight:700;color:${prognoz < 0 ? "#B42318" : "#17632F"}">${mln(prognoz)}</span></div>
-					</div>
-					<div class="bp-note" style="margin-top:12px">Kunlik ko'rinishda shu raqam navbat bilan kun-kun hisoblanadi: ${mln(d.kpi.oy_oxiri_kalendar)} mln.</div>
-				</div>
+				<div class="bp-note" style="margin-top:12px">Kunlik ko'rinishda shu raqam navbat bilan kun-kun hisoblanadi: ${mln(d.kpi.oy_oxiri_kalendar)} mln.</div>
 			</div>
 		</div>`;
-	}
-
-	function taqsimlanmaganQator() {
-		const t = holat.data.taqsimlanmagan;
-		if (!t || (t.kirim < 0.01e6 && t.chiqim < 0.01e6)) return "";
-		return `<tr>
-			<td class="l" style="color:#9a5b00">Taqsimlanmagan yozuvlar (moddaga bog'lanmagan) <a href="#" data-act="taqsimlanmagan">ko'rish</a></td>
-			<td class="num">—</td>
-			<td class="num" style="color:#9a5b00">${mln(t.kirim)} / −${mln(t.chiqim)}</td>
-			<td></td><td></td><td></td>
-			<td class="l"><span class="bp-chipst c-amb">Tekshirish kerak</span></td>
-		</tr>`;
 	}
 
 	// ----------------------------------------------------------- 3: kunlik view
@@ -1547,6 +1620,15 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			$joy.find("[data-accrow]").each(function () {
 				if (this.getAttribute("data-accrow") === n) this.hidden = !this.hidden;
 			});
+		});
+		$joy.find("[data-batafsil]").on("click", function () {
+			holat.batafsil = !holat.batafsil;
+			chiz();
+		});
+		$joy.find(".bp-grp").on("click", function (e) {
+			if ($(e.target).closest("a").length) return;
+			holat.gOchiq[$(this).attr("data-grp")] = !$(this).find(".bp-chev").hasClass("ochiq");
+			chiz();
 		});
 		function kunniTanla(kun) {
 			holat.kun = kun;

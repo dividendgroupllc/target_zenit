@@ -2,7 +2,7 @@
    ko'k #1366AE kirim, to'q sariq #C2410C chiqim, qizil #B42318 manfiy,
    yashil #17632F ok, amber #9A5B00 ogohlantirish; kartalar #fff, fon #F4F5F6 */
 
-.bp-wrap { max-width: 1360px; margin: 0 auto; padding: 4px 0 56px;
+.bp-wrap { max-width: 1840px; margin: 0 auto; padding: 4px 20px 56px;
 	font-size: 14px; color: var(--text-color, #1f272e); }
 .bp-wrap .num { font-variant-numeric: tabular-nums; }
 
@@ -236,3 +236,15 @@ tr.sel .kj-mn { background: #fff6f2; box-shadow: inset 3px 0 0 #c2410c; }
 .kj-bal td { font-weight: 700; border-top: 1px solid #d5dbe0; color: #17632f; }
 .kj-bal td.negc { background: #fff1ef; color: #b42318; }
 .kj-mat td.tot { text-align: center; font-size: 10.5px; padding: 5px 0 !important; }
+
+/* Reja-Fakt: tushum chapda, chiqim o'ngda — moslashuvchan ikki ustun */
+.bp-fx { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: 20px; align-items: start; }
+@media (max-width: 1100px) { .bp-fx { grid-template-columns: 1fr; } }
+.bp-fx .bp-table th, .bp-fx .bp-table td { padding: 6px 10px; }
+.bp-grp { cursor: pointer; background: var(--subtle-fg, #f7f8f9); }
+.bp-grp:hover { background: #eef1f4; }
+.bp-grp td { border-top: 2px solid var(--border-color, #e4e8eb); }
+.bp-chev { display: inline-block; margin-right: 7px; color: #8a949d;
+	transition: transform .14s ease; }
+.bp-chev.ochiq { transform: rotate(90deg); }
