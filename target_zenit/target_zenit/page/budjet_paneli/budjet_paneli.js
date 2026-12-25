@@ -34,6 +34,22 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 	const KATLAR = ["Operatsion", "Investitsion", "Moliyaviy"];
 
 	// moddalarni kategoriya bo'yicha guruhlash: [{kat, rows}] (faqat bo'sh bo'lmaganlari)
+	// chiqim moddalarining funksional guruhlari (reja va fakt ko'rinishlari baham ko'radi)
+	const GURUH = [
+		{ nom: "Ish haqi va soliqlar", kodlar: ["X1", "X2", "X3", "X4"] },
+		{ nom: "Bino: ijara, kommunal, aloqa", kodlar: ["X5", "X6", "X7", "X8"] },
+		{ nom: "Oshxona", kodlar: ["X9"] },
+		{ nom: "O'quv jarayoni", kodlar: ["X10"] },
+		{ nom: "Marketing va tadbirlar", kodlar: ["X13", "X14"] },
+		{ nom: "Xorijiy xodimlar", kodlar: ["X15"] },
+		{ nom: "Ma'muriy-xo'jalik", kodlar: ["X11", "X12", "X16", "X17", "X20", "X21", "X22", "X23"] },
+		{ nom: "Bank va moliyaviy", kodlar: ["X18", "X19", "M1", "M2", "M4"] },
+		{ nom: "Investitsiya", kodlar: ["K1", "K2"] },
+	];
+	const kodGuruh = {};
+	GURUH.forEach((g, i) => g.kodlar.forEach((k) => { kodGuruh[k] = i; }));
+	const TABEL_KOD = { X1: 1, X2: 1, X3: 1 }; // reja tabelga bo'ysunadi
+
 	function katGuruhla(rows) {
 		return KATLAR
 			.map((k) => ({ kat: k, rows: rows.filter((m) => (m.kategoriya || "Operatsion") === k) }))
@@ -290,14 +306,33 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		const qator = (m, rang, mx) => `
 			<div class="bp-row">
 				<div>
-					<div style="font-size:13px;font-weight:500${m.reja ? "" : ";color:#5f6b76"}">${esc(m.nomi)}</div>
+					<div style="font-size:13px;font-weight:500${m.reja ? "" : ";color:#5f6b76"}">${esc(m.nomi)}${TABEL_KOD[m.katalog] ? ' <span class="bp-chipst c-gray" style="font-size:10px;padding:1px 7px">tabel bo\'yicha</span>' : ""}</div>
 					${m.asos ? `<div style="font-size:11px;color:#5f6b76">${esc(m.asos)}</div>` : ""}
 					${m.valyuta_summa ? `<div style="font-size:11px;color:#5f6b76">${m.valyuta_summa.toLocaleString("ru-RU")} $ × kurs</div>` : ""}
 					${limitFarqi(m)}
 					${m.reja ? `<div class="bp-bar" style="margin-top:6px"><div style="width:${Math.min(100, m.reja / mx * 100)}%;background:${rang}"></div></div>` : ""}
 				</div>
-				<div class="num" style="text-align:right;font-size:14px;font-weight:600${m.reja ? "" : ";color:#5f6b76"}">${m.reja ? mln(m.reja) : "0"}</div>
+				<div style="text-align:right">
+					<div class="num" style="font-size:14px;font-weight:600${m.reja ? "" : ";color:#5f6b76"}">${m.reja ? mln(m.reja) : "0"}</div>
+					${m.otgan_oy_fakt > 0.009e6 ? `<div class="bp-note num" style="font-size:10.5px">o'tgan oy: ${mln(m.otgan_oy_fakt)}</div>` : ""}
+				</div>
 			</div>`;
+
+		// chiqim: funksional guruhlar (fakt ko'rinishi bilan bir xil, yig'iladigan)
+		const chiqimGuruh = (rows, rang, mx) => {
+			const bloklar = GURUH.map((g, gi) => ({ gi, nom: g.nom, rows: rows.filter((m) => kodGuruh[m.katalog] === gi) }))
+				.filter((x) => x.rows.length);
+			const qolgan = rows.filter((m) => kodGuruh[m.katalog] === undefined);
+			if (qolgan.length) bloklar.push({ gi: 90, nom: "Boshqa", rows: qolgan });
+			return bloklar.map((blok) => {
+				const jami = blok.rows.reduce((a, m) => a + m.reja, 0);
+				const ochiq = holat.gOchiq[blok.gi] !== undefined ? holat.gOchiq[blok.gi] : false;
+				return `<div class="bp-rgrp" data-grp="${blok.gi}" style="display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;padding:7px 2px 5px;border-bottom:2px solid var(--border-color,#e2e6ea);cursor:pointer">
+					<span style="font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#5f6b76"><span class="bp-chev${ochiq ? " ochiq" : ""}">▸</span>${esc(blok.nom)}<span class="bp-note" style="margin-left:6px;text-transform:none;letter-spacing:0">${blok.rows.length} modda</span></span>
+					<span class="num" style="font-size:12.5px;font-weight:700">${mln(jami)}</span>
+				</div>` + (ochiq ? blok.rows.map((m) => qator(m, rang, mx)).join("") : "");
+			}).join("");
+		};
 
 		// kategoriya guruhi sarlavhasi + qatorlar (bitta guruh bo'lsa sarlavhasiz)
 		const guruhBlok = (rows, rang, mx) => {
@@ -319,13 +354,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			{ l: "Chiqim rejasi", v: mln(b.chiqim_jami), rang: "#C2410C", top: "#C2410C", s: chiqim.filter((m) => m.reja).length + " modda" },
 			{ l: "Qoldiq · oy oxiri (reja)", v: mln(b.yakuniy_qoldiq), neg: b.yakuniy_qoldiq < 0, s: b.yakuniy_qoldiq < 0 ? `Kamomad: ${mln(-(b.tushum_jami - b.chiqim_jami))} mln yopish kerak` : "Reja bo'yicha yetadi" },
 		])}
-		<div class="bp-card bp-pad" style="margin-bottom:20px">
-			<div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px">
-				<div class="bp-h3">Pul oqimi rejasi — ${esc(oyNomi(holat.oy).toLowerCase())}</div>
-				<div class="bp-note">mln so'm · boshlang'ich qoldiq → tushum → chiqim → yakuniy qoldiq</div>
-			</div>
-			${koprik(b)}
-		</div>
+
 		<div class="bp-cols">
 			<div class="bp-card" style="padding:20px 24px">
 				<div style="display:flex;justify-content:space-between;align-items:baseline">
@@ -339,7 +368,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 					<div class="bp-h3" style="color:#C2410C">Chiqim · ${mln(b.chiqim_jami)} mln</div>
 					<div class="bp-note">mln so'm</div>
 				</div>
-				<div style="margin-top:8px">${guruhBlok(chiqim, "#C2410C", maxC)}</div>
+				<div style="margin-top:8px">${chiqimGuruh(chiqim, "#C2410C", maxC)}</div>
 			</div>
 		</div>
 		<div class="bp-card" style="padding:16px 24px;display:flex;flex-wrap:wrap;gap:24px;align-items:center">
@@ -347,34 +376,6 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			<div><span class="bp-lbl">Overdraft qoldig'i</span><div class="num" style="font-size:14px;font-weight:600">${mln(d.qarzlar.overdraft)} mln</div></div>
 			<div><span class="bp-lbl">O'quvchilar qarzi</span><div class="num" style="font-size:14px;font-weight:600">${mln((d.qarzlar.oquvchilar_qarzi || 0) * (b.kurs || 1))} mln</div></div>
 			<div style="margin-left:auto" class="bp-note">Overdraft oqimi: olindi ${mln(d.overdraft.olindi)} · qaytarildi ${mln(d.overdraft.qaytarildi)} (jamiga kirmaydi)</div>
-		</div>`;
-	}
-
-	function koprik(b) {
-		const open = b.boshlangich_qoldiq, t = b.tushum_jami, c = b.chiqim_jami, y = b.yakuniy_qoldiq;
-		const top = Math.max(open, open + t, 0, 1);
-		const bot = Math.min(y, open, 0);
-		const H = 260, R = top - bot || 1;
-		const Y = (v) => (v - bot) / R * H; // pastdan px
-		const bar = (a, bv, rang, lbl, lblRang) => {
-			const y1 = Math.min(Y(a), Y(bv)), h = Math.max(2, Math.abs(Y(a) - Y(bv)));
-			return `<div style="position:relative">
-				<div style="position:absolute;left:8%;right:8%;bottom:${y1}px;height:${h}px;background:${rang};border-radius:4px"></div>
-				<div class="num" style="position:absolute;left:0;right:0;bottom:${y1 + h + 6}px;text-align:center;font-size:14px;font-weight:600;color:${lblRang || "inherit"}">${lbl}</div>
-			</div>`;
-		};
-		return `
-		<div style="position:relative;height:${H + 60}px;margin-top:16px">
-			<div style="position:absolute;left:0;right:0;bottom:${Y(0) + 30}px;border-top:1px solid #9aa4ae"></div>
-			<div style="position:absolute;left:0;right:0;bottom:30px;top:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:30px;padding:0 30px">
-				${bar(0, open, "#5F6B76", mln(open))}
-				${bar(open, open + t, "#1366AE", "+" + mln(t), "#1366AE")}
-				${bar(open + t, y, "#C2410C", "−" + mln(c), "#C2410C")}
-				${bar(0, y, y < 0 ? "#B42318" : "#17632F", mln(y), y < 0 ? "#B42318" : "#17632F")}
-			</div>
-			<div style="position:absolute;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:30px;padding:0 30px;text-align:center;font-size:12px;color:#5f6b76;font-weight:500">
-				<div>Boshlang'ich qoldiq</div><div>Tushum</div><div>Chiqim</div><div>Yakuniy qoldiq</div>
-			</div>
 		</div>`;
 	}
 
@@ -505,20 +506,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			</tr>`;
 		};
 
-		// --- chiqim guruhlari: ichida muammolisi borlari o'zi ochiq keladi ---
-		const GURUH = [
-			{ nom: "Ish haqi va soliqlar", kodlar: ["X1", "X2", "X3", "X4"] },
-			{ nom: "Bino: ijara, kommunal, aloqa", kodlar: ["X5", "X6", "X7", "X8"] },
-			{ nom: "Oshxona", kodlar: ["X9"] },
-			{ nom: "O'quv jarayoni", kodlar: ["X10"] },
-			{ nom: "Marketing va tadbirlar", kodlar: ["X13", "X14"] },
-			{ nom: "Xorijiy xodimlar", kodlar: ["X15"] },
-			{ nom: "Ma'muriy-xo'jalik", kodlar: ["X11", "X12", "X16", "X17", "X20", "X21", "X22", "X23"] },
-			{ nom: "Bank va moliyaviy", kodlar: ["X18", "X19", "M1", "M2", "M4"] },
-			{ nom: "Investitsiya", kodlar: ["K1", "K2"] },
-		];
-		const kodGuruh = {};
-		GURUH.forEach((g, i) => g.kodlar.forEach((k) => { kodGuruh[k] = i; }));
+		// (GURUH/kodGuruh modul darajasida e'lon qilingan)
 		const guruhQatorlar = (rows) => {
 			const bloklar = GURUH.map((g, gi) => ({ gi, nom: g.nom, rows: rows.filter((m) => kodGuruh[m.katalog] === gi) }))
 				.filter((x) => x.rows.length);
@@ -1623,6 +1611,10 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		});
 		$joy.find("[data-batafsil]").on("click", function () {
 			holat.batafsil = !holat.batafsil;
+			chiz();
+		});
+		$joy.find(".bp-rgrp").on("click", function () {
+			holat.gOchiq[$(this).attr("data-grp")] = !$(this).find(".bp-chev").hasClass("ochiq");
 			chiz();
 		});
 		$joy.find(".bp-grp").on("click", function (e) {
