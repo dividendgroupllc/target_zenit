@@ -115,6 +115,7 @@
 .bp-mon.past { background: var(--subtle-fg, #f3f5f7); }
 .bp-mon.today { border: 2px solid var(--text-color, #1f272e); }
 .bp-mon.negd { background: #fff1ef; border-color: #f3c9c0; }
+.bp-mon.zax { background: #fffaf0; border-color: #f0d9b5; }
 .bp-mon.sel { outline: 2px solid #1366ae; outline-offset: 1px; }
 
 .bp-i { color: #1366ae; } .bp-o { color: #c2410c; } .bp-bad { color: #b42318; }

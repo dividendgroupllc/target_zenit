@@ -1552,6 +1552,27 @@ def sorovni_rad_et(name, sabab):
 	return {"tasdiq_holati": "Rad etildi"}
 
 
+def oylikni_avto_yarat():
+	"""Scheduler (kunlik): joriy oy uchun Oylik Budjet bo'lmasa, tasdiqlangan
+	yillik limitlardan QORALAMA yaratadi. Qarorlar odamda qoladi: buxgalter
+	qoralamani ko'rib (ish haqini tabel bo'yicha to'g'rilab) tasdiqlaydi.
+	Yillik yo'q/tasdiqlanmagan bo'lsa — jim o'tadi (xato ko'tarmaydi)."""
+	oy = nowdate()[:7]
+	if _budjetni_top(oy):
+		return
+	if not frappe.get_all("Budjet Oy Limiti", filters={"oy": oy}, limit=1):
+		return
+	try:
+		frappe.flags.in_budjet_tasdiqlash = True
+		nom = oylik_rejani_yillikdan_toldir(oy)
+		frappe.db.commit()
+		frappe.logger("budjet").info(f"Oylik qoralama avto yaratildi: {nom}")
+	except Exception:
+		frappe.log_error(frappe.get_traceback(), "oylikni_avto_yarat")
+	finally:
+		frappe.flags.in_budjet_tasdiqlash = False
+
+
 @frappe.whitelist()
 def oylik_rejani_yillikdan_toldir(oy):
 	"""Tasdiqlangan Yillik Budjet limitlaridan oylik reja QORALAMASINI yaratish.

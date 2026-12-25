@@ -143,12 +143,11 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 				</div>
 				<div class="bp-seg" data-views>
 					<!-- tartib = ish oqimi: reja → joylash → kalendar → ijro → nazorat → prognoz -->
-					<button data-v="reja" class="${holat.view === "reja" ? "on" : ""}">Byudjet</button>
-					${frappe.model.can_write("Oylik Budjet") ? `<button data-v="joylash" class="${holat.view === "joylash" ? "on" : ""}">Joylash</button>` : ""}
+					<button data-v="yil" class="${yilRejim ? "on" : ""}">Yil</button>
+					<button data-v="reja" class="${holat.view === "reja" ? "on" : ""}">Oylik</button>
 					<button data-v="kunlik" class="${holat.view === "kunlik" ? "on" : ""}">Kalendar</button>
 					<button data-v="kassir" class="${holat.view === "kassir" ? "on" : ""}">Kassir</button>
 					<button data-v="fakt" class="${holat.view === "fakt" ? "on" : ""}">Reja–Fakt</button>
-					<button data-v="yil" class="${yilRejim ? "on" : ""}">Yil</button>
 				</div>
 				${yilRejim
 					? (yd && yd.yillik
@@ -156,7 +155,6 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 						: `<button class="bp-btn" data-act="yillik-yangi">${__("Yillik budjet tuzish")}</button>`)
 					: ""}
 				${!yilRejim && b && frappe.model.can_write("Oylik Budjet") ? `<button class="bp-btn" data-act="tahrir">${__("Tahrirlash")}</button>` : ""}
-				${!yilRejim && b && b.docstatus === 1 && frappe.model.can_create("Oylik Budjet") ? `<button class="bp-btn" data-act="yangi-oy">${__("Yangi oy rejasi")}</button>` : ""}
 				${frappe.model.can_create("Tolov Sorovi") && !(d && d.oy_yopilgan) ? `<button class="bp-btn pri" data-act="sorov">+ ${__("To'lov so'rovi")}</button>` : ""}
 			</div>
 		</div>`;
@@ -243,6 +241,13 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			return;
 		}
 		if (holat.view === "joylash") {
+			// tugma olib tashlangan (2026-12-26, Abdulloh): bo'lim panelda ko'rinmaydi,
+			// eski saqlangan holatdan kelib qolsa Oylik rejaga qaytariladi
+			holat.view = "reja";
+			chiz();
+			return;
+		}
+		if (false) {
 			if (!holat.jl) jlYangi();
 			$joy.html(sarlavha() + jlView());
 			sarlavhaUla();
@@ -817,8 +822,9 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 
 	function yilKalendar() {
 		return holat.yil_data.oylar.map((x) => {
+			const zax = (holat.data && holat.data.budjet && holat.data.budjet.zaxira) || 15e6;
 			const cls = "bp-mon" + (x.holat === "fakt" ? " past" : "") + (x.holat === "joriy" ? " today" : "")
-				+ (x.qoldiq < -0.009 ? " negd" : "") + (x.oy === holat.yil_oy ? " sel" : "");
+				+ (x.qoldiq < -0.009 ? " negd" : (x.qoldiq < zax ? " zax" : "")) + (x.oy === holat.yil_oy ? " sel" : "");
 			const belgi = x.holat === "fakt" ? "fakt" : x.holat === "joriy" ? "joriy oy"
 				: x.manba === "budjet" ? "oylik reja" : x.manba === "limit" ? "yillik limit" : "reja yo'q";
 			return `<button class="${cls}" data-ym="${esc(x.oy)}">

@@ -417,6 +417,9 @@ scheduler_events = {
 		"target_zenit.qarzdorlik.engine.nightly",
 		# Telefoniya: saqlash muddati o'tgan ovoz yozuvlarini o'chirish
 		"target_zenit.telefoniya.api.eski_yozuvlarni_ochir",
+		# Budjet: yangi oy boshlanganda oylik reja QORALAMASI yillik limitlardan
+		# avto yaratiladi (buxgalter ko'rib, tabel bo'yicha aniqlashtirib tasdiqlaydi)
+		"target_zenit.target_zenit.api.budjet.oylikni_avto_yarat",
 		# Turniket: 30 kundan eski kirdi-chiqdi rasmlarini o'chirish
 		# (yozuvning o'zi qoladi; Turniket Yuz tegilmaydi)
 		"target_zenit.integrations.hikvision_tozalash.eski_rasmlarni_ochir",
