@@ -95,13 +95,13 @@ window.tz_kassir_mount = function ($joy, sozlama) {
 
 		const qator = (x) => `
 			<tr${x.kechikdi ? ' style="background:#fffbfa"' : x.qaror === "qisman" ? ' style="background:#fff9f3"' : ""}>
-				<td class="num" style="font-weight:700">${x.n}</td>
+				<td class="num" style="font-weight:700">${x.n}${x.tartib > 0 ? '<div><span class="kn-chip kn-cM" title="CEO qo\'lda tartiblagan — navbat o\'rni o\'zgartirilmaydi" style="font-size:9.5px">CEO</span></div>' : ""}</td>
 				<td>
 					<div style="font-weight:600;font-size:13.5px"><a href="/app/tolov-sorovi/${encodeURIComponent(x.sorov)}">${esc(x.nomi)}</a></div>
 					<div class="kn-sub">${x.kechikdi ? `<span class="kn-chip kn-cLate">${x.sana.slice(8, 10)}-${x.sana.slice(5, 7)} · ${x.kechikdi} kun kechikdi</span> ` : ""}${esc(x.modda || "")}${x.party ? " · " + esc(x.party) : ""}${x.tadbir ? ` · <a href="/app/tadbir/${encodeURIComponent(x.tadbir)}">tadbir ${esc(x.tadbir)}</a>` : ""} · ${esc(x.sorov)}${x.qoralama ? ` · <span class="kn-chip kn-cS">qoralama Kassa submit kutmoqda</span>` : x.qaror === "qisman" ? ` · <span style="color:#8a5000;font-weight:600">pul ${mln(x.tolanadigan_uzs)} ga yetadi, ${mln(x.summa_uzs - x.tolanadigan_uzs)} navbatda qoladi</span>` : ""}</div>
 				</td>
 				<td>${chipM(x.muhimlik)}</td>
-				<td style="color:#55606a;font-size:12.5px">${esc(x.mop)}${x.valyuta === "USD" ? ' <span class="kn-chip kn-cI">$</span>' : ""}</td>
+				<td style="color:#55606a;font-size:12.5px">${x.mop ? esc(x.mop) : '<span style="color:#9aa4ae" title="So\'rovda kassa ko\'rsatilmaydi — to\'lovda o\'zingiz tanlaysiz">siz tanlaysiz</span>'}${x.valyuta === "USD" ? ' <span class="kn-chip kn-cI">$</span>' : ""}</td>
 				<td class="r num">${mln(x.summa_uzs)}</td>
 				<td class="r num" style="font-weight:${x.qoldiq < 0.01e6 ? "700" : "600"};color:${x.qoldiq < 15e6 ? "#b4460c" : "inherit"}">${mln(x.qoldiq)}</td>
 				<td style="white-space:nowrap">${!tolaydi ? "" :

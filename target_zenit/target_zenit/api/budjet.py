@@ -2276,6 +2276,7 @@ def kassir_navbati():
 				"sana": str(r.sana),
 				"kechikdi": r.kechikdi,
 				"muhimlik": r.muhimlik,
+				"tartib": cint(r.tartib),
 				"mop": r.mode_of_payment,
 				"valyuta": r.valyuta,
 				"summa_uzs": r.qolgan_uzs,
