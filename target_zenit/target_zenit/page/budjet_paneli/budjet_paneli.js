@@ -660,7 +660,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 					<span>pastda: kun oxiri qoldiq</span>
 				</div>
 				${(d.alerts || []).slice(0, 4).map((a) => `
-					<div class="bp-banner ${a.tur === "qizil_kun" || a.tur === "katta_tolov" ? "red" : "red"}">
+					<div class="bp-banner ${a.tur === "muddat" ? "amb" : "red"}">
 						<div class="bp-dot" style="background:${a.tur === "muddat" ? "#9A5B00" : "#B42318"}"></div>
 						<div style="font-weight:500;color:${a.tur === "muddat" ? "#9A5B00" : "#B42318"}">${esc(a.matn)}</div>
 					</div>`).join("")}
@@ -686,6 +686,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 				<div class="bp-legend">
 					<span><span class="bp-sw" style="background:#f3f5f7;border:1px solid #d5dbe0"></span>fakt</span>
 					<span><span class="bp-sw" style="background:#fff;border:1px solid #d5dbe0"></span>reja / navbat</span>
+					<span><span class="bp-sw" style="background:#fffaf0;border:1px solid #f0d9b5"></span>zaxiradan past</span>
 					<span><span class="bp-sw" style="background:#fff1ef;border:1px solid #f3c9c0"></span>pul yetmaydi</span>
 					<span>katakda: kirim / chiqim / kun oxiri qoldiq, mln</span>
 				</div>
@@ -792,6 +793,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 				<div class="bp-legend">
 					<span><span class="bp-sw" style="background:#f3f5f7;border:1px solid #d5dbe0"></span>fakt</span>
 					<span><span class="bp-sw" style="background:#fff;border:1px solid #d5dbe0"></span>reja</span>
+					<span><span class="bp-sw" style="background:#fffaf0;border:1px solid #f0d9b5"></span>zaxiradan past</span>
 					<span><span class="bp-sw" style="background:#fff1ef;border:1px solid #f3c9c0"></span>pul yetmaydi</span>
 					<span>katakda: kirim / chiqim / oy oxiri qoldiq, mln</span>
 				</div>
@@ -1035,8 +1037,9 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		const lead = (dow(holat.oy, 1) + 6) % 7;
 		for (let i = 0; i < lead; i++) html += "<div></div>";
 		d.days.forEach((x) => {
+			const zax = holat.data.budjet.zaxira || 0;
 			const cls = "bp-day" + (x.fakt ? " past" : "") + (x.d === bugunKun && d.oy_ichida ? " today" : "")
-				+ (x.bal < 0 ? " negd" : "") + (x.yakshanba ? " sun" : "") + (x.d === sel ? " sel" : "");
+				+ (x.bal < 0 ? " negd" : (x.bal < zax ? " zax" : "")) + (x.yakshanba ? " sun" : "") + (x.d === sel ? " sel" : "");
 			html += `<button class="${cls}" data-day="${x.d}">
 				<div class="n">${x.d} <span class="wd">${x.fakt ? "fakt" : x.d === bugunKun && d.oy_ichida ? "bugun" : x.yakshanba ? "yakshanba" : x.bayram ? "bayram" : ""}</span></div>
 				<div class="num bp-i">${x.inc > 0.01e6 ? "+" + mln(x.inc) : ""}</div>

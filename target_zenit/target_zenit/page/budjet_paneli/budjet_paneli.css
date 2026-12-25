@@ -99,6 +99,7 @@
 .bp-day.past { background: var(--subtle-fg, #f3f5f7); }
 .bp-day.today { border: 2px solid var(--text-color, #1f272e); }
 .bp-day.negd { background: #fff1ef; border-color: #f3c9c0; }
+.bp-day.zax { background: #fffaf0; border-color: #f0d9b5; }
 .bp-day.sun { background: var(--subtle-fg, #f8f9fa); color: #8a949d; }
 .bp-day.sel { outline: 2px solid #1366ae; outline-offset: 1px; }
 
@@ -248,3 +249,5 @@ tr.sel .kj-mn { background: #fff6f2; box-shadow: inset 3px 0 0 #c2410c; }
 .bp-chev { display: inline-block; margin-right: 7px; color: #8a949d;
 	transition: transform .14s ease; }
 .bp-chev.ochiq { transform: rotate(90deg); }
+
+.bp-banner.amb { background: #fff4e5; border: 1px solid #f0d9b5; }
