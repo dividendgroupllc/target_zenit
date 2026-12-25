@@ -155,7 +155,8 @@ def _qoidalar(budjet):
 				"schyotlar": set(qatorlar(m.schyotlar)),
 				"kirim_turi": m.kirim_turi or "",
 				"party_turi": m.party_turi or "",
-				"kalit": (m.kalit or "").strip().lower(),
+				# kalit: vergul bilan bir nechta so'z bo'lishi mumkin ("arenda,ijara")
+				"kalit": [k.strip() for k in (m.kalit or "").lower().split(",") if k.strip()],
 				"kassalar": set(qatorlar(m.kassalar)),
 				"katalog": m.katalog or "",
 			}
@@ -201,10 +202,12 @@ def _yozuv_moddasi(row, qoidalar):
 				if q["kirim_turi"] == "Investor" and _kassa_mosmi(q, row.get("mode_of_payment")):
 					return q
 
-	izoh = (row.get("remarks") or row.get("izoh") or "").lower()
+	# kalit izohda HAM kontragent nomida qidiriladi (izoh bo'sh bo'lsa ham
+	# "Arenda" kabi kontragent nomi yozuvni to'g'ri moddaga olib boradi)
+	izoh = ((row.get("remarks") or row.get("izoh") or "") + " " + (row.get("party") or "")).lower().strip()
 	if izoh:
 		for q in moddalar:
-			if q["kalit"] and q["kalit"] in izoh and _kassa_mosmi(q, row.get("mode_of_payment")):
+			if q["kalit"] and any(k in izoh for k in q["kalit"]) and _kassa_mosmi(q, row.get("mode_of_payment")):
 				return q
 
 	if not chiqim:
@@ -1126,6 +1129,7 @@ def sorov_moddasini_top(sorov):
 		{
 			"transaction_type": sorov.transaction_type,
 			"party_type": sorov.party_type,
+			"party": sorov.party,
 			"expense_account": sorov.expense_account,
 			"payment_category": sorov.payment_category,
 			"mode_of_payment": sorov.mode_of_payment,
@@ -1250,6 +1254,7 @@ def sorov_katalogini_top(sorov):
 		{
 			"transaction_type": sorov.transaction_type,
 			"party_type": sorov.party_type,
+			"party": sorov.party,
 			"expense_account": sorov.expense_account,
 			"payment_category": sorov.payment_category,
 			"mode_of_payment": sorov.mode_of_payment,
