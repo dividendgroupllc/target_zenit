@@ -21,6 +21,7 @@
   "payment_category",
   "section_break_navbat",
   "muhimlik",
+  "tartib",
   "muddat",
   "column_break_3",
   "qisman_mumkin",
@@ -82,9 +83,8 @@
   {
    "fieldname": "mode_of_payment",
    "fieldtype": "Link",
-   "label": "Kassa (способ оплаты)",
-   "options": "Mode of Payment",
-   "reqd": 1
+   "label": "Kassa (kassir to'lovda tanlaydi)",
+   "options": "Mode of Payment"
   },
   {
    "description": "So'mda; USD kassa tanlansa — dollarda",
@@ -149,6 +149,13 @@
    "in_list_view": 1,
    "label": "Muhimlik",
    "options": "Majburiy\nMuddatli\nSuriladigan"
+  },
+  {
+   "default": "0",
+   "fieldname": "tartib",
+   "fieldtype": "Int",
+   "label": "Navbat tartibi (CEO qo'lda; 0 = avtomatik)",
+   "read_only": 1
   },
   {
    "depends_on": "eval:doc.muhimlik=='Muddatli'",

@@ -150,7 +150,7 @@ window.tz_kassir_mount = function ($joy, sozlama) {
 				</tbody>
 			</table></div>
 			<div style="padding:11px 18px;border-top:1px solid var(--border-color,#e2e6ea);background:var(--subtle-fg,#fafbfc);font-size:12.5px;color:#55606a">
-				${__("Jami")} <b class="num" style="color:var(--text-color)">${mln(d.jami)}</b> · ${__("pul bor")} <b class="num" style="color:#17632f">${mln(d.pul_bor)}</b>${d.yetmaydi > 0.01e6 ? ` · ${__("yetmaydi")} <b class="num" style="color:#b42318">${mln(d.yetmaydi)}</b>` : ""} mln · <span style="color:#8a949d">${__("tartib: muddati o'tgan → muhimlik → summa. CEO tasdiqlamagan so'rovlar bu yerda ko'rinmaydi.")}</span>
+				${__("Jami")} <b class="num" style="color:var(--text-color)">${mln(d.jami)}</b> · ${__("pul bor")} <b class="num" style="color:#17632f">${mln(d.pul_bor)}</b>${d.yetmaydi > 0.01e6 ? ` · ${__("yetmaydi")} <b class="num" style="color:#b42318">${mln(d.yetmaydi)}</b>` : ""} mln · <span style="color:#8a949d">${__("tartib: CEO qo'lda qo'ygan navbat → muddati o'tgan → muhimlik → summa. CEO tasdiqlamagan so'rovlar bu yerda ko'rinmaydi.")}</span>
 			</div>` : `<div style="padding:36px;text-align:center;color:var(--text-muted)">${__("Navbat bo'sh — to'lanadigan tasdiqlangan so'rov yo'q")} ✓</div>`}
 		</div>
 

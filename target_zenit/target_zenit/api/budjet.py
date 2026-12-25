@@ -324,7 +324,7 @@ def _sorovlar(oy, mop_valyuta, kurs):
 			"name", "sana", "transaction_type", "party_type", "party",
 			"expense_account", "payment_category", "mode_of_payment", "summa",
 			"tolangan_summa", "muhimlik", "muddat", "qisman_mumkin", "izoh", "holat",
-			"katalog", "tadbir",
+			"katalog", "tadbir", "tartib",
 		],
 	)
 	for r in rows:
@@ -356,7 +356,7 @@ def _otgan_navbat(oy, kurs, mop_valyuta, qoidalar=None):
 			"name", "sana", "transaction_type", "party_type", "party",
 			"expense_account", "payment_category", "mode_of_payment", "summa",
 			"tolangan_summa", "muhimlik", "muddat", "qisman_mumkin", "izoh",
-			"holat", "katalog", "tadbir",
+			"holat", "katalog", "tadbir", "tartib",
 		],
 		order_by="sana",
 	)
@@ -375,7 +375,7 @@ def _otgan_navbat(oy, kurs, mop_valyuta, qoidalar=None):
 				"tur": "sorov", "sorov": r, "otgan_oy": str(r.sana)[:7],
 				"nomi": r.izoh or (q["nomi"] if q else "") or r.party
 						or r.expense_account or r.name,
-				"muhimlik": r.muhimlik, "muddat": r.muddat,
+				"muhimlik": r.muhimlik, "muddat": r.muddat, "tartib": cint(r.tartib),
 				"sana": sana, "asl_kun": sana.day,
 				"qisman": bool(r.qisman_mumkin), "qolgan": qolgan,
 				"mop": r.mode_of_payment, "modda": (q["nomi"] if q else ""),
@@ -601,7 +601,7 @@ def _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, otgan_pro
 				{
 					"tur": "sorov", "sorov": s, "nomi": s.izoh or s.modda_nomi
 						or s.party or s.expense_account or "",
-					"muhimlik": s.muhimlik, "muddat": s.muddat,
+					"muhimlik": s.muhimlik, "muddat": s.muddat, "tartib": cint(s.tartib),
 					"sana": getdate(s.sana), "asl_kun": s.kun,
 					"qisman": bool(s.qisman_mumkin), "qolgan": s.qolgan_uzs,
 					"mop": s.mode_of_payment, "modda": s.modda_nomi,
@@ -611,7 +611,7 @@ def _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, otgan_pro
 			navbat.append(
 				{
 					"tur": "reja", "sorov": None, "nomi": u["nomi"],
-					"muhimlik": u["muhimlik"], "muddat": None,
+					"muhimlik": u["muhimlik"], "muddat": None, "tartib": 0,
 					"sana": sana_d, "asl_kun": d,
 					"qisman": True, "qolgan": u["summa"],
 					"mop": "", "modda": u["nomi"],
@@ -619,12 +619,16 @@ def _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, otgan_pro
 			)
 
 		def _tartib(e):
+			# CEO qo'lda tartib bergan so'rovlar (tartib > 0) navbatning eng
+			# boshida, aynan berilgan ketma-ketlikda; qolganlari avtomatik qoida
 			majburiy = e["muhimlik"] == "Majburiy" or (
 				e["muhimlik"] == "Muddatli" and e["muddat"]
 				and getdate(e["muddat"]) <= sana_d
 			)
+			qolda = cint(e.get("tartib"))
 			return (
-				1 if majburiy else MUHIMLIK_TARTIB.get(e["muhimlik"], 3),
+				0 if qolda > 0 else 1,
+				qolda if qolda > 0 else (1 if majburiy else MUHIMLIK_TARTIB.get(e["muhimlik"], 3)),
 				e["sana"],
 				-e["qolgan"],
 			)
@@ -998,15 +1002,24 @@ def get_panel(oy=None, kun=None):
 		"Tolov Sorovi",
 		filters={
 			"holat": ("in", ["Navbatda", "Qisman", "Surildi"]),
-			"tasdiq_holati": ("in", ["Kutilmoqda", "Rad etildi"]),
+			# Tasdiqlanganlar ham ro'yxatda qoladi: CEO ularning NAVBATDAGI
+			# o'rnini ham o'zgartira oladi, kassir aynan shu tartibni ko'radi
+			"tasdiq_holati": ("in", ["Kutilmoqda", "Rad etildi", "Tasdiqlandi"]),
 		},
 		fields=["name", "sana", "transaction_type", "party_type", "party",
-				"expense_account", "mode_of_payment", "summa", "muhimlik",
+				"expense_account", "mode_of_payment", "summa", "muhimlik", "tartib",
 				"izoh", "budjet_moddasi", "tasdiq_holati", "rad_sababi", "owner",
 				"tadbir"],
 		order_by="sana asc, creation asc",
 		limit=100,
 	)
+	# navbat dvigateli bilan bir xil tartib: Majburiy -> Muddatli -> Suriladigan,
+	# ichida sana bo'yicha (CEO ro'yxatda ham xuddi to'lov navbatidagi o'rinni ko'radi)
+	_muh_rank = {"Majburiy": 0, "Muddatli": 1, "Suriladigan": 2}
+	tasdiq_kutilmoqda.sort(key=lambda r: (
+		0 if cint(r.tartib) > 0 else 1,
+		cint(r.tartib) if cint(r.tartib) > 0 else _muh_rank.get(r.muhimlik, 1),
+		str(r.sana or ""), r.name))
 	for s in tasdiq_kutilmoqda:
 		s.sana = str(s.sana)
 
@@ -1451,6 +1464,46 @@ def _tasdiq_guard():
 			_("To'lov so'rovini tasdiqlash/rad etish faqat CEO vakolatida"),
 			frappe.PermissionError,
 		)
+
+
+@frappe.whitelist()
+def sorov_tartibini_saqla(names):
+	"""CEO ro'yxatni qo'lda tartiblaganda YANGI to'liq ketma-ketlikni saqlash.
+
+	names — JSON ro'yxat (so'rov nomlari, yangi tartibda). Har biriga 10, 20,
+	30... beriladi: shu raqam to'lov navbatida hamma avtomatik qoidadan ustun.
+	Faqat CEO; faqat navbatdagi so'rovlar.
+	"""
+	_tasdiq_guard()
+	import json as _json
+	royxat = _json.loads(names) if isinstance(names, str) else list(names)
+	if not royxat or len(royxat) > 100:
+		frappe.throw(_("Noto'g'ri ro'yxat"))
+	for i, nom in enumerate(royxat, 1):
+		holat_ = frappe.db.get_value("Tolov Sorovi", nom, "holat")
+		if holat_ not in ("Navbatda", "Qisman", "Surildi"):
+			continue
+		frappe.db.set_value("Tolov Sorovi", nom, "tartib", i * 10)
+	return {"ok": 1}
+
+
+@frappe.whitelist()
+def sorov_muhimligini_ozgartir(name, muhimlik):
+	"""CEO tasdiq ro'yxatidan so'rov muhimligini o'zgartirish (tepaga chiqarish).
+
+	Faqat CEO (tasdiq vakolati kimda bo'lsa, ustuvorlik ham o'shanda) va faqat
+	hali yakunlanmagan so'rovlarda. Izoh tarixga yoziladi.
+	"""
+	_tasdiq_guard()
+	if muhimlik not in ("Majburiy", "Muddatli", "Suriladigan"):
+		frappe.throw(_("Noto'g'ri muhimlik qiymati"))
+	doc = frappe.get_doc("Tolov Sorovi", name)
+	if doc.holat not in ("Navbatda", "Qisman", "Surildi"):
+		frappe.throw(_("Faqat navbatdagi so'rov muhimligi o'zgartiriladi"))
+	eski = doc.muhimlik or "—"
+	doc.db_set("muhimlik", muhimlik)
+	doc.add_comment("Comment", _("Muhimlik o'zgartirildi: {0} → {1} (budjet paneli)").format(eski, muhimlik))
+	return {"ok": 1}
 
 
 @frappe.whitelist()
@@ -2155,7 +2208,7 @@ def kassir_navbati():
 		fields=["name", "sana", "party", "party_type", "expense_account",
 				"payment_category", "mode_of_payment", "summa", "tolangan_summa",
 				"muhimlik", "muddat", "qisman_mumkin", "izoh", "budjet_moddasi",
-				"tadbir", "linked_kassa"],
+				"tadbir", "linked_kassa", "tartib"],
 	)
 	# ochiq qoralama Kassalar — kassir «To'lash» o'rniga o'shani ochadi
 	qoralama_map = {}
@@ -2178,10 +2231,14 @@ def kassir_navbati():
 			r.muhimlik = "Majburiy"
 	rows = [r for r in rows if r.qolgan_uzs > 0.009]
 
-	# tartib: muddati o'tganlar tepada (eskisi avval), keyin bugun —
+	# tartib: CEO qo'lda bergan ketma-ketlik (tartib > 0) HAMMADAN USTUN —
+	# panel ro'yxatida qanday tursa, kassir ham aynan shuni ko'radi.
+	# Qolganlari: muddati o'tganlar tepada (eskisi avval), keyin bugun —
 	# har ikkisida muhimlik -> summa (kattasi avval)
 	rows.sort(
 		key=lambda r: (
+			0 if cint(r.tartib) > 0 else 1,
+			cint(r.tartib) if cint(r.tartib) > 0 else 0,
 			0 if r.kechikdi else 1,
 			r.sana,
 			MUHIMLIK_TARTIB.get(r.muhimlik, 3),
@@ -2360,7 +2417,9 @@ def _sorovdan_kassa(sorov, tolov_native, sana, company):
 			"date": sana,
 			"company": company,
 			"transaction_type": sorov.transaction_type,
-			"mode_of_payment": sorov.mode_of_payment,
+			# SIYOSAT (2026-12-26): kassa hisobini FAQAT kassir Kassa hujjatida
+			# tanlaydi — so'rovdan avto ko'chirilmaydi (CEO kassani belgilamaydi)
+			"mode_of_payment": None,
 			"party_type": sorov.party_type,
 			"party": sorov.party,
 			"expense_account": _sorov_schyoti(sorov, company),

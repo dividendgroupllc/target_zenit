@@ -57,6 +57,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 	}
 
 	// mln so'mda, 1 kasr, vergul bilan: 1 531,9
+	function cint(v) { return parseInt(v, 10) || 0; }
 	function mln(v) {
 		const n = (v || 0) / 1e6;
 		const s = Math.abs(n).toLocaleString("ru-RU", {
@@ -706,24 +707,33 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		if (!rows.length) return "";
 		return `<div class="bp-card" style="margin-bottom:20px;border-top:3px solid #9A5B00">
 			<div class="bp-pad" style="padding-bottom:4px;display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px">
-				<div class="bp-h3">CEO tasdig'i kutilmoqda · ${rows.length} ta so'rov</div>
-				<div class="bp-note">${d.ceo_mi ? "Tasdiqlangani navbatga tushadi, rad etilgani moliyachiga qaytadi" : "Tasdiqlash — CEO vakolatida"}</div>
+				<div class="bp-h3">To'lovlar navbati · ${rows.length} ta so'rov${rows.some((r) => r.tasdiq_holati === "Kutilmoqda") ? ` · <span style="color:#9a5b00">${rows.filter((r) => r.tasdiq_holati === "Kutilmoqda").length} ta tasdiq kutmoqda</span>` : ""}</div>
+				<div class="bp-note">${d.ceo_mi ? "Tartibni sudrab o'zgartiring — kassir aynan shu ketma-ketlikda to'laydi (tasdiqlanganini ham surish mumkin)" : "Tartib va tasdiq — CEO vakolatida"}</div>
 			</div>
 			<div class="bp-scroll"><table class="bp-table">
-				<thead><tr><th style="text-align:left">Sana</th><th style="text-align:left">To'lov</th><th style="text-align:left">Kassa</th><th>Summa</th><th style="text-align:left">Holat</th>${d.ceo_mi ? "<th></th>" : ""}</tr></thead>
-				<tbody>${rows.map((s) => `
-					<tr>
+				<thead><tr>${d.ceo_mi ? '<th title="Navbat tartibi — sudrab yoki strelkalar bilan">⇅</th>' : ""}<th style="text-align:left">Sana</th><th style="text-align:left">To'lov</th><th>Summa</th><th style="text-align:left">Holat</th>${d.ceo_mi ? "<th></th>" : ""}</tr></thead>
+				<tbody data-tartib-royxat>${rows.map((s, si) => `
+					<tr data-sorov="${esc(s.name)}"${d.ceo_mi ? ' draggable="true"' : ""}>
+						${d.ceo_mi ? `<td style="white-space:nowrap;width:1%" class="bp-drag">
+							<span style="cursor:grab;color:#9aa4ae" title="Sudrab joyini o'zgartiring">⠿</span>
+							<button class="bp-mini" data-up title="Tepaga">↑</button><button class="bp-mini" data-down title="Pastga">↓</button>
+							${cint(s.tartib) > 0 ? `<span class="bp-chipst c-gray" style="margin-left:4px" title="CEO qo'lda tartiblagan">${si + 1}</span>` : ""}
+						</td>` : ""}
 						<td class="l num">${esc((s.sana || "").slice(5))}</td>
 						<td class="l"><div style="font-weight:500"><a href="/app/tolov-sorovi/${encodeURIComponent(s.name)}">${esc(s.izoh || s.budjet_moddasi || s.party || s.expense_account || s.name)}</a></div>
-							<div class="bp-note">${esc(s.budjet_moddasi || "")}${s.muhimlik ? " · " + esc(s.muhimlik) : ""}${s.tadbir ? ` · <a href="/app/tadbir/${encodeURIComponent(s.tadbir)}">tadbir ${esc(s.tadbir)}</a>` : ""}${s.transaction_type === "Приход" ? " · kirim" : ""}</div></td>
-						<td class="l bp-note">${esc(s.mode_of_payment || "")}</td>
+							<div class="bp-note">${esc(s.budjet_moddasi || "")}${s.tadbir ? ` · <a href="/app/tadbir/${encodeURIComponent(s.tadbir)}">tadbir ${esc(s.tadbir)}</a>` : ""}${s.transaction_type === "Приход" ? " · kirim" : ""}</div>
+							${d.ceo_mi ? `<div class="bp-muhseg" data-sorov="${esc(s.name)}" style="margin-top:4px">
+								${["Majburiy", "Muddatli", "Suriladigan"].map((m) => `<button data-muh="${m}" class="${(s.muhimlik || "Muddatli") === m ? "on" : ""}" title="${m === "Majburiy" ? "Tepaga chiqarish — birinchi to'lanadi" : m === "Muddatli" ? "O'rtacha — zaxira saqlangan holda" : "Pul ortsa to'lanadi"}">${m}</button>`).join("")}
+							</div>` : `<div class="bp-note">${s.muhimlik ? esc(s.muhimlik) : ""}</div>`}</td>
 						<td class="num">${mln(s.summa)}</td>
 						<td class="l">${s.tasdiq_holati === "Rad etildi"
 							? `<span class="bp-chipst c-red">Rad etildi</span>${s.rad_sababi ? `<div class="bp-note">${esc(s.rad_sababi)}</div>` : ""}`
+							: s.tasdiq_holati === "Tasdiqlandi"
+							? '<span class="bp-chipst c-ok">Tasdiqlangan · navbatda</span>'
 							: '<span class="bp-chipst c-amb">Kutilmoqda</span>'}</td>
-						${d.ceo_mi ? `<td style="white-space:nowrap">
+						${d.ceo_mi ? `<td style="white-space:nowrap">${s.tasdiq_holati === "Tasdiqlandi" ? "" : `
 							<button class="bp-btn ok" style="min-height:28px;padding:0 10px;font-size:12px" data-ceo-ok="${esc(s.name)}">${__("Tasdiqlash")}</button>
-							<button class="bp-btn" style="min-height:28px;padding:0 10px;font-size:12px;color:#b42318" data-ceo-rad="${esc(s.name)}">${__("Rad")}</button>
+							<button class="bp-btn" style="min-height:28px;padding:0 10px;font-size:12px;color:#b42318" data-ceo-rad="${esc(s.name)}">${__("Rad")}</button>`}
 						</td>` : ""}
 					</tr>`).join("")}
 				</tbody>
@@ -1641,6 +1651,50 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			.on("click.bpkun", "[data-day-nav]", function () {
 				kunniTanla(parseInt($(this).attr("data-day-nav"), 10));
 			});
+		function tartibniSaqla() {
+			const names = $joy.find("[data-tartib-royxat] tr[data-sorov]").map(function () {
+				return $(this).attr("data-sorov");
+			}).get();
+			if (!names.length) return;
+			frappe.call({
+				method: "target_zenit.target_zenit.api.budjet.sorov_tartibini_saqla",
+				args: { names: JSON.stringify(names) },
+				freeze: true,
+				callback() {
+					frappe.show_alert({ message: __("Navbat tartibi saqlandi — kassir aynan shu ketma-ketlikni ko'radi"), indicator: "green" });
+					yukla();
+				},
+			});
+		}
+		$joy.find("[data-up],[data-down]").on("click", function () {
+			const $tr = $(this).closest("tr");
+			if ($(this).is("[data-up]")) $tr.insertBefore($tr.prev("tr[data-sorov]"));
+			else $tr.insertAfter($tr.next("tr[data-sorov]"));
+			tartibniSaqla();
+		});
+		let $surilayotgan = null;
+		$joy.find("tr[data-sorov][draggable]").on("dragstart", function () { $surilayotgan = $(this); $(this).css("opacity", .4); })
+			.on("dragend", function () { $(this).css("opacity", 1); })
+			.on("dragover", function (e) { e.preventDefault(); })
+			.on("drop", function (e) {
+				e.preventDefault();
+				if (!$surilayotgan || $surilayotgan.is(this)) return;
+				if (this.rowIndex < $surilayotgan[0].rowIndex) $surilayotgan.insertBefore(this);
+				else $surilayotgan.insertAfter(this);
+				tartibniSaqla();
+			});
+		$joy.find(".bp-muhseg [data-muh]").on("click", function () {
+			const $seg = $(this).closest(".bp-muhseg");
+			frappe.call({
+				method: "target_zenit.target_zenit.api.budjet.sorov_muhimligini_ozgartir",
+				args: { name: $seg.attr("data-sorov"), muhimlik: $(this).attr("data-muh") },
+				freeze: true,
+				callback() {
+					frappe.show_alert({ message: __("Muhimlik o'zgardi — navbat qayta tartiblandi"), indicator: "green" });
+					yukla();
+				},
+			});
+		});
 		$joy.find("[data-ceo-ok]").on("click", function () {
 			frappe.call({
 				method: "target_zenit.target_zenit.api.budjet.sorovni_tasdiqla",
@@ -1782,9 +1836,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 					onchange() { partyTurlariniYukla(dlg); } },
 				{ fieldname: "sana", label: "Sana", fieldtype: "Date", default: sana, reqd: 1 },
 				{ fieldtype: "Column Break" },
-				{ fieldname: "mode_of_payment", label: "Kassa (способ оплаты)", fieldtype: "Link",
-					options: "Mode of Payment", reqd: 1, default: (mavjud && mavjud.mode_of_payment) || "" },
-				{ fieldname: "summa", label: "Summa (so'm; USD kassada — $)", fieldtype: "Float", reqd: 1,
+				{ fieldname: "summa", label: "Summa (so'm)", fieldtype: "Float", reqd: 1,
 					default: (mavjud && mavjud.summa) || "",
 					description: mavjud && flt(mavjud.tolangan_summa) > 0
 						? __("Diqqat: {0} allaqachon to'langan (holat: {1})", [mavjud.tolangan_summa, mavjud.holat]) : "" },
