@@ -540,7 +540,8 @@ def _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, otgan_pro
 			muhim = plan_muhimlik.get(m.name) or "Suriladigan"
 			for k, v in taq.items():
 				chiqim_ulush.setdefault(k, []).append(
-					{"modda": m.name, "nomi": m.nomi, "summa": v, "muhimlik": muhim}
+					{"modda": m.name, "nomi": m.nomi, "summa": v, "muhimlik": muhim,
+					 "kategoriya": m.get("kategoriya") or "Operatsion"}
 				)
 				reja_chiqim_nomlari.setdefault(k, []).append({"nomi": m.nomi, "summa": v})
 
@@ -614,6 +615,7 @@ def _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, otgan_pro
 			navbat.append(
 				{
 					"tur": "reja", "sorov": None, "nomi": u["nomi"],
+					"kategoriya": u.get("kategoriya") or "Operatsion",
 					"muhimlik": u["muhimlik"], "muddat": None, "tartib": 0,
 					"sana": sana_d, "asl_kun": d,
 					"qisman": True, "qolgan": u["summa"],
@@ -709,7 +711,7 @@ def _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, otgan_pro
 		for e in carry:
 			if e.get("tur") != "reja":
 				carry_out.append(e)
-			elif e.get("muhimlik") == "Majburiy":
+			elif e.get("muhimlik") == "Majburiy" and e.get("kategoriya") != "Moliyaviy":
 				k = e.get("modda") or e.get("nomi") or ""
 				if k in reja_jam:
 					reja_jam[k]["qolgan"] = flt(reja_jam[k]["qolgan"]) + flt(e.get("qolgan"))
