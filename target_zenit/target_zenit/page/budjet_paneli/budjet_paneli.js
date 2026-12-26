@@ -529,7 +529,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 					const aMi = m.turi === "Tushum" ? dd < 0 : dd > 0;
 					return (m.reja && muhimmi(m, dd) && aMi) || m.bog_yoq || (!m.reja && m.fakt > 0.009e6);
 				}).length;
-				const ochiq = holat.gOchiq[blok.gi] !== undefined ? holat.gOchiq[blok.gi] : qizil > 0;
+				const ochiq = holat.gOchiq[blok.gi] !== undefined ? holat.gOchiq[blok.gi] : false;
 				const foiz = reja ? Math.round(faktJ / reja * 100) : 0;
 				const farqR = Math.abs(disp) < 0.01e6 ? "#8a949d" : (disp > 0 ? "#B42318" : "#17632F");
 				return `<tr class="bp-grp" data-grp="${blok.gi}">
@@ -967,7 +967,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 				const reja = blok.rows.reduce((t, m) => t + m.reja, 0);
 				const faktJ = blok.rows.reduce((t, m) => t + m.fakt, 0);
 				const muammo = blok.rows.filter((m) => (m.reja && m.fakt > m.reja + 0.009e6) || (!m.reja && m.fakt > 0.009e6)).length;
-				const ochiq = holat.gOchiq[blok.gi] !== undefined ? holat.gOchiq[blok.gi] : muammo > 0;
+				const ochiq = holat.gOchiq[blok.gi] !== undefined ? holat.gOchiq[blok.gi] : false;
 				return `<tr class="bp-grp" data-grp="${blok.gi}">
 					<td class="l"><span class="bp-chev${ochiq ? " ochiq" : ""}">▸</span><b>${esc(blok.nom)}</b><span class="bp-note" style="margin-left:6px">${blok.rows.length}</span>${muammo ? `<span class="bp-chipst c-red" style="margin-left:7px">${muammo}</span>` : ""}</td>
 					<td class="num" style="font-weight:700">${mln(reja)}</td>
