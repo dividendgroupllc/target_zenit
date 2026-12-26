@@ -707,9 +707,14 @@ def _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, otgan_pro
 		#    bajarilmagani qarz EMAS — "Bajarilmadi" hisobotida ko'rinadi, xolos;
 		#  - o'tadigan reja ulushlari modda bo'yicha BITTAGA jamlanadi
 		#    (kunlik bo'laklar ro'yxatni bosib yubormasin).
-		# kunlik reja bo'laklari chegaradan O'TMAYDI — oy kamomadini quyidagi
-		# (ikkinchi) yo'l butun oy bo'yicha aniq hisoblaydi, dublikat bo'lmasin.
-		carry_out.extend(e for e in carry if e.get("tur") != "reja")
+		# Chegara qoidasi: so'rovlar va ALLAQACHON QARZ deb tan olingan reja
+		# yozuvlari (otgan_oy muhrlangan — oldingi oy kamomadi) o'taveradi,
+		# to'languncha yo'qolmaydi. SHU oyning ichki kunlik bo'laklari esa
+		# o'tmaydi — oy kamomadini quyidagi (ikkinchi) yo'l butun oy bo'yicha
+		# aniq hisoblaydi, dublikat bo'lmasin.
+		carry_out.extend(
+			e for e in carry if e.get("tur") != "reja" or e.get("otgan_oy")
+		)
 	# boshlanish kunidan OLDINGI kunlar — orqaga qarab fakt bilan to'ldiriladi
 	oldingi = []
 	open_keyingi = days[0]["open"] if days else flt(budjet.boshlangich_qoldiq)
