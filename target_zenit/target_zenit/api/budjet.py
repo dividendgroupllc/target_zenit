@@ -1127,6 +1127,13 @@ def get_panel(oy=None, kun=None):
 		"tasdiq_kutilmoqda": tasdiq_kutilmoqda,
 		"ceo_mi": _ceo_mi(),
 		"oy_yopilgan": oy_yopilgan,
+		"surilsin_map": {
+			r.nomi: 1 for r in frappe.get_all(
+				"Budjet Modda Katalogi", filters={"surilsin": 1}, fields=["nomi"])
+		},
+		"eski_qarzga": {
+			k: flt(v) for k, v in (fakt.get("eski_qarzga") or {}).items() if flt(v) > 0.009
+		},
 		"variance": {
 			"foiz": flt(frappe.db.get_single_value("Budjet Sozlamalari", "variance_foiz")) or 10,
 			"summa": flt(frappe.db.get_single_value("Budjet Sozlamalari", "variance_summa")) or 5_000_000,
@@ -1994,6 +2001,7 @@ def yillik_panel(yil=None):
 				"summa": flt(e.get("qolgan")),
 				"tur": e.get("tur"),
 				"modda": e.get("modda") or "",
+				"otgan_oy": str(e.get("otgan_oy") or ""),
 				"sorov": e["sorov"].name if e.get("sorov") is not None else None,
 			}
 			for e in carry
