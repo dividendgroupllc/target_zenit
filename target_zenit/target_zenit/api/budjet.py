@@ -504,6 +504,29 @@ def _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, otgan_pro
 		if q:
 			sorov_modda[q["name"]] = sorov_modda.get(q["name"], 0) + s.qolgan_uzs
 
+	# FIFO YOPISH (2026-12-27, Abdulloh): shu oyda to'langan pul AVVAL o'tgan
+	# oylardan surilgan o'sha modda qarzini yopadi (eng eskisidan), qolgani
+	# joriy oy rejasiga hisoblanadi. fakt["eski_qarzga"] — modda NOMI bo'yicha
+	# eski qarzlarga ketgan fakt; joriy oy hisob-kitoblarida fakt shu summaga
+	# kamaytirib olinadi (bitta pul ikki joyni yopmasin).
+	nomi_fakt = {}
+	for m in budjet.moddalar:
+		nomi_fakt[m.nomi] = nomi_fakt.get(m.nomi, 0) + flt(
+			fakt["modda_jami"].get(m.name, 0)
+		)
+	eski_qarzga = {}
+	for e in sorted(
+		[e for e in (oldingi_carry or []) if e.get("tur") == "reja"],
+		key=lambda x: str(x.get("otgan_oy") or ""),
+	):
+		nomi = e.get("modda") or e.get("nomi") or ""
+		mavjud = nomi_fakt.get(nomi, 0) - eski_qarzga.get(nomi, 0)
+		if mavjud <= 0.009:
+			continue
+		eski_qarzga[nomi] = eski_qarzga.get(nomi, 0) + min(mavjud, flt(e.get("qolgan")))
+	fakt["eski_qarzga"] = eski_qarzga
+	_sarf_qoldiq = dict(eski_qarzga)  # ulushda ishlatiladigan nusxa
+
 	# Reja taqsimoti: kirim — prognoz oqimi; chiqim — navbatga kiradigan ulushlar
 	reja_kirim = {}  # {kun: summa}
 	chiqim_ulush = {}  # {kun: [{modda, nomi, summa, muhimlik}]}
@@ -512,6 +535,11 @@ def _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, otgan_pro
 		fakt_jami = sum(
 			v for k, v in fakt["modda_kunlik"].get(m.name, {}).items() if k <= min(bugun, kunlar)
 		)
+		# eski qarzni yopgan qism joriy oy rejasini kamaytirmaydi
+		if _sarf_qoldiq.get(m.nomi):
+			yegani = min(fakt_jami, _sarf_qoldiq[m.nomi])
+			fakt_jami -= yegani
+			_sarf_qoldiq[m.nomi] -= yegani
 		if m.name in joylashuv and m.turi == "Chiqim":
 			# qo'lda joylashtirilgan kunlar: faqat kelgusi kunlar olinadi,
 			# ochiq so'rovlar xronologik tartibda ulushlardan ayiriladi
@@ -565,6 +593,18 @@ def _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, otgan_pro
 	days = []
 	bal = flt(budjet.boshlangich_qoldiq)
 	carry = [dict(e) for e in (oldingi_carry or [])]
+	# FIFO: yuqorida hisoblangan yopishlarni carry nusxalariga tatbiq etamiz
+	_yop = dict(eski_qarzga)
+	for e in sorted(
+		[e for e in carry if e.get("tur") == "reja"],
+		key=lambda x: str(x.get("otgan_oy") or ""),
+	):
+		nomi = e.get("modda") or e.get("nomi") or ""
+		if _yop.get(nomi, 0) > 0.009:
+			k = min(_yop[nomi], flt(e.get("qolgan")))
+			e["qolgan"] = flt(e.get("qolgan")) - k
+			_yop[nomi] -= k
+	carry = [e for e in carry if e.get("tur") != "reja" or flt(e.get("qolgan")) > 0.009]
 
 	for d in range(boshlanish_kuni, kunlar + 1):
 		sana_d = date(yil, oy_raqam, d)
@@ -1754,7 +1794,11 @@ def _oy_oqimi(oy, boshlangich=None, oldingi_carry=None):
 				continue
 			qoldi = (
 				flt(m.reja)
-				- flt(fakt["modda_jami"].get(m.name, 0))
+				- max(
+					0.0,
+					flt(fakt["modda_jami"].get(m.name, 0))
+					- flt((fakt.get("eski_qarzga") or {}).get(m.nomi, 0)),
+				)
 				- flt(sorov_qoldiq.get(m.name, 0))
 			)
 			if qoldi <= 0.009:
