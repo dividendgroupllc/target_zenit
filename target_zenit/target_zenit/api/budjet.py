@@ -1688,7 +1688,8 @@ def _oy_oqimi(oy, boshlangich=None, oldingi_carry=None):
 			k = frappe.db.get_value(
 				"Budjet Modda Katalogi", kod,
 				["nomi", "turi", "schyotlar", "kirim_turi", "party_turi", "kalit",
-				 "kassalar", "taqsimot_default", "sanalar"],
+				 "kassalar", "taqsimot_default", "sanalar", "muhimlik_default",
+				 "dds_kategoriya"],
 				as_dict=True,
 			)
 			if not k:
@@ -1696,6 +1697,7 @@ def _oy_oqimi(oy, boshlangich=None, oldingi_carry=None):
 			moddalar.append(frappe._dict(
 				name=kod, katalog=kod, nomi=k.nomi, turi=k.turi,
 				reja=limit, taqsimot=k.taqsimot_default or "Ish kunlariga teng",
+				muhimlik=k.muhimlik_default, kategoriya=k.dds_kategoriya,
 				sanalar=k.sanalar, schyotlar=k.schyotlar, kirim_turi=k.kirim_turi,
 				party_turi=k.party_turi, kalit=k.kalit, kassalar=k.kassalar,
 			))
