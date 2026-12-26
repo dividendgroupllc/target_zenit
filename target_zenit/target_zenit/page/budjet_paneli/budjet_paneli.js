@@ -528,22 +528,31 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			const qolgan = rows.filter((m) => kodGuruh[m.katalog] === undefined);
 			if (qolgan.length) bloklar.push({ gi: 90, nom: "Boshqa", rows: qolgan });
 			return bloklar.map((blok) => {
+				const EQ = holat.data.eski_qarzga || {};
+				const SM = holat.data.surilsin_map || {};
 				const reja = blok.rows.reduce((a, m) => a + m.reja, 0);
-				const faktJ = blok.rows.reduce((a, m) => a + m.fakt, 0);
+				// guruh fakti ham EFFEKTIV: eski qarzga ketgani chiqariladi
+				const faktJ = blok.rows.reduce((a, m) => a + (m.fakt - (EQ[m.nomi] || 0)), 0);
+				const eqJ = blok.rows.reduce((a, m) => a + (EQ[m.nomi] || 0), 0);
 				const disp = faktJ - reja;
 				const qizil = blok.rows.filter((m) => {
-					const dd = m.fakt - m.reja;
-					const aMi = m.turi === "Tushum" ? dd < 0 : dd > 0;
-					return (m.reja && muhimmi(m, dd) && aMi) || m.bog_yoq || (!m.reja && m.fakt > 0.009e6);
+					const fe = m.fakt - (EQ[m.nomi] || 0);
+					const dd = fe - m.reja;
+					const aMi = m.turi === "Tushum" ? dd < 0 : (dd > 0 || (SM[m.nomi] && dd < -0.01e6));
+					const mh = (m.reja && muhimmi(m, dd)) || (SM[m.nomi] && dd < -0.01e6);
+					return (mh && aMi) || m.bog_yoq || (!m.reja && fe > 0.009e6);
 				}).length;
 				const ochiq = holat.gOchiq[blok.gi] !== undefined ? holat.gOchiq[blok.gi] : false;
 				const foiz = reja ? Math.round(faktJ / reja * 100) : 0;
-				const farqR = Math.abs(disp) < 0.01e6 ? "#8a949d" : (disp > 0 ? "#B42318" : "#17632F");
+				// guruhda shartnomaviy kamomad bo'lsa — bu qarz (qizil, A)
+				const guruhQarz = blok.rows.some((m) => SM[m.nomi] && (m.fakt - (EQ[m.nomi] || 0)) < m.reja - 0.01e6);
+				const farqR = Math.abs(disp) < 0.01e6 ? "#8a949d" : ((disp > 0 || guruhQarz) ? "#B42318" : "#17632F");
+				const harf = disp > 0 ? " A" : (guruhQarz ? " A" : " F");
 				return `<tr class="bp-grp" data-grp="${blok.gi}">
 					<td class="l"><span class="bp-chev${ochiq ? " ochiq" : ""}">▸</span><b>${esc(blok.nom)}</b><span class="bp-note" style="margin-left:6px">${blok.rows.length}</span>${qizil ? `<span class="bp-chipst c-red" style="margin-left:7px">${qizil}</span>` : ""}</td>
 					<td class="num" style="font-weight:700">${mln(reja)}</td>
-					<td class="num" style="font-weight:700">${mln(faktJ)}</td>
-					<td class="num" style="font-weight:600;color:${farqR}">${Math.abs(disp) < 0.01e6 ? "0" : mlnS(disp) + (disp > 0 ? " A" : " F")}</td>
+					<td class="num" style="font-weight:700">${mln(faktJ)}${eqJ > 0.01e6 ? `<div class="bp-note" style="font-size:10px;color:#17632F;font-weight:400">+ eski qarzga: ${mln(eqJ)}</div>` : ""}</td>
+					<td class="num" style="font-weight:600;color:${farqR}">${Math.abs(disp) < 0.01e6 ? "0" : mlnS(disp) + harf}</td>
 					${holat.batafsil ? "<td></td>" : ""}
 					<td class="l"><span class="num" style="font-size:11.5px;font-weight:600">${foiz}%</span></td>
 				</tr>` + (ochiq ? blok.rows.map(qator).join("") : "");
@@ -950,13 +959,17 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 				v: mln(v.summa),
 			})));
 
+		const eqY = x.eski_qarzga || {};
+		const smY = (holat.yil_data && holat.yil_data.surilsin_map) || {};
 		const moddaQator = (m) => {
-			const farq = m.reja - m.fakt;
-			const yomon = m.turi === "Tushum" ? farq > 0 : farq < 0;
+			const fe = m.fakt - (eqY[m.nomi] || 0);
+			const farq = m.reja - fe;
+			const qarz = smY[m.nomi] && fe < m.reja - 0.01e6;
+			const yomon = m.turi === "Tushum" ? farq > 0 : (farq < 0 || qarz);
 			return `<tr>
-				<td class="l">${esc(m.nomi)}${m.reja < 0.009 && m.fakt > 0.009 ? ' <span class="bp-chipst c-red">rejada yo\'q</span>' : ""}</td>
+				<td class="l">${esc(m.nomi)}${m.reja < 0.009 && fe > 0.009 ? ' <span class="bp-chipst c-red">rejada yo\'q</span>' : ""}${qarz ? ' <span class="bp-chipst c-red">qarzga o\'tdi</span>' : ""}</td>
 				<td class="num">${m.reja ? mln(m.reja) : "—"}</td>
-				<td class="num">${mln(m.fakt)}</td>
+				<td class="num">${mln(fe)}${eqY[m.nomi] ? `<div class="bp-note" style="font-size:10px;color:#17632F">+ eski qarzga: ${mln(eqY[m.nomi])}</div>` : ""}</td>
 				<td class="num" style="color:${m.reja ? (yomon ? "#B42318" : "#17632F") : "inherit"}">${m.reja ? mln(farq) : "—"}</td>
 			</tr>`;
 		};
@@ -984,8 +997,11 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			if (qolgan.length) bloklar.push({ gi: 90, nom: "Boshqa", rows: qolgan });
 			return bloklar.map((blok) => {
 				const reja = blok.rows.reduce((t, m) => t + m.reja, 0);
-				const faktJ = blok.rows.reduce((t, m) => t + effFakt(m), 0);
-				const muammo = blok.rows.filter((m) => (m.reja && m.fakt > m.reja + 0.009e6) || (!m.reja && m.fakt > 0.009e6)).length;
+				const faktJ = blok.rows.reduce((t, m) => t + (m.fakt - (eqY[m.nomi] || 0)), 0);
+				const muammo = blok.rows.filter((m) => {
+					const fe = m.fakt - (eqY[m.nomi] || 0);
+					return (m.reja && fe > m.reja + 0.009e6) || (!m.reja && fe > 0.009e6) || (smY[m.nomi] && fe < m.reja - 0.01e6);
+				}).length;
 				const ochiq = holat.gOchiq[blok.gi] !== undefined ? holat.gOchiq[blok.gi] : false;
 				return `<tr class="bp-grp" data-grp="${blok.gi}">
 					<td class="l"><span class="bp-chev${ochiq ? " ochiq" : ""}">▸</span><b>${esc(blok.nom)}</b><span class="bp-note" style="margin-left:6px">${blok.rows.length}</span>${muammo ? `<span class="bp-chipst c-red" style="margin-left:7px">${muammo}</span>` : ""}</td>

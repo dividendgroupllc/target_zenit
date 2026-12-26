@@ -2033,6 +2033,10 @@ def yillik_panel(yil=None):
 				"oshgan": oshgan,
 				"bajarilmagan": bajarilmagan,
 				"boglanmagan_chiqim": taq["chiqim"],
+				"eski_qarzga": {
+					k: flt(v) for k, v in (fakt.get("eski_qarzga") or {}).items()
+					if flt(v) > 0.009
+				},
 				"bekor": bekorlar.get(oy, []),
 				"virement": viremenlar.get(oy, []),
 				"budjet_bor": r["manba"] == "budjet",
@@ -2048,6 +2052,10 @@ def yillik_panel(yil=None):
 	return {
 		"yil": yil,
 		"yillar": yillar,
+		"surilsin_map": {
+			r.nomi: 1 for r in frappe.get_all(
+				"Budjet Modda Katalogi", filters={"surilsin": 1}, fields=["nomi"])
+		},
 		# modda nomi -> kod (yil ekranida surilganlarni guruhlash uchun)
 		"modda_kod": {
 			r.nomi: r.kod
