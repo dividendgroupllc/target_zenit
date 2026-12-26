@@ -1739,12 +1739,20 @@ def _oy_oqimi(oy, boshlangich=None, oldingi_carry=None):
 		for sr in sorovlar:
 			if sr.transaction_type == "Расход" and sr.get("modda"):
 				sorov_qoldiq[sr.modda] = sorov_qoldiq.get(sr.modda, 0) + sr.qolgan_uzs
-		# bajarilmagan REJA ham suriladi: oyda to'lanmagan xarajat yo'qolmaydi,
-		# keyingi oy to'lanishi kerak. «Bir martalik» modda bundan mustasno —
-		# u faqat aniq to'lov so'rovi bilan to'lanadi.
+		# QOIDA (2026-12-27, Abdulloh): bajarilmagan rejadan faqat HAQIQIY
+		# MAJBURIYAT suriladi — Majburiy va Moliyaviy bo'lmagan moddalar
+		# (ijara, oylik, soliq to'lanmagani — qarz). Qolganlari (oziq-ovqat,
+		# tadbir, xo'jalik...) rejadan kam sarflansa — bu TEJALGANI, qarz emas:
+		# «Bajarilmadi» hisobotida ko'rinadi va o'chadi. Moliyaviy (overdraft,
+		# kredit) oqimlari bank jadvali bilan boshqariladi — ular ham surilmaydi
+		# (fakti dvigatelda alohida hisobda bo'lgani uchun doim 0 ko'rinadi).
 		muhimlik_map = _plan_muhimlik(budjet)
 		for m in budjet.moddalar:
 			if m.turi != "Chiqim" or (m.taqsimot or "") == "Bir martalik":
+				continue
+			if (muhimlik_map.get(m.name) or "Suriladigan") != "Majburiy":
+				continue
+			if (m.get("kategoriya") or "Operatsion") == "Moliyaviy":
 				continue
 			qoldi = (
 				flt(m.reja)
