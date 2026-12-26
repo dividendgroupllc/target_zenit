@@ -707,17 +707,9 @@ def _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, otgan_pro
 		#    bajarilmagani qarz EMAS — "Bajarilmadi" hisobotida ko'rinadi, xolos;
 		#  - o'tadigan reja ulushlari modda bo'yicha BITTAGA jamlanadi
 		#    (kunlik bo'laklar ro'yxatni bosib yubormasin).
-		reja_jam = {}
-		for e in carry:
-			if e.get("tur") != "reja":
-				carry_out.append(e)
-			elif e.get("muhimlik") == "Majburiy" and e.get("kategoriya") != "Moliyaviy":
-				k = e.get("modda") or e.get("nomi") or ""
-				if k in reja_jam:
-					reja_jam[k]["qolgan"] = flt(reja_jam[k]["qolgan"]) + flt(e.get("qolgan"))
-				else:
-					reja_jam[k] = dict(e)
-		carry_out.extend(reja_jam.values())
+		# kunlik reja bo'laklari chegaradan O'TMAYDI — oy kamomadini quyidagi
+		# (ikkinchi) yo'l butun oy bo'yicha aniq hisoblaydi, dublikat bo'lmasin.
+		carry_out.extend(e for e in carry if e.get("tur") != "reja")
 	# boshlanish kunidan OLDINGI kunlar — orqaga qarab fakt bilan to'ldiriladi
 	oldingi = []
 	open_keyingi = days[0]["open"] if days else flt(budjet.boshlangich_qoldiq)
@@ -1752,9 +1744,8 @@ def _oy_oqimi(oy, boshlangich=None, oldingi_carry=None):
 		for m in budjet.moddalar:
 			if m.turi != "Chiqim" or (m.taqsimot or "") == "Bir martalik":
 				continue
-			if (muhimlik_map.get(m.name) or "Suriladigan") != "Majburiy":
-				continue
-			if (m.get("kategoriya") or "Operatsion") == "Moliyaviy":
+			# faqat katalogda "to'lanmasa qarz" deb belgilangan moddalar suriladi
+			if not frappe.db.get_value("Budjet Modda Katalogi", m.get("katalog"), "surilsin"):
 				continue
 			qoldi = (
 				flt(m.reja)

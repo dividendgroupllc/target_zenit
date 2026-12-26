@@ -25,6 +25,7 @@
   "section_break_taqsimot",
   "taqsimot_default",
   "muhimlik_default",
+  "surilsin",
   "column_break_4",
   "sanalar",
   "section_break_izoh",
@@ -150,6 +151,13 @@
    "fieldtype": "Select",
    "label": "Reja ulushi muhimligi",
    "options": "Majburiy\nMuddatli\nSuriladigan"
+  },
+  {
+   "default": "0",
+   "description": "Faqat shartnomaviy majburiyatlar uchun (oylik, ijara, soliq): rejasi bajarilmasa keyingi oyga QARZ bo'lib o'tadi. Sarf moddalarida (oziq-ovqat...) belgilanmaydi — tejalgani qarz emas.",
+   "fieldname": "surilsin",
+   "fieldtype": "Check",
+   "label": "To'lanmasa qarz bo'lib suriladi"
   },
   {
    "fieldname": "column_break_4",
