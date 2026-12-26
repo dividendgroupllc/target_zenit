@@ -916,23 +916,49 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		};
 		const tushum = x.moddalar.filter((m) => m.turi === "Tushum");
 		const chiqim = x.moddalar.filter((m) => m.turi === "Chiqim");
-		const jadval = x.moddalar.length ? `
-			<div class="bp-card bp-scroll">
+		// tushum chapda, chiqim o'ngda — Reja-Fakt ekrani bilan bir xil til
+		const tomonCard = (tomon, rows, reja, fakt, renderer) => {
+			const rang = tomon === "Tushum" ? "#1366AE" : "#C2410C";
+			return `<div class="bp-card bp-scroll">
+				<div style="display:flex;justify-content:space-between;align-items:baseline;padding:11px 16px 8px;border-bottom:2px solid ${rang}">
+					<div style="font-weight:700;letter-spacing:.04em;color:${rang}">${tomon === "Tushum" ? "TUSHUM" : "CHIQIM"}</div>
+					<div class="num" style="font-size:12px"><b>${mln(fakt)}</b> / ${mln(reja)} mln</div>
+				</div>
 				<table class="bp-table">
-					<thead><tr><th>Modda</th><th>Reja${x.manba === "limit" ? " (yillik limit)" : ""}</th><th>Fakt</th><th>Farq</th></tr></thead>
-					<tbody>
-						<tr class="sec"><td class="l" style="color:#1366AE">TUSHUM</td><td class="num">${mln(x.reja_kirim)}</td><td class="num">${mln(x.fakt_kirim)}</td><td></td></tr>
-						${tushum.map(moddaQator).join("")}
-						<tr class="sec"><td class="l" style="color:#C2410C">CHIQIM</td><td class="num">${mln(x.reja_chiqim)}</td><td class="num">${mln(x.fakt_chiqim)}</td><td></td></tr>
-						${chiqim.map(moddaQator).join("")}
-					</tbody>
+					<thead><tr><th style="text-align:left">Modda</th><th>Reja${x.manba === "limit" ? " (limit)" : ""}</th><th>Fakt</th><th>Farq</th></tr></thead>
+					<tbody>${renderer ? renderer(rows) : rows.map(moddaQator).join("")}</tbody>
 				</table>
+			</div>`;
+		};
+		// chiqim — boshqa ekranlar bilan bir xil 9 guruh (ochish-yopish xotirasi umumiy)
+		const guruhChiqimY = (rows) => {
+			const bloklar = GURUH.map((g, gi) => ({ gi, nom: g.nom, rows: rows.filter((m) => kodGuruh[m.katalog] === gi) }))
+				.filter((b) => b.rows.length);
+			const qolgan = rows.filter((m) => kodGuruh[m.katalog] === undefined);
+			if (qolgan.length) bloklar.push({ gi: 90, nom: "Boshqa", rows: qolgan });
+			return bloklar.map((blok) => {
+				const reja = blok.rows.reduce((t, m) => t + m.reja, 0);
+				const faktJ = blok.rows.reduce((t, m) => t + m.fakt, 0);
+				const muammo = blok.rows.filter((m) => (m.reja && m.fakt > m.reja + 0.009e6) || (!m.reja && m.fakt > 0.009e6)).length;
+				const ochiq = holat.gOchiq[blok.gi] !== undefined ? holat.gOchiq[blok.gi] : muammo > 0;
+				return `<tr class="bp-grp" data-grp="${blok.gi}">
+					<td class="l"><span class="bp-chev${ochiq ? " ochiq" : ""}">▸</span><b>${esc(blok.nom)}</b><span class="bp-note" style="margin-left:6px">${blok.rows.length}</span>${muammo ? `<span class="bp-chipst c-red" style="margin-left:7px">${muammo}</span>` : ""}</td>
+					<td class="num" style="font-weight:700">${mln(reja)}</td>
+					<td class="num" style="font-weight:700">${mln(faktJ)}</td>
+					<td class="num" style="font-weight:600;color:${reja - faktJ < 0 ? "#B42318" : "#17632F"}">${reja ? mln(reja - faktJ) : ""}</td>
+				</tr>` + (ochiq ? blok.rows.map(moddaQator).join("") : "");
+			}).join("");
+		};
+		const jadval = x.moddalar.length ? `
+			<div class="bp-fx" style="margin-bottom:16px">
+				${tomonCard("Tushum", tushum, x.reja_kirim, x.fakt_kirim)}
+				${tomonCard("Chiqim", chiqim, x.reja_chiqim, x.fakt_chiqim, guruhChiqimY)}
 			</div>`
-			: `<div class="bp-card bp-pad bp-note">${__("Bu oyga reja yo'q — faqat fakt ko'rsatilgan. Yillik budjet tasdiqlansa yoki oylik reja tuzilsa, reja ustuni to'ladi.")}</div>`;
+			: `<div class="bp-card bp-pad bp-note" style="margin-bottom:16px">${__("Bu oyga reja yo'q — faqat fakt ko'rsatilgan. Yillik budjet tasdiqlansa yoki oylik reja tuzilsa, reja ustuni to'ladi.")}</div>`;
 
 		return `${nav}${kpi}
-		<div class="bp-g2m">
-			${jadval}
+		${jadval}
+		<div class="bp-g2m" style="grid-template-columns:1fr">
 			<div class="bp-card bp-pad">
 				<div class="bp-h3" style="margin-bottom:12px">Oy davomidagi o'zgarishlar</div>
 				${ozgarishlar || `<div class="bp-note">${__("Bu oyda rejadan chetlanish yo'q.")}</div>`}
@@ -969,6 +995,11 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 	}
 
 	function yilUla() {
+		$joy.find(".bp-grp").on("click", function (e) {
+			if ($(e.target).closest("a").length) return;
+			holat.gOchiq[$(this).attr("data-grp")] = !$(this).find(".bp-chev").hasClass("ochiq");
+			chiz();
+		});
 		$joy.find("[data-ym]").on("click", function () {
 			holat.yil_oy = $(this).attr("data-ym");
 			chiz();
