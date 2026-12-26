@@ -457,8 +457,10 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		// --- modda qatori ---
 		const qator = (m) => {
 			const disp = m.fakt - m.reja; // kursdagidek: Variance = Actual − Budget
-			const aMi = m.turi === "Tushum" ? disp < 0 : disp > 0; // Adverse?
-			const muhim = m.reja ? muhimmi(m, disp) : false;
+			// shartnomaviy (surilsin) moddada kam to'lov — tejamkorlik EMAS, qarz
+			const qarzModda = holat.data.surilsin_map && holat.data.surilsin_map[m.nomi];
+			const aMi = m.turi === "Tushum" ? disp < 0 : (disp > 0 || (qarzModda && disp < -0.01e6));
+			const muhim = (m.reja ? muhimmi(m, disp) : false) || (qarzModda && disp < -0.01e6);
 			const nol = Math.abs(disp) < 0.01e6;
 			let farqHtml;
 			if (!m.reja) farqHtml = '<span style="color:#8a949d">—</span>';
@@ -477,10 +479,10 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			return `<tr${ochiladi ? ` data-acc="${esc(m.name)}" style="cursor:pointer"` : ""}>
 				<td class="l">${esc(m.nomi)}${bogIzoh(m)}</td>
 				<td class="num">${m.reja ? mln(m.reja) : '<span style="color:#B42318">—</span>'}</td>
-				<td class="num">${mln(m.fakt)}</td>
+				<td class="num">${mln(m.fakt)}${holat.data.eski_qarzga && holat.data.eski_qarzga[m.nomi] ? `<div class="bp-note" style="font-size:10px;color:#9a5b00">↩ eski qarzga: ${mln(holat.data.eski_qarzga[m.nomi])}</div>` : ""}</td>
 				<td class="num">${farqHtml}</td>
 				${mavjudTd}
-				<td class="l">${holatV3(m, muhim, aMi, disp)}</td>
+				<td class="l">${qarzModda && disp < -0.01e6 ? '<span class="bp-chipst c-red">qarzga o\'tdi</span>' : holatV3(m, muhim, aMi, disp)}</td>
 			</tr>${kesimQator(m)}`;
 		};
 
@@ -893,12 +895,20 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			const ichki = guruhlar.map((g) => {
 				const gs = g.rows.reduce((t, r) => t + r.summa, 0);
 				const ochiq = !!holat.srG[g.gi];
+				const jam = {};
+				g.rows.forEach((r) => {
+					const kk = (r.modda || r.nomi) + "|" + r.tur;
+					if (!jam[kk]) jam[kk] = { nomi: r.modda || r.nomi, tur: r.tur, summa: 0, oylar: {} };
+					jam[kk].summa += r.summa;
+					if (r.otgan_oy) jam[kk].oylar[r.otgan_oy] = 1;
+				});
+				const jqat = Object.values(jam);
 				return `<div data-srg="${g.gi}" style="display:flex;justify-content:space-between;gap:12px;font-size:12.5px;padding:6px 2px;border-bottom:1px solid var(--border-color,#f1f3f5);cursor:pointer">
 					<span><span class="bp-chev${ochiq ? " ochiq" : ""}">▸</span><b>${esc(g.nom)}</b> <span class="bp-note">${g.rows.length} ta</span></span>
 					<b class="num" style="color:#9A5B00;white-space:nowrap">${mln(gs)}</b>
-				</div>` + (ochiq ? g.rows.map((r) => `
+				</div>` + (ochiq ? jqat.map((r) => `
 					<div style="display:flex;justify-content:space-between;gap:12px;font-size:12px;padding:4px 2px 4px 26px;border-bottom:1px dashed var(--border-color,#f4f6f8)">
-						<span>${esc(r.nomi)}${r.tur === "reja" ? ' <span class="bp-chipst c-gray">reja</span>' : ' <span class="bp-chipst" style="background:#e8f1fa;color:#1366ae">so&#39;rov</span>'}</span>
+						<span>${esc(r.nomi)}${Object.keys(r.oylar).length > 1 ? ` <span class="bp-note">· ${Object.keys(r.oylar).length} oy</span>` : ""}${r.tur === "reja" ? ' <span class="bp-chipst c-gray">reja</span>' : ' <span class="bp-chipst" style="background:#e8f1fa;color:#1366ae">so&#39;rov</span>'}</span>
 						<span class="num" style="white-space:nowrap">${mln(r.summa)}</span>
 					</div>`).join("") : "");
 			}).join("");
