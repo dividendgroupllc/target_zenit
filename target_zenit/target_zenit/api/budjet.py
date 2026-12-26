@@ -698,7 +698,24 @@ def _kunlar_engine(budjet, fakt, sorovlar, bugun, kunlar, ish_kunlari, otgan_pro
 		bal = avail
 		carry = next_carry
 	if carry_out is not None:
-		carry_out.extend(carry)
+		# OY CHEGARASI QOIDASI (2026-12-26, Abdulloh):
+		#  - so'rovlar (tasdiqlangan to'lovlar) — to'liq keyingi oyga o'tadi;
+		#  - reja ulushlaridan faqat MAJBURIY moddalarniki o'tadi (oylik, ijara,
+		#    soliq) — bular to'lanmagani chin qarz. Muddatli/Suriladigan rejaning
+		#    bajarilmagani qarz EMAS — "Bajarilmadi" hisobotida ko'rinadi, xolos;
+		#  - o'tadigan reja ulushlari modda bo'yicha BITTAGA jamlanadi
+		#    (kunlik bo'laklar ro'yxatni bosib yubormasin).
+		reja_jam = {}
+		for e in carry:
+			if e.get("tur") != "reja":
+				carry_out.append(e)
+			elif e.get("muhimlik") == "Majburiy":
+				k = e.get("modda") or e.get("nomi") or ""
+				if k in reja_jam:
+					reja_jam[k]["qolgan"] = flt(reja_jam[k]["qolgan"]) + flt(e.get("qolgan"))
+				else:
+					reja_jam[k] = dict(e)
+		carry_out.extend(reja_jam.values())
 	# boshlanish kunidan OLDINGI kunlar — orqaga qarab fakt bilan to'ldiriladi
 	oldingi = []
 	open_keyingi = days[0]["open"] if days else flt(budjet.boshlangich_qoldiq)
@@ -1924,6 +1941,7 @@ def yillik_panel(yil=None):
 				"nomi": e.get("nomi") or "",
 				"summa": flt(e.get("qolgan")),
 				"tur": e.get("tur"),
+				"modda": e.get("modda") or "",
 				"sorov": e["sorov"].name if e.get("sorov") is not None else None,
 			}
 			for e in carry
@@ -1970,6 +1988,11 @@ def yillik_panel(yil=None):
 	return {
 		"yil": yil,
 		"yillar": yillar,
+		# modda nomi -> kod (yil ekranida surilganlarni guruhlash uchun)
+		"modda_kod": {
+			r.nomi: r.kod
+			for r in frappe.get_all("Budjet Modda Katalogi", fields=["nomi", "kod"])
+		},
 		"davr": f"{oylar[0]} … {oylar[-1]}",
 		"boshlangich_manba": boshlangich_manba,
 		"oylar": oy_natija,

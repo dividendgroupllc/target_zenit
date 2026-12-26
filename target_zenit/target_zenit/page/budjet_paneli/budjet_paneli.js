@@ -18,6 +18,8 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		view: "fakt", // reja | fakt | kunlik | kassir | yil
 		batafsil: false, // reja-fakt: kengaytirilgan ustunlar
 		gOchiq: {}, // chiqim guruhlari ochiq/yopiq
+		srOchiq: false, // yil: surilganlar bloki ochiqmi
+		srG: {}, // yil: surilgan guruhlar ochiq/yopiq
 		kun: null, // kalendar tanlangan kun
 		data: null,
 		yil: null, // moliya yili boshi (serverdan keladi)
@@ -878,13 +880,38 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 					</div>`).join("")}</div>
 			</div>` : "";
 
+		// surilganlar: JAMI -> guruhlar -> elementlar (uch qavatli akkordeon)
+		const surilganY = () => {
+			const items = x.surilgan_kirdi || [];
+			if (!items.length) return "";
+			const jami = items.reduce((t, r) => t + r.summa, 0);
+			const mk = holat.yil_data.modda_kod || {};
+			const guruhlar = GURUH.map((g, gi) => ({ gi, nom: g.nom, rows: items.filter((r) => kodGuruh[mk[r.modda]] === gi) }))
+				.filter((g) => g.rows.length);
+			const qolgan = items.filter((r) => kodGuruh[mk[r.modda]] === undefined);
+			if (qolgan.length) guruhlar.push({ gi: 90, nom: "Boshqa", rows: qolgan });
+			const ichki = guruhlar.map((g) => {
+				const gs = g.rows.reduce((t, r) => t + r.summa, 0);
+				const ochiq = !!holat.srG[g.gi];
+				return `<div data-srg="${g.gi}" style="display:flex;justify-content:space-between;gap:12px;font-size:12.5px;padding:6px 2px;border-bottom:1px solid var(--border-color,#f1f3f5);cursor:pointer">
+					<span><span class="bp-chev${ochiq ? " ochiq" : ""}">▸</span><b>${esc(g.nom)}</b> <span class="bp-note">${g.rows.length} ta</span></span>
+					<b class="num" style="color:#9A5B00;white-space:nowrap">${mln(gs)}</b>
+				</div>` + (ochiq ? g.rows.map((r) => `
+					<div style="display:flex;justify-content:space-between;gap:12px;font-size:12px;padding:4px 2px 4px 26px;border-bottom:1px dashed var(--border-color,#f4f6f8)">
+						<span>${esc(r.nomi)}${r.tur === "reja" ? ' <span class="bp-chipst c-gray">reja</span>' : ' <span class="bp-chipst" style="background:#e8f1fa;color:#1366ae">so&#39;rov</span>'}</span>
+						<span class="num" style="white-space:nowrap">${mln(r.summa)}</span>
+					</div>`).join("") : "");
+			}).join("");
+			return `<div style="margin-bottom:14px">
+				<div data-sr style="display:flex;justify-content:space-between;gap:12px;cursor:pointer;padding:6px 2px;border-bottom:2px solid #e9d9b8">
+					<span style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#9A5B00"><span class="bp-chev${holat.srOchiq ? " ochiq" : ""}">▸</span>O'tgan oydan surilgan · ${items.length} ta</span>
+					<b class="num" style="color:#9A5B00">${mln(jami)}</b>
+				</div>
+				${holat.srOchiq ? `<div style="margin-top:4px">${ichki}</div>` : ""}
+			</div>`;
+		};
 		const ozgarishlar =
-			blok("O'tgan oydan surilgan", "#9A5B00", x.surilgan_kirdi.map((r) => ({
-				l: esc(r.nomi) + (r.tur === "reja"
-					? ' <span class="bp-chipst c-gray">reja</span>'
-					: ' <span class="bp-chipst" style="background:#e8f1fa;color:#1366ae">so&#39;rov</span>'),
-				v: mln(r.summa),
-			})))
+			surilganY()
 			+ blok("Kutilmagan — rejada yo'q edi", "#B42318", x.kutilmagan.map((m) => ({
 				l: esc(m.nomi), v: mln(m.fakt),
 			})).concat(x.boglanmagan_chiqim > 0.01e6
@@ -995,6 +1022,16 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 	}
 
 	function yilUla() {
+		$joy.find("[data-sr]").on("click", function () {
+			holat.srOchiq = !holat.srOchiq;
+			chiz();
+		});
+		$joy.find("[data-srg]").on("click", function (e) {
+			e.stopPropagation();
+			const g = $(this).attr("data-srg");
+			holat.srG[g] = !holat.srG[g];
+			chiz();
+		});
 		$joy.find(".bp-grp").on("click", function (e) {
 			if ($(e.target).closest("a").length) return;
 			holat.gOchiq[$(this).attr("data-grp")] = !$(this).find(".bp-chev").hasClass("ochiq");
