@@ -573,11 +573,10 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 				</div>
 				<table class="bp-table">
 					<thead><tr><th style="text-align:left">Modda</th><th>Reja</th><th>Fakt</th><th>Farq</th>${holat.batafsil ? "<th>Mavjud</th>" : ""}<th style="text-align:left">Holat</th></tr></thead>
-					<tbody>${tomon === "Chiqim" ? (() => {
+					<tbody>${tomon === "Chiqim" ? guruhQatorlar(rows) : katQatorlar(rows)}${taqsQator(tomon)}${tomon === "Chiqim" ? (() => {
 						const eq = Object.values(holat.data.eski_qarzga || {}).reduce((t, v) => t + v, 0);
-						const eqRow = eq > 0.01e6 ? `<tr><td class="l" style="color:#17632F;font-weight:600">↩ O'tgan oylar qarzlari yopildi (FIFO)</td><td class="num">—</td><td class="num" style="font-weight:700;color:#17632F">${mln(eq)}</td><td></td>${holat.batafsil ? "<td></td>" : ""}<td class="l"><span class="bp-chipst c-ok">qarz yopildi</span></td></tr>` : "";
-						return eqRow + guruhQatorlar(rows);
-					})() : katQatorlar(rows)}${taqsQator(tomon)}</tbody>
+						return eq > 0.01e6 ? `<tr><td class="l" style="color:#17632F;font-weight:600">↩ O'tgan oylar qarzlari yopildi (FIFO)</td><td class="num">—</td><td class="num" style="font-weight:700;color:#17632F">${mln(eq)}</td><td></td>${holat.batafsil ? "<td></td>" : ""}<td class="l"><span class="bp-chipst c-ok">qarz yopildi</span></td></tr>` : "";
+					})() : ""}</tbody>
 				</table>
 			</div>`;
 		};
