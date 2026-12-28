@@ -698,6 +698,21 @@ frappe.ui.form.on("Kassa", {
 
     party: function(frm) {
         if (frm.doc.party && frm.doc.party_type) {
+            // Xodim tanlansa — lavozimiga qarab ish haqi schyoti AVTO taklif
+            // qilinadi (X1/X2/X3 katalog bog'lamidan); kassir o'zgartira oladi
+            if (frm.doc.party_type === "Employee"
+                && frm.doc.transaction_type === "Расход"
+                && !frm.doc.expense_account) {
+                frappe.call({
+                    method: "target_zenit.target_zenit.doctype.kassa.kassa.xodim_ish_haqi_schyoti",
+                    args: { employee: frm.doc.party },
+                    callback(r) {
+                        if (r.message && r.message.schyot && !frm.doc.expense_account) {
+                            frm.set_value("expense_account", r.message.schyot);
+                        }
+                    },
+                });
+            }
             let name_field = get_party_name_field(frm.doc.party_type);
             if (name_field) {
                 frappe.db.get_value(frm.doc.party_type, frm.doc.party, name_field, function(r) {

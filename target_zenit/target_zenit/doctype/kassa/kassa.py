@@ -1548,6 +1548,35 @@ def _expense_scope(company, expense_group=None):
 
 
 @frappe.whitelist()
+def xodim_ish_haqi_schyoti(employee):
+	"""Xodim LAVOZIMIga qarab ish haqi schyotini taklif qilish (default).
+
+	Schyotlar katalogdan olinadi (X1/X2/X3 bog'lamlari — bitta haqiqat manbasi).
+	Lavozim tasniflanmasa — bo'sh: kassir o'zi tanlaydi. Kassir har doim
+	o'zgartira oladi — bu faqat taklif.
+	"""
+	if not employee or not frappe.db.exists("Employee", employee):
+		return None
+	lavozim = (frappe.db.get_value("Employee", employee, "designation") or "").lower()
+	if not lavozim:
+		return None
+	TEXNIK = ("oshpaz", "tozalik", "farrosh", "qorovul", "qo\u2019riqchi", "qo'riqchi",
+			  "bog'bon", "bogbon", "komendant", "santexnik", "elektrik", "vaqtinchalik",
+			  "yotoqxona")
+	PEDAGOG = ("teacher", "tutor", "tyutor", "o'qituvchi", "oqituvchi", "ustoz",
+			   "education", "pre school", "murabbiy", "coach", "sat ", "zavuch_emas")
+	if any(k in lavozim for k in TEXNIK):
+		kod = "X3"
+	elif any(k in lavozim for k in PEDAGOG) or lavozim.startswith("sat"):
+		kod = "X1"
+	else:
+		kod = "X2"  # qolgan hammasi — ma'muriy
+	schyotlar = frappe.db.get_value("Budjet Modda Katalogi", {"kod": kod}, "schyotlar") or ""
+	birinchi = next((q.strip() for q in schyotlar.splitlines() if q.strip()), None)
+	return {"schyot": birinchi, "kod": kod}
+
+
+@frappe.whitelist()
 @frappe.validate_and_sanitize_search_inputs
 def get_expense_accounts(doctype, txt, searchfield, start, page_len, filters):
     """Tanlangan xarajat papkasi ichidagi leaf account'lar."""
