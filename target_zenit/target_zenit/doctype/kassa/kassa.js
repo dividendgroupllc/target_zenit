@@ -665,14 +665,18 @@ frappe.ui.form.on("Kassa", {
             frm.doc.party_type === "Customer" ? "O'quv to'lovi" : "");
         load_nachisleniya(frm);
 
+        // SIYOSAT (2026-12-28): Расходда schyot — Customer (qaytim) va
+        // Shareholder/Дивиденд (moliyaviy) dan TASHQARI hammada majburiy:
+        // Employee oyligi ham schyot bilan (Ish haqi — pedagogik/admin/oshxona)
+        const schyotKerak = frm.doc.transaction_type === "Расход"
+            && !["Customer", "Shareholder"].includes(frm.doc.party_type)
+            && !isLegacyDividendPartyType(frm.doc.party_type);
+        frm.set_df_property("expense_account", "reqd", schyotKerak ? 1 : 0);
         if (isExpensePartyType(frm.doc.party_type)) {
-            frm.set_df_property("expense_account", "reqd", 1);
             frm.set_df_property("party", "reqd", 0);
         } else if (frm.doc.party_type && !isLegacyDividendPartyType(frm.doc.party_type)) {
-            frm.set_df_property("expense_account", "reqd", 0);
             frm.set_df_property("party", "reqd", 1);
         } else {
-            frm.set_df_property("expense_account", "reqd", 0);
             frm.set_df_property("party", "reqd", 0);
         }
 

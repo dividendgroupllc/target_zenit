@@ -251,11 +251,12 @@
    "fieldtype": "Column Break"
   },
   {
-   "depends_on": "eval:doc.party_type && !in_list(['Customer', 'Supplier', 'Shareholder', 'Employee', 'Дивиденд', 'Дивиденд 1', 'Дивиденд 2', 'Дивиденд 3'], doc.party_type)",
+   "depends_on": "eval:doc.transaction_type=='Расход' && !in_list(['Customer', 'Shareholder', 'Дивиденд', 'Дивиденд 1', 'Дивиденд 2', 'Дивиденд 3'], doc.party_type)",
    "fieldname": "expense_account",
    "fieldtype": "Link",
    "label": "Счет расходов",
-   "options": "Account"
+   "options": "Account",
+   "mandatory_depends_on": "eval:doc.transaction_type=='Расход' && !in_list(['Customer', 'Shareholder', 'Дивиденд', 'Дивиденд 1', 'Дивиденд 2', 'Дивиденд 3'], doc.party_type)"
   },
   {
    "fetch_from": "expense_account.account_name",
