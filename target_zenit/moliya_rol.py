@@ -41,6 +41,7 @@ PERMS = {
 	"Tabel Jami": (1, 0, 0, 0),
 	"Tabel Nalog": (1, 0, 0, 0),
 	"Tabel Pitaniya": (1, 0, 0, 0),
+	"Tabel Tolov Turi": (1, 0, 0, 0),
 	# ---- "Kassa" workspace (moliya ishi) ----
 	# Kassa yozuvlari va kunlik kurs — kiritadi/tahrirlaydi (o'chirish yo'q)
 	"Kassa": (1, 1, 1, 0),

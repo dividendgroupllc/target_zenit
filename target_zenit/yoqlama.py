@@ -13,6 +13,7 @@ from frappe import _
 from frappe.utils import cint, flt, get_datetime, getdate, now_datetime, nowdate
 
 from target_zenit.kadrlar import ish_haqi_kategoriyalari
+from target_zenit.target_zenit.api.oylik_tabel import _oy_tolov_turi, _oy_tolov_turi_map
 
 ROLLAR = ["System Manager", "Zavuch", "Xojakbar_Operator", "HR Manager", "HR User",
 		  "Direktor"]
@@ -242,6 +243,9 @@ def get_data(yil=None, oy=None, kategoriya=None):
 
 	# "Nechi kun kelishi kerak" uchun oylik tabeldagi norma ish kuni zanjiri
 	norma_map = _norma_map(yil, oy, nomlar)
+	# To'lov turi OY KESIMIDA (oylik tabel bilan bir xil): o'rtada soatbayga
+	# o'tgan xodimning eski oylari kunbay (✓) ko'rinishida qolaveradi
+	tt_map = _oy_tolov_turi_map(yil, oy, nomlar)
 
 	qatorlar = []
 	for x in xodimlar:
@@ -276,7 +280,7 @@ def get_data(yil=None, oy=None, kategoriya=None):
 			"ism": x.employee_name or x.name,
 			"lavozim": x.designation or "",
 			"kategoriya": x.custom_ish_haqi_kategoriya or "",
-			"soatbay": (x.custom_tolov_turi or "").strip() == "Soatbay",
+			"soatbay": (tt_map.get(x.name) or (x.custom_tolov_turi or "").strip()) == "Soatbay",
 			"kirgan_sana": str(kirgan) if kirgan else None,
 			"ketgan_sana": str(ketgan) if ketgan else None,
 			"fanlar": sorted(fanlar.get(x.name, [])),
@@ -341,6 +345,8 @@ def kun_data(sana=None, kategoriya=None):
 	if tanlov:
 		xodimlar = [x for x in xodimlar if _kategoriya_mos(x, tanlov)]
 	nomlar = [x.name for x in xodimlar]
+	# To'lov turi sananing OYI kesimida (oylik tabel bilan bir xil qoida)
+	tt_map = _oy_tolov_turi_map(sana.year, sana.month, nomlar)
 
 	belgilar = {}
 	checkinlar = {}
@@ -379,7 +385,7 @@ def kun_data(sana=None, kategoriya=None):
 
 	qatorlar = []
 	for x in xodimlar:
-		soatbay = (x.custom_tolov_turi or "").strip() == "Soatbay"
+		soatbay = (tt_map.get(x.name) or (x.custom_tolov_turi or "").strip()) == "Soatbay"
 		evs = checkinlar.get(x.name, [])
 		hodisalar = [{
 			"vaqt": get_datetime(c.time).strftime("%H:%M"),
@@ -534,7 +540,9 @@ def belgila(xodim, sana, holat, koef=None):
 	if emp.relieving_date and sana > getdate(emp.relieving_date):
 		frappe.throw(_("Xodim {0} da ishdan ketgan — undan keyingi kunga yozib bo'lmaydi")
 					 .format(emp.relieving_date))
-	soatbay = (emp.custom_tolov_turi or "").strip() == "Soatbay"
+	# Tur sananing OYI kesimida — o'rtada soatbayga o'tgan xodimning eski
+	# oyidagi yo'qlama baribir 0/1 (kunbay) qoidasida yoziladi
+	soatbay = _oy_tolov_turi(xodim, sana.year, sana.month, emp.custom_tolov_turi) == "Soatbay"
 
 	if holat == "tozalash":
 		for a in frappe.get_all("Attendance", filters={

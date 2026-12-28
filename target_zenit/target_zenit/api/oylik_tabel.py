@@ -6,11 +6,15 @@ Orqa tomonda HRMS'ning haqiqiy hujjatlari ma'lumot yig'adi:
   - kunlik koeffitsient -> Attendance (custom_koef maydoni bilan)
   - oylik (baza) summa  -> "Tabel Oylik" (HAR OYga alohida qotirilgan qiymat;
     bo'lmasa Salary Structure Assignment, "Target Oylik" strukturasi) —
-    bir oyni o'zgartirish boshqa oyga ta'sir qilmaydi
+    o'zgarish SHU OYdan amal qiladi: keyingi (o'zi alohida o'zgartirilmagan)
+    oylar yangi qiymatni DEFAULT qilib meros qiladi, O'TGAN oylar esa o'z
+    qiymatida qoladi; Employee.custom_oylik'da oxirgi kelishilgan oylik turadi
   - bonus/jarima        -> Additional Salary (musbat — "Bonus" Earning,
     manfiy — "Jarima" Deduction komponenti; tabelda jarima ayirib hisoblanadi)
 
-Hisob (Employee.custom_tolov_turi bo'yicha):
+Hisob — to'lov turi bo'yicha. Tur OY KESIMIDA aniqlanadi ("Tabel Tolov Turi"
+yozuvi: shu oy -> eng yaqin oldingi oy -> Employee.custom_tolov_turi), shuning
+uchun xodim o'rtada soatbayga o'tkazilsa eski oylari kunbay holida qoladi:
   - Kunbay (default): kunlik narx = oylik / SHU OYDAGI norma ish kuni
     (Tabel Ish Kuni yozuvi -> Employee.custom_ish_kuni -> default 21/26),
     jami = kunlik narx * kelgan kunlar (0/1) + bonus.
@@ -175,19 +179,11 @@ def _oy_amaldagi_oylik(xodim, yil, oy):
     return summa
 
 
-def _keyingi_oylarni_muzlat(xodim, yil, oy):
-    """Shu oydan KEYINGI ochilgan (Tabel Oyi mavjud) oylarda xodimning o'z
-    "Tabel Oylik" yozuvi bo'lmasa — hozirgi amaldagi qiymatini oyga qotirib
-    qo'yadi. Shunda bu oydagi o'zgarish keyingi oylarga "oqib o'tmaydi"."""
-    yil, oy = cint(yil), cint(oy)
-    for t in frappe.get_all("Tabel Oyi", fields=["yil", "oy"]):
-        if (cint(t.yil), cint(t.oy)) <= (yil, oy):
-            continue
-        if frappe.db.exists("Tabel Oylik", {"xodim": xodim, "yil": t.yil, "oy": t.oy}):
-            continue
-        joriy = _oy_amaldagi_oylik(xodim, t.yil, t.oy)
-        if joriy is not None:
-            _oy_oylik_yoz(xodim, t.yil, t.oy, joriy)
+def _oxirgi_tabel_oyi():
+    """Eng so'nggi ochilgan tabel oyi: (yil, oy) yoki None."""
+    oylar = [(cint(t.yil), cint(t.oy))
+             for t in frappe.get_all("Tabel Oyi", fields=["yil", "oy"])]
+    return max(oylar) if oylar else None
 
 
 def _oy_jami_map(yil, oy, emp_ids):
@@ -250,6 +246,87 @@ def _oy_pitaniyasiz_map(yil, oy, emp_ids):
 
 def _pitaniyasizmi(xodim, yil, oy) -> bool:
     return bool(_oy_pitaniyasiz_map(yil, oy, [xodim]).get(xodim))
+
+
+# ------------------------------------------------- to'lov turi (oy kesimida)
+
+TOLOV_TURLARI = ("Kunbay", "Soatbay")
+
+
+def _oy_tolov_turi_map(yil, oy, emp_ids):
+    """To'lov turi (Kunbay/Soatbay): {xodim: turi} — "Tabel Tolov Turi".
+    Qoida pitaniyasiz bilan bir xil: oyning O'Z yozuvi bo'lsa o'sha; bo'lmasa
+    ENG YAQIN OLDINGI oy yozuvi DEFAULT bo'lib o'tadi. Yozuvi umuman yo'q
+    xodim map'ga kirmaydi — Employee.custom_tolov_turi amal qiladi.
+
+    Shu tufayli xodim o'rtada soatbayga o'tkazilsa, o'tish OYIDAN boshlab
+    soatbay bo'ladi — OLDINGI oylar o'z (to'liq stavka) holida qoladi."""
+    if not emp_ids:
+        return {}
+    kalit = cint(yil) * 100 + cint(oy)
+    out, eng = {}, {}
+    for r in frappe.get_all(
+        "Tabel Tolov Turi",
+        filters={"xodim": ["in", list(emp_ids)]},
+        fields=["xodim", "yil", "oy", "turi"],
+        limit_page_length=0,
+    ):
+        k = cint(r.yil) * 100 + cint(r.oy)
+        if k <= kalit and (r.xodim not in eng or k > eng[r.xodim]):
+            eng[r.xodim] = k
+            out[r.xodim] = (r.turi or "").strip()
+    return out
+
+
+def _oy_tolov_turi(xodim, yil, oy, emp_turi=None):
+    """Bitta xodimning SHU OYdagi amaldagi to'lov turi."""
+    t = _oy_tolov_turi_map(yil, oy, [xodim]).get(xodim)
+    if t:
+        return t
+    if emp_turi is None:
+        emp_turi = frappe.db.get_value("Employee", xodim, "custom_tolov_turi")
+    return (emp_turi or "").strip() or "Kunbay"
+
+
+def _tt_yoz(xodim, yil, oy, turi):
+    """Xodimning SHU OY uchun to'lov turi yozuvini yaratish/yangilash."""
+    yil, oy = cint(yil), cint(oy)
+    mavjud = frappe.db.get_value(
+        "Tabel Tolov Turi", {"xodim": xodim, "yil": yil, "oy": oy},
+        ["name", "turi"], as_dict=True,
+    )
+    if mavjud:
+        if (mavjud.turi or "").strip() != turi:
+            frappe.db.set_value("Tabel Tolov Turi", mavjud.name, "turi", turi)
+        return
+    frappe.get_doc({
+        "doctype": "Tabel Tolov Turi",
+        "xodim": xodim, "yil": yil, "oy": oy, "turi": turi,
+    }).insert(ignore_permissions=True)
+
+
+def _oldingi_oylarni_tt_muzlat(xodim, yil, oy, emp_turi):
+    """Shu oydan OLDINGI ochilgan (Tabel Oyi mavjud) oylarda xodimning o'z
+    "Tabel Tolov Turi" yozuvi bo'lmasa — hozirgi amaldagi turini qotirib
+    qo'yadi. Shunda keyinroq Employee maydoni (yoki shu oy) o'zgarsa ham
+    o'tgan oylar avvalgi (to'liq stavka/kunbay) holida ko'rinib turaveradi."""
+    yil, oy = cint(yil), cint(oy)
+    default = (emp_turi or "").strip() or "Kunbay"
+    recs = {
+        (cint(r.yil), cint(r.oy)): (r.turi or "").strip()
+        for r in frappe.get_all(
+            "Tabel Tolov Turi", filters={"xodim": xodim},
+            fields=["yil", "oy", "turi"], limit_page_length=0,
+        )
+    }
+    for y, o in sorted((cint(t.yil), cint(t.oy))
+                       for t in frappe.get_all("Tabel Oyi", fields=["yil", "oy"])):
+        if (y, o) >= (yil, oy) or (y, o) in recs:
+            continue
+        oldingi = [recs[k] for k in sorted(recs) if k < (y, o)]
+        joriy = oldingi[-1] if oldingi else default
+        _tt_yoz(xodim, y, o, joriy)
+        recs[(y, o)] = joriy
 
 
 # ---------------------------------------------------------------- ruxsat
@@ -589,6 +666,7 @@ def _tabel_hisobla(yil, oy, hamma_kunlar=False):
     oy_nalog = _oy_nalog_map(yil, oy, emp_ids)
     oy_pitaniya = _oy_pitaniya_map(yil, oy, emp_ids)
     oy_pitsiz = _oy_pitaniyasiz_map(yil, oy, emp_ids)
+    oy_tt = _oy_tolov_turi_map(yil, oy, emp_ids)
 
     # Oylik (baza): avval SHU OYga qotirilgan "Tabel Oylik" yozuvi, bo'lmasa
     # OXIRGI OYda belgilangan oylik (eng yaqin oldingi oy pin'i) DEFAULT bo'lib
@@ -639,7 +717,11 @@ def _tabel_hisobla(yil, oy, hamma_kunlar=False):
     qatorlar = []
     for x in xodimlar:
         kirgan = getdate(x.date_of_joining) if x.date_of_joining else None
-        soatbay = (x.custom_tolov_turi or "").strip() == "Soatbay"
+        # To'lov turi OY KESIMIDA: shu/oldingi oyga qotirilgan yozuv ->
+        # Employee maydoni. Xodim o'rtada soatbayga o'tgan bo'lsa, eski
+        # oylari kunbay (to'liq stavka) holida ko'rinaveradi.
+        tolov_turi = oy_tt.get(x.name) or (x.custom_tolov_turi or "").strip() or "Kunbay"
+        soatbay = tolov_turi == "Soatbay"
         if x.name in oy_oylik:
             # shu oyga qotirilgan qiymat — boshqa oylar o'zgarsa ham o'zgarmaydi
             oylik = {"summa": oy_oylik[x.name], "manba": "oy"}
@@ -729,7 +811,7 @@ def _tabel_hisobla(yil, oy, hamma_kunlar=False):
             "lavozim": x.designation or "",
             # filtr/nachisleniya bilan BIR XIL qoida: aniq tanlov -> lavozimdan taxmin
             "kategoriya": _ish_haqi_kategoriya(
-                x.custom_ish_haqi_kategoriya, x.designation, x.custom_tolov_turi),
+                x.custom_ish_haqi_kategoriya, x.designation, tolov_turi),
             "tolov_turi": "soat" if soatbay else "kun",
             "ish_kuni": ish_kuni,
             "ish_kuni_manba": ik_manba,
@@ -815,8 +897,10 @@ def set_koef(xodim, sana, koef):
     if not emp:
         frappe.throw(_("Xodim topilmadi"))
 
-    # Kunbay: faqat 0/1 (keldi/kelmadi). Soatbay: kunlik ishlagan SOATLARI (0-24)
-    if (emp.custom_tolov_turi or "").strip() == "Soatbay":
+    # Kunbay: faqat 0/1 (keldi/kelmadi). Soatbay: kunlik ishlagan SOATLARI (0-24).
+    # Tur OY KESIMIDA olinadi — o'rtada soatbayga o'tgan xodimning eski
+    # oylari kunbay qoidasida qolaveradi
+    if _oy_tolov_turi(xodim, sana.year, sana.month, emp.custom_tolov_turi) == "Soatbay":
         if koef < 0 or koef > 24:
             frappe.throw(_("Soat 0 dan 24 gacha bo'lishi kerak"))
     elif koef not in (0.0, 1.0):
@@ -869,13 +953,18 @@ def set_koef(xodim, sana, koef):
 
 @frappe.whitelist()
 def set_oylik(xodim, yil, oy, summa):
-    """Oylik summani FAQAT SHU OY uchun o'rnatish -> "Tabel Oylik" (+ SSA).
+    """Kelishilgan oylikni SHU OYDAN BOSHLAB o'rnatish -> "Tabel Oylik" (+ SSA).
 
-    Har oyning oyligi alohida saqlanadi — bir oyni o'zgartirish boshqa oyga
-    ta'sir qilmaydi:
+    Qoida (to'lov turi/pitaniyasiz bilan bir xil — oldinga meros):
       * qiymat "Tabel Oylik" yozuvi bilan OYga qotiriladi;
-      * o'z yozuvi bo'lmagan KEYINGI ochilgan oylar avval joriy qiymatida
-        muzlatiladi (o'zgarish ularga "oqib o'tmaydi");
+      * KEYINGI oylar (o'zi alohida o'zgartirilmaguncha) shu qiymatni
+        DEFAULT sifatida meros qiladi — noyabrda kelishilgan oylik
+        dekabrga, dekabrda o'zgartirilsa yanvarga o'tadi;
+      * O'TGAN oylar o'zgarmaydi: meros faqat ORQAGA qaraydi (har oy o'z
+        yozuvini yoki undan OLDINGI eng yaqin yozuvni oladi), yopilgan oy
+        esa yopilishda qotirilgan;
+      * Employee.custom_oylik'da doim OXIRGI KELISHILGAN oylik saqlanadi
+        (eng so'nggi tabel oyining amaldagi qiymati);
       * SSA ham oy boshidan yoziladi (HRMS/payroll mosligi uchun), lekin
         faqat SHU OY ichidagi eski SSA'lar bekor qilinadi — keyingi
         oylarning SSA'lariga tegilmaydi."""
@@ -896,14 +985,13 @@ def set_oylik(xodim, yil, oy, summa):
     _bonus_komponent_ta_minla()
     _struktura_ta_minla()
 
-    # 1) Keyingi ochilgan oylarni (o'z yozuvi yo'qlarini) joriy qiymatida muzlatish
-    _keyingi_oylarni_muzlat(xodim, yil, oy)
-
-    # 2) Qiymatni shu OYga qotirish
+    # 1) Qiymatni shu OYga qotirish. Keyingi (o'z yozuvisiz) oylar buni
+    # DEFAULT sifatida meros qiladi — ataylab muzlatilmaydi; o'tgan oylarga
+    # esa ta'sir yo'q (meros faqat orqaga qaraydi, yopilganlari qotirilgan)
     eski = _oy_amaldagi_oylik(xodim, yil, oy)
     _oy_oylik_yoz(xodim, yil, oy, summa)
 
-    # 3) SSA (HRMS/payroll o'qiydi): from_date xodim kirgan kunidan oldin bo'lolmaydi
+    # 2) SSA (HRMS/payroll o'qiydi): from_date xodim kirgan kunidan oldin bo'lolmaydi
     from_date = oy_boshi
     if emp.date_of_joining and getdate(emp.date_of_joining) > oy_boshi:
         from_date = getdate(emp.date_of_joining)
@@ -934,19 +1022,96 @@ def set_oylik(xodim, yil, oy, summa):
     doc.insert(ignore_permissions=True)
     doc.submit()
 
-    # Employee.custom_oylik — "hozirgi" oylik: faqat eng so'nggi tabel oyi
-    # (undan keyin ochilgan oy yo'q) tahrirlanganda sinxronlanadi, eski oyni
-    # tuzatish xodimning joriy oyligini o'zgartirmaydi
-    keyingi_bor = any(
-        (cint(t.yil), cint(t.oy)) > (yil, oy)
-        for t in frappe.get_all("Tabel Oyi", fields=["yil", "oy"])
-    )
-    if not keyingi_bor:
+    # Employee.custom_oylik — doim OXIRGI KELISHILGAN oylik: eng so'nggi
+    # tabel oyining amaldagi qiymati. Eski oy tahrirlansa-yu keyingi oy o'z
+    # qiymatiga ega bo'lsa — o'sha (eng so'nggi kelishuv) saqlanib qoladi;
+    # keyingi oy merosda bo'lsa — yangi qiymat unga ham o'tgani uchun
+    # Employee ham yangilanadi
+    oxirgi = _oxirgi_tabel_oyi() or (yil, oy)
+    if oxirgi <= (yil, oy):
         _oylik_maydon_yoz(xodim, summa)
+    else:
+        joriy = _oy_amaldagi_oylik(xodim, oxirgi[0], oxirgi[1])
+        if joriy is not None:
+            _oylik_maydon_yoz(xodim, joriy)
 
     _jurnal(xodim, emp.employee_name, f"{yil}-{oy:02d}", "Oylik summa",
             str(eski) if eski is not None else "", str(summa))
     return {"ok": True, "summa": summa}
+
+
+@frappe.whitelist()
+def set_tolov_turi(xodim, yil, oy, turi):
+    """To'lov turini (Kunbay/Soatbay) SHU OYDAN BOSHLAB o'zgartirish.
+
+    O'tish oyga qotiriladi ("Tabel Tolov Turi"):
+      * OLDINGI ochilgan oylar avval amaldagi turida MUZLATILADI — xodim
+        o'tgan oylarda to'liq stavkada (kunbay) ishlagani o'z holicha
+        ko'rinib turadi, hech narsa qayta talqin qilinmaydi;
+      * shu va KEYINGI (o'z yozuvisiz) oylar yangi turda davom etadi;
+      * eng so'nggi tabel oyi tahrirlanganda Employee.custom_tolov_turi ham
+        sinxronlanadi (yoqlama sahifasi va kadrlar kartochkasi mos bo'lsin).
+
+    DIQQAT: soatbayga o'tganda "Oylik" katagidagi summa endi SOAT NARXI
+    ma'nosini oladi — yangi qiymatni set_oylik bilan alohida kiritish kerak
+    (UI dialogi ikkalasini birga so'raydi)."""
+    _tahrir_tekshir("oylik")
+    yil, oy = cint(yil), cint(oy)
+    turi = (turi or "").strip()
+    if turi not in TOLOV_TURLARI:
+        frappe.throw(_("To'lov turi faqat Kunbay yoki Soatbay bo'ladi"))
+    _ochiq_tekshir(yil, oy)
+    _oy_chegara(yil, oy)   # yil/oy validatsiyasi
+
+    emp = frappe.db.get_value(
+        "Employee", xodim, ["name", "employee_name", "custom_tolov_turi"], as_dict=True
+    )
+    if not emp:
+        frappe.throw(_("Xodim topilmadi"))
+
+    eski = _oy_tolov_turi(xodim, yil, oy, emp.custom_tolov_turi)
+
+    # 1) Oldingi ochilgan oylarni amaldagi turida muzlatish (tarix o'zgarmasin)
+    _oldingi_oylarni_tt_muzlat(xodim, yil, oy, emp.custom_tolov_turi)
+
+    # 2) Yangi turni shu OYga qotirish — keyingi oylarga default bo'lib o'tadi
+    _tt_yoz(xodim, yil, oy, turi)
+
+    # 3) Employee maydonida doim ENG SO'NGGI oyning amaldagi turi saqlanadi
+    # (db.set_value — Employee hook'lari qayta ishga tushmaydi)
+    oxirgi = _oxirgi_tabel_oyi() or (yil, oy)
+    joriy_turi = turi if oxirgi <= (yil, oy) else _oy_tolov_turi(
+        xodim, oxirgi[0], oxirgi[1], emp.custom_tolov_turi)
+    frappe.db.set_value("Employee", xodim, "custom_tolov_turi", joriy_turi,
+                        update_modified=False)
+
+    if eski != turi:
+        _jurnal(xodim, emp.employee_name, f"{yil}-{oy:02d}", "To'lov turi", eski, turi)
+    return {"ok": True, "turi": turi}
+
+
+def employee_tolov_turi(doc, method=None):
+    """Employee on_update hook: kartochkada custom_tolov_turi o'zgartirilsa —
+    o'zgarish FAQAT JORIY OYdan boshlab amal qiladi. Oldingi ochilgan oylar
+    avvalgi turida muzlatiladi (xodim to'liq stavkada ishlagan oylari
+    o'zgarmaydi), joriy oyga yangi tur qotiriladi."""
+    old = doc.get_doc_before_save()
+    if old is None:
+        return   # yangi xodim — tarix yo'q
+    yangi = (doc.get("custom_tolov_turi") or "").strip() or "Kunbay"
+    eski = (old.get("custom_tolov_turi") or "").strip() or "Kunbay"
+    if yangi == eski:
+        return
+    bugun = getdate(nowdate())
+    _oldingi_oylarni_tt_muzlat(doc.name, bugun.year, bugun.month, eski)
+    _tt_yoz(doc.name, bugun.year, bugun.month, yangi)
+    _jurnal(doc.name, doc.employee_name, f"{bugun.year}-{bugun.month:02d}",
+            "To'lov turi (Employee'dan)", eski, yangi)
+    frappe.msgprint(
+        _("To'lov turi {0} — {1} {2} oyidan boshlab amal qiladi (oldingi oylar o'zgarmaydi)")
+        .format(yangi, OY_NOMLARI[bugun.month], bugun.year),
+        alert=True, indicator="green",
+    )
 
 
 @frappe.whitelist()
@@ -1376,22 +1541,14 @@ def _nachisleniya_je_yarat(yil, oy, natija):
 
     hisoblar = _ish_haqi_hisoblari(company)
 
-    # Xodimlarning ish haqi kategoriyasi (Employee'dagi aniq tanlov;
-    # maydon hali yo'q bo'lsa yoki bo'sh bo'lsa — lavozim/to'lov turidan)
-    emp_ids = [q["xodim"] for q in qatorlar]
-    kat_map = {}
-    emp_fields = ["name", "designation", "custom_tolov_turi"]
-    if frappe.get_meta("Employee").has_field("custom_ish_haqi_kategoriya"):
-        emp_fields.append("custom_ish_haqi_kategoriya")
-    for e in frappe.get_all("Employee", filters={"name": ["in", emp_ids]}, fields=emp_fields):
-        kat_map[e.name] = _ish_haqi_kategoriya(
-            e.get("custom_ish_haqi_kategoriya"), e.designation, e.get("custom_tolov_turi"))
-
+    # Xodimlarning ish haqi kategoriyasi — tabel qatorlarining o'zidan:
+    # _tabel_hisobla aynan shu oyning amaldagi to'lov turi bilan hisoblagan
+    # (o'rtada soatbayga o'tgan xodimda ham oy o'z kategoriyasida qoladi)
     accounts = []
     exp_base = {"admin": 0.0, "sebest": 0.0}   # xarajat (kompaniya valyutasida)
     for q in qatorlar:
         summa = flt(q["jami"])
-        kat = kat_map.get(q["xodim"], "Admin oylik")
+        kat = q.get("kategoriya") or "Admin oylik"
         exp_base[KATEGORIYA_HISOB_TURI[kat]] += flt(summa * kurs, 9)
         accounts.append({
             "account": payable,
@@ -1493,6 +1650,12 @@ def _oy_yop_job(yil, oy, foydalanuvchi):
                     "xodim": emp, "yil": yil, "oy": oy,
                     "holat": cint(q.get("pitaniyasiz")),
                 }).insert(ignore_permissions=True)
+            # to'lov turi (Kunbay/Soatbay) ham OYga qotiriladi — xodim keyin
+            # soatbayga o'tkazilsa, yopilgan oy kunbay holida qolaveradi
+            if not frappe.db.exists("Tabel Tolov Turi",
+                                    {"xodim": emp, "yil": yil, "oy": oy}):
+                _tt_yoz(emp, yil, oy,
+                        "Soatbay" if q["tolov_turi"] == "soat" else "Kunbay")
 
             # 1) Oylik summa SSA'da yo'q bo'lsa — ko'rsatilgan qiymat bilan saqlab qo'yamiz
             if q["oylik"]["manba"] != "ssa":

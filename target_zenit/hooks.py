@@ -277,6 +277,9 @@ doc_events = {
 		"validate": "target_zenit.target_zenit.api.oylik_tabel.set_ish_haqi_kategoriya",
 		"on_update": [
 			"target_zenit.target_zenit.api.oylik_tabel.employee_oylik_ssa",
+			# To'lov turi (Kunbay/Soatbay) o'zgarsa — faqat JORIY oydan amal
+			# qiladi: oldingi ochilgan oylar avvalgi turida muzlatiladi
+			"target_zenit.target_zenit.api.oylik_tabel.employee_tolov_turi",
 			# employee_name tahrirlansa — Instructor, Tabel *, Attendance,
 			# Salary Slip, Kassa.party_name … zanjir bo'ylab yangilanadi
 			"target_zenit.ism_sync.employee_on_update",

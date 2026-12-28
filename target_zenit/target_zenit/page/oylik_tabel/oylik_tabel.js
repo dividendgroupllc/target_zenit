@@ -334,9 +334,9 @@ frappe.pages["oylik-tabel"].on_page_load = function (wrapper) {
 				<td class="ot-c-nr">${i + 1}</td>
 				<td class="ot-c-ism" title="${frappe.utils.escape_html(q.ismi || q.xodim)}${q.ketgan_sana ? ` — ${q.ketgan_sana} da ishdan ketgan` : ""}">${frappe.utils.escape_html(q.ismi || q.xodim)}${q.ketgan_sana ? `<span class="ot-ketgan">ketgan: ${q.ketgan_sana}</span>` : ""}</td>
 				<td class="ot-c-lavozim" title="${frappe.utils.escape_html(q.lavozim || "")}">${frappe.utils.escape_html(q.lavozim || "—")}</td>
-				<td class="ot-c-oylik ot-c-oylik-t" data-i="${i}" title="${q.tolov_turi === "soat" ? "SOAT NARXI — bosib FAQAT shu oy uchun o'zgartiring" : "Bosib FAQAT shu oy uchun o'zgartiring — boshqa oylarga ta'sir qilmaydi"}">${fmt(q.oylik.summa)}${q.tolov_turi === "soat" ? '<span class="ot-manba-kassa" style="color:var(--text-muted)">soat narxi</span>' : ""}${manba}</td>
+				<td class="ot-c-oylik ot-c-oylik-t" data-i="${i}" title="${q.tolov_turi === "soat" ? "SOAT NARXI — bosib o'zgartiring: SHU OYdan boshlab amal qiladi (o'tgan oylar o'zgarmaydi)" : "Bosib o'zgartiring: SHU OYdan boshlab amal qiladi — o'tgan oylar o'zgarmaydi, keyingi oylarga default bo'lib o'tadi"}">${fmt(q.oylik.summa)}${q.tolov_turi === "soat" ? '<span class="ot-manba-kassa" style="color:var(--text-muted)">soat narxi</span>' : ""}${manba}</td>
 				${q.tolov_turi === "soat"
-					? `<td class="ot-c-ishkun default" data-i="${i}" title="Soatbay xodim — norma ish kuni qatnashmaydi, hisob soatlardan">soatbay${pitsizChk(q, i)}</td>`
+					? `<td class="ot-c-ishkun default" data-i="${i}" title="Soatbay xodim — norma ish kuni qatnashmaydi, hisob soatlardan. To'lov turini Oylik katagini bosib o'zgartirsa bo'ladi (shu oydan boshlab)">soatbay${pitsizChk(q, i)}</td>`
 					: `<td class="ot-c-ishkun ${q.ish_kuni_manba === "default" ? "default" : ""}" data-i="${i}" title="${q.ish_kuni_manba === "oy" ? "Shu oy uchun kiritilgan" : q.ish_kuni_manba === "xodim" ? "Xodimning doimiy normasi" : "Default"} norma ish kuni — bosib FAQAT shu oy uchun o'zgartiring (kunlik narx = oylik / shu son)">${q.ish_kuni}${pitsizChk(q, i)}</td>`}`;
 			q.kunlar.forEach((kq, j) => {
 				const kd = d.kunlar[j];
@@ -604,23 +604,61 @@ frappe.pages["oylik-tabel"].on_page_load = function (wrapper) {
 				: q.oylik.manba === "yoq"
 					? "Bu xodimga hali oylik kiritilmagan (Kassa'da to'lov ham topilmadi)."
 					: q.oylik.manba === "oldingi"
-						? "Bu summa OXIRGI OYda belgilangan oylik — yangi oy uchun default. O'zgartirsangiz FAQAT shu oyga saqlanadi, o'tgan oy o'zgarmaydi."
-						: "FAQAT SHU OY uchun saqlanadi — boshqa oylarning oyligi o'zgarmaydi. (Eng so'nggi oy tahrirlansa Employee'dagi \"Oylik ish haqi (shartnoma)\" ham yangilanadi.)";
+						? "Bu summa OXIRGI OYda kelishilgan oylik — shu oyga default bo'lib o'tgan. O'zgartirsangiz SHU OYdan boshlab amal qiladi: o'tgan oy o'zgarmaydi, keyingi oylarga esa yangi summa default bo'lib o'tadi."
+						: "SHU OYdan boshlab amal qiladi: o'tgan oylar o'zgarmaydi, keyingi (alohida o'zgartirilmagan) oylarga default bo'lib o'tadi. Employee'dagi \"Oylik ish haqi (shartnoma)\"da oxirgi kelishilgan oylik saqlanadi.";
+		const eskiTuri = q.tolov_turi === "soat" ? "Soatbay" : "Kunbay";
+		const summaLabel = (t) => (t === "Soatbay" ? "Soat narxi (so'm)" : "Oylik (so'm)");
 		const dlg = new frappe.ui.Dialog({
 			title: `${q.ismi} — oylik summa`,
-			fields: [{
-				fieldtype: "Currency", fieldname: "summa", label: "Oylik (so'm)",
-				default: q.oylik.summa, reqd: 1, description: izoh,
-			}],
+			fields: [
+				{
+					fieldtype: "Select", fieldname: "turi", label: "To'lov turi",
+					options: "Kunbay\nSoatbay", default: eskiTuri, reqd: 1,
+					description: "O'zgartirilsa SHU OYDAN BOSHLAB amal qiladi — " +
+						"oldingi oylar avvalgi turida (to'liq stavkada ishlagani) qoladi. " +
+						"Soatbayda pastdagi summa — 1 SOAT NARXI, yo'qlamaga esa soat yoziladi.",
+					onchange: () => {
+						const t = dlg.get_value("turi");
+						const f = dlg.get_field("summa");
+						f.df.label = summaLabel(t);
+						f.refresh();
+						// tur almashtirilsa summa ataylab qayta kiritilsin:
+						// oylik summa soat narxi sifatida yaroqsiz (va aksincha)
+						dlg.set_value("summa", t === eskiTuri ? q.oylik.summa : 0);
+					},
+				},
+				{
+					fieldtype: "Currency", fieldname: "summa", label: summaLabel(eskiTuri),
+					default: q.oylik.summa, reqd: 1, description: izoh,
+				},
+			],
 			primary_action_label: "Saqlash",
 			primary_action: (v) => {
+				if (v.turi !== eskiTuri && !(v.summa > 0)) {
+					frappe.msgprint(v.turi === "Soatbay"
+						? "Soatbayga o'tishda yangi SOAT NARXINI kiriting (oylik summa soat narxi emas)."
+						: "Kunbayga o'tishda yangi OYLIK summani kiriting.");
+					return;
+				}
 				dlg.hide();
-				frappe.call({
+				const oylikSaqla = () => frappe.call({
 					method: "target_zenit.target_zenit.api.oylik_tabel.set_oylik",
 					args: { xodim: q.xodim, yil: holat.yil, oy: holat.oy, summa: v.summa },
 					freeze: true,
 					callback: () => yukla(),
+					error: () => yukla(),
 				});
+				if (v.turi !== eskiTuri) {
+					frappe.call({
+						method: "target_zenit.target_zenit.api.oylik_tabel.set_tolov_turi",
+						args: { xodim: q.xodim, yil: holat.yil, oy: holat.oy, turi: v.turi },
+						freeze: true,
+						callback: () => oylikSaqla(),
+						error: () => yukla(),
+					});
+				} else {
+					oylikSaqla();
+				}
 			},
 		});
 		dlg.show();
