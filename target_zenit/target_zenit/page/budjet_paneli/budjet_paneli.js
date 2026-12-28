@@ -20,6 +20,7 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 		gOchiq: {}, // chiqim guruhlari ochiq/yopiq
 		srOchiq: false, // yil: surilganlar bloki ochiqmi
 		srG: {}, // yil: surilgan guruhlar ochiq/yopiq
+		bnOchiq: {}, // kalendar: bugungi navbat guruhlari ochiq/yopiq
 		kun: null, // kalendar tanlangan kun
 		data: null,
 		yil: null, // moliya yili boshi (serverdan keladi)
@@ -1066,9 +1067,15 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			holat.srG[g] = !holat.srG[g];
 			chiz();
 		});
-		$joy.find(".bp-grp").on("click", function (e) {
+		$joy.find(".bp-grp[data-grp]").on("click", function (e) {
 			if ($(e.target).closest("a").length) return;
 			holat.gOchiq[$(this).attr("data-grp")] = !$(this).find(".bp-chev").hasClass("ochiq");
+			chiz();
+		});
+		$joy.find("[data-bn-grp]").on("click", function (e) {
+			if ($(e.target).closest("a,button").length) return;
+			const g = $(this).attr("data-bn-grp");
+			holat.bnOchiq[g] = !holat.bnOchiq[g];
 			chiz();
 		});
 		$joy.find("[data-ym]").on("click", function () {
@@ -1130,9 +1137,10 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			: r.st === "qisman" ? `<span class="bp-chipst c-amb">Qisman ${mln(r.tolanadi)} · ${mln(r.qoladi)} → ${d1}</span>`
 			: `<span class="bp-chipst c-gray">Surildi → ${d1}</span>`;
 		const d1 = kun.d >= (holat.data.kunlar || 31) ? "keyingi oy" : (kun.d + 1) + "-kun";
-		return `<table class="bp-table">
-			<thead><tr><th>To'lov</th><th style="text-align:left">Muhimlik</th><th>Summa</th><th style="text-align:left">Qaror</th><th></th></tr></thead>
-			<tbody>${kun.rows.map((r) => `
+		// modda nomi -> kod (guruhlash uchun) — oylik hujjat qatorlaridan
+		const nomiKod = {};
+		(holat.data.moddalar || []).forEach((m) => { nomiKod[m.nomi] = m.katalog; });
+		const qatorHtml = (r) => `
 				<tr${r.tur === "reja" ? ' style="background:var(--subtle-fg,#fafbfc)"' : ""}>
 					<td class="l"><div style="font-weight:500">${r.sorov ? `<a href="/app/tolov-sorovi/${encodeURIComponent(r.sorov)}">${esc(r.nomi)}</a>` : esc(r.nomi)}
 						${r.tur === "reja" ? '<span class="bp-chipst c-gray" style="margin-left:5px">Reja</span>' : '<span class="bp-chipst" style="margin-left:5px;background:#e8f1fa;color:#1366ae">So\'rov</span>'}</div>
@@ -1144,8 +1152,27 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 						<button class="bp-btn bp-ikon" data-sorov-edit="${esc(r.sorov)}" title="${__("Tahrirlash")}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg></button>
 						<button class="bp-btn bp-ikon" data-sorov-del="${esc(r.sorov)}" data-sorov-nomi="${esc(r.nomi)}" title="${__("O'chirish")}" style="color:#b42318"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg></button>` : ""}
 					</td>
-				</tr>`).join("")}
-			</tbody>
+				</tr>`;
+		// 9 guruhga yig'ish — default yopiq, bosilsa ochiladi (ro'yxat uzun bo'lmasin)
+		const bloklar = GURUH.map((g, gi) => ({ gi, nom: g.nom,
+			rows: kun.rows.filter((r) => kodGuruh[nomiKod[r.modda]] === gi) })).filter((x) => x.rows.length);
+		const qolgan = kun.rows.filter((r) => kodGuruh[nomiKod[r.modda]] === undefined);
+		if (qolgan.length) bloklar.push({ gi: 90, nom: "Boshqa", rows: qolgan });
+		const guruhRow = (blok) => {
+			const jami = blok.rows.reduce((t, r) => t + r.summa, 0);
+			const tol = blok.rows.filter((r) => r.st === "tolanadi").length;
+			const sur = blok.rows.length - tol;
+			const ochiq = !!holat.bnOchiq[blok.gi];
+			return `<tr class="bp-grp" data-bn-grp="${blok.gi}">
+				<td class="l"><span class="bp-chev${ochiq ? " ochiq" : ""}">▸</span><b>${esc(blok.nom)}</b><span class="bp-note" style="margin-left:6px">${blok.rows.length} ta</span></td>
+				<td class="l">${tol ? `<span class="bp-chipst c-ok">${tol} to'lanadi</span>` : ""}${sur ? ` <span class="bp-chipst c-gray">${sur} suriladi</span>` : ""}</td>
+				<td class="num" style="font-weight:700">${mln(jami)}</td>
+				<td></td><td></td>
+			</tr>` + (ochiq ? blok.rows.map(qatorHtml).join("") : "");
+		};
+		return `<table class="bp-table">
+			<thead><tr><th style="text-align:left">To'lov</th><th style="text-align:left">Muhimlik / holat</th><th>Summa</th><th style="text-align:left">Qaror</th><th></th></tr></thead>
+			<tbody>${bloklar.map(guruhRow).join("")}</tbody>
 		</table>`;
 	}
 
@@ -1738,9 +1765,15 @@ frappe.pages["budjet-paneli"].on_page_load = function (wrapper) {
 			holat.gOchiq[$(this).attr("data-grp")] = !$(this).find(".bp-chev").hasClass("ochiq");
 			chiz();
 		});
-		$joy.find(".bp-grp").on("click", function (e) {
+		$joy.find(".bp-grp[data-grp]").on("click", function (e) {
 			if ($(e.target).closest("a").length) return;
 			holat.gOchiq[$(this).attr("data-grp")] = !$(this).find(".bp-chev").hasClass("ochiq");
+			chiz();
+		});
+		$joy.find("[data-bn-grp]").on("click", function (e) {
+			if ($(e.target).closest("a,button").length) return;
+			const g = $(this).attr("data-bn-grp");
+			holat.bnOchiq[g] = !holat.bnOchiq[g];
 			chiz();
 		});
 		function kunniTanla(kun) {
