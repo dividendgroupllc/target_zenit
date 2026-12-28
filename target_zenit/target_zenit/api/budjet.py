@@ -2004,7 +2004,7 @@ def yillik_panel(yil=None):
 				"otgan_oy": str(e.get("otgan_oy") or ""),
 				"sorov": e["sorov"].name if e.get("sorov") is not None else None,
 			}
-			for e in carry
+			for e in carry if flt(e.get("qolgan")) > 0.01 * 1000000
 		]
 		carry = r["carry"]
 
